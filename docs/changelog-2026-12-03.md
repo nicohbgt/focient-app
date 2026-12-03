@@ -157,3 +157,72 @@ npm run dev --prefix apps/web
 
 - Buka `http://localhost:3000` untuk menguji seluruh alur secara langsung.
 - Untuk memverifikasi ikon & manifest PWA pada perangkat yang sebelumnya sudah pernah memasang FoCient, lakukan *Unregister* Service Worker lama (Chrome DevTools → **Application** → **Service Workers**) lalu *install* ulang PWA.
+
+---
+
+## 🛠️ Revisi 2 (3 Desember 2026 — Pasca Uji Staging)
+
+Berdasarkan hasil pengujian langsung pada branch `staging`, dilakukan perbaikan lanjutan pada **3 area utama** berikut lengkap dengan mekanisme teknisnya:
+
+### 1. Penegakan Kuota Ketat Top 3 Priorities (Mengatasi Anomali 5 Task "Top 3 Focus")
+- **Bagian yang Diubah:**
+  - **File Baru:** `apps/web/src/lib/top3-priority.ts`
+  - **Dimodifikasi:**
+    - `apps/web/src/screens/plan/TodayPlanScreen.tsx`
+    - `apps/web/src/screens/dashboard/DashboardScreen.tsx`
+    - `apps/web/src/state/focient-store.tsx` (`addTask` & `updateTask`)
+- **Penyebab Anomali:**
+  - Sebelumnya, `TodayPlanScreen.tsx` menampilkan badge `"Top 3 Focus"` hanya dengan cek `task.priority === 'top3'` tanpa batas maksimal 3 dan tanpa menjalankan algoritma pemeringkatan prioritas. Ketika terdapat 3 tugas contoh + 2 tugas baru berintensitas `High`, seluruh 5 tugas sekaligus mendapatkan border biru dan label `"Top 3 Focus"`.
+- **Mekanisme Baru (*FoCient Algoritma 4 — Resolusi Top 3 Priorities*):**
+  1. **Filter Aktif:** Hanya mengevaluasi tugas non-backlog yang belum selesai (`!isBacklog && status !== 'completed'`).
+  2. **Urutan Presedensi Deterministik (`compareTop3Precedence`):**
+     - **Tingkat 1:** Pin prioritas eksplisit (`top3` > `normal` > `low`).
+     - **Tingkat 2:** Kategori *Deep Focus* / beban kognitif tinggi (`Fokus`, `Focus`, `Coding`, `Refactoring`, `Proyek`, `Strategi`, dsb. atau `focusType === 'High' | 'Deep Focus'`).
+     - **Tingkat 3:** Tingkat energi (`high` > `medium` > `low`).
+     - **Tingkat 4:** Durasi pengerjaan terbesar (*high cognitive effort*).
+     - **Tingkat 5:** Jam mulai paling awal (`parseTime24ToMinutes`), diikuti urutan alfabetis judul.
+  3. **Hard Cap Maksimal 3 (`MAX_TOP_3_TASKS = 3`):**
+     - `resolveTop3Tasks(...)` dan `selectTop3TaskIds(...)` selalu memotong hasil ke **maksimal 3 tugas** (`#1`, `#2`, `#3`) pada *Dashboard* maupun *Rencana Hari Ini*.
+     - Pada saat penambahan/pembaruan tugas di `focient-store.tsx`, `enforceTop3QuotaForDate(...)` otomatis menurunkan tugas ke-4 dan seterusnya yang berlabel `top3` di hari yang sama menjadi `normal` secara tenang tanpa mengganggu tugas utama.
+
+### 2. Kontrol Simpan Manual di Pengaturan + Peringatan Perubahan Belum Disimpan (Mengatasi Error "Belum Tersimpan" & Redundansi Autosave)
+- **Bagian yang Diubah:**
+  - `apps/web/src/screens/settings/SettingsScreen.tsx`
+  - `apps/web/src/state/focient-store.tsx` (`updateSettings`)
+  - `apps/web/src/app/api/settings/route.ts` (`PUT`)
+- **Penyebab Masalah:**
+  - Pada sesi tamu (*Guest / Demo*) atau token lokal fallback (`focient_token_...`), permintaan `PUT /api/settings` menerima `401 Unauthorized` karena sesi tamu tidak ada di tabel `sessions` PostgreSQL, sehingga `updateSettings` selalu mengembalikan `false` dan memunculkan label `"Belum tersimpan"`.
+  - Selain itu, mekanisme `scheduleAutoSave` otomatis berjalan bersamaan dengan tombol `Simpan`, menimbulkan redundansi dan menghilangkan kendali pengguna untuk meninjau perubahan sebelum menyimpan.
+- **Mekanisme Baru (Explicit User-Controlled Save + Multi-Layer Unsaved Warning):**
+  1. **Penghapusan Autosave Redundan:** Mengubah field apa pun di Pengaturan (profil, ritme energi, jam kerja, jam tenang, jeda istirahat, awal pekan, atau toggle notifikasi) kini **hanya mengubah state lokal** tanpa mengirim request `PUT` otomatis di latar belakang.
+  2. **Deteksi Perubahan (*Dirty Tracking*):** Membandingkan snapshot form terkini (`getSettingsSnapshot`) terhadap `lastSavedSnapshotRef`. Jika berbeda, `hasUnsavedChanges` aktif (`true`).
+  3. **Peringatan Berlapis Ketika Belum Disimpan:**
+     - **Badge Header:** Menampilkan status amber `"Perubahan belum disimpan"` + tombol **Batalkan** (mengembalikan seluruh input ke snapshot terakhir tersimpan via `handleDiscardChanges`) + tombol utama **Simpan Perubahan**.
+     - **Banner Peringatan Empatik:** Banner amber di bawah header yang mengingatkan pengguna untuk menyimpan perubahan sebelum meninggalkan halaman.
+     - **In-App Navigation Guard:** Terhubung dengan `setDraftContext({ isDirty: hasUnsavedChanges, ... })` sehingga saat pengguna berpindah tab menu, muncul dialog konfirmasi *ContextPreservationDialog* (*Simpan & Lanjutkan* / *Abaikan* / *Batal*).
+     - **Browser Unload Guard:** Event `beforeunload` aktif saat `hasUnsavedChanges === true` agar tab tidak tertutup tanpa peringatan.
+  4. **Sinkronisasi Andal Lintas Sesi:**
+     - Untuk sesi **Guest / lokal fallback**, `updateSettings` menyimpan penuh ke state + `localStorage` (`authClient.updateStoredUser`) dan mengembalikan `true` tanpa false error `"Belum tersimpan"`.
+     - Untuk akun **PostgreSQL (Credentials / Google SSO)**, `PUT /api/settings` memperbarui berdasarkan `user.id` dengan fallback otomatis ke `email` bila ID sesi berbeda, memastikan data tersimpan permanen di database.
+
+### 3. Penghapusan Ikon Dekoratif pada Tombol & Komponen Hasil Refactoring
+- **Bagian yang Diubah:**
+  - `apps/web/src/screens/plan/TodayPlanScreen.tsx`
+  - `apps/web/src/screens/dashboard/DashboardScreen.tsx`
+  - `apps/web/src/screens/settings/SettingsScreen.tsx`
+- **Detail Pembersihan UI:**
+  - Memperbaiki duplikasi `+ + Tambah` pada header *Rencana Fokus Hari Ini* (menghapus `<PlusIcon />` dekoratif sehingga hanya tampil teks bersih `+ Tambah`).
+  - Menghapus ikon dekoratif `<SparklesIcon />`, `<RotateCcwIcon />`, `<ClockIcon />`, dan `<PlusIcon />` dari tombol *Auto*, *Generate & Terapkan Jadwal Otomatis*, *Seimbangkan Jadwal*, *Buat Rencana Pertama*, metadata jam tugas, dan kotak header *Mesin Penjadwalan Ritme Energi* di `TodayPlanScreen.tsx`.
+  - Menghapus ikon dekoratif `<SparklesIcon />`, `<AlertTriangleIcon />`, dan `<ClockIcon />` dari tombol *Auto*, *Auto-Rapikan Sekarang*, *Optimalkan Tugas*, kartu peringatan jadwal, dan metadata Top 3 di `DashboardScreen.tsx`.
+  - Menghapus ikon dekoratif pada tab sub-menu Pengaturan (`TargetIcon`, `ActivityIcon`, `TagIcon`, `BellIcon`, `CheckCircleIcon`), kartu pilihan ritme (`SunIcon`, `MoonIcon`), dan tombol uji push di `SettingsScreen.tsx`, sambil tetap mempertahankan ikon fungsional (`TrashIcon` untuk hapus kategori, `CheckIcon` untuk checkbox tugas, serta ikon navigasi utama).
+
+### 4. Verifikasi Pasca Revisi 2
+| Pengujian | Status | Ringkasan |
+| --- | --- | --- |
+| `npm run typecheck` | Lulus | 5/5 paket (`@focient/web`, `@focient/server`, `@focient/contracts`, `@focient/database`, `@focient/ui-tokens`) tanpa error |
+| `npm run test:web` | Lulus | **163/163** skenario lolos (termasuk unit test anomali 5 tugas Top 3 -> tepat 3 tugas, kontrol manual Simpan Pengaturan & peringatan unsaved, serta audit penghapusan ikon dekoratif) |
+| `npm run test:server` | Lulus | **88/88** tes tereksekusi lolos (0 gagal; 8 tes integrasi PostgreSQL di-skip karena lokal tanpa `DATABASE_URL`) |
+| `npm run build` | Lulus | Build produksi Next.js 16 + Server TypeScript + Prisma Client sukses tanpa error |
+| `npm run smoke` | Lulus | Verifikasi artefak build, guardrail bebas rasa bersalah, dan boot server `/health` (`status: UP`) lolos |
+
+

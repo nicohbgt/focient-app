@@ -22,6 +22,7 @@ import {
   AutoScheduleProposalItem,
   suggestOptimalSlotForTask,
 } from '../lib/energy-scheduler';
+import { enforceTop3QuotaForDate } from '../lib/top3-priority';
 import {
   registerPwaServiceWorker,
   isNotificationSupported,
@@ -2040,6 +2041,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }
 
         // Apply optimistic patch to state and localStorage silently (without triggering auth-changed)
+        const activeUserSnapshot = authClient.getUser();
         setUser((prev) => {
           if (!prev) return prev;
           const nextUser: UserSession = { ...prev, ...optimisticUserPatch };
@@ -2047,8 +2049,25 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           return nextUser;
         });
 
-        // Persist to PostgreSQL & local server DB via PUT /api/settings
         const token = authClient.getToken();
+        const isGuestOrLocalOnly =
+          activeUserSnapshot?.provider === 'guest' ||
+          !token ||
+          token === 'focient_token' ||
+          token.startsWith('focient_token_');
+
+        // Guest sessions have no server DB row: browser localStorage is their authoritative store
+        if (activeUserSnapshot?.provider === 'guest') {
+          if (!options?.silent) {
+            showToast(
+              language === 'id' ? 'Pengaturan berhasil disimpan' : 'Settings saved successfully',
+              'success'
+            );
+          }
+          return true;
+        }
+
+        // Persist to PostgreSQL & local server DB via PUT /api/settings
         const res = await fetch('/api/settings', {
           method: 'PUT',
           headers: {
@@ -2089,6 +2108,27 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             );
           }
           return true;
+        }
+
+        // If running on a client-side local fallback token (e.g. offline/serverless cold start),
+        // local persistence has already succeeded; avoid falsely reporting save failure
+        if (res.status === 401 && isGuestOrLocalOnly) {
+          if (!options?.silent) {
+            showToast(
+              language === 'id' ? 'Pengaturan berhasil disimpan di perangkat ini' : 'Settings saved locally on this device',
+              'success'
+            );
+          }
+          return true;
+        }
+
+        if (!options?.silent) {
+          showToast(
+            language === 'id'
+              ? 'Pengaturan gagal disinkronkan ke server. Silakan coba lagi.'
+              : 'Could not sync settings to server. Please try again.',
+            'error'
+          );
         }
         return false;
       } catch (error) {
@@ -3410,7 +3450,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         startHourDisplay: newTask.isBacklog ? '' : sanitizedStartHour,
         id: newTask.id || `task-${Date.now()}`,
       };
-      setTasks((prev) => [task, ...prev]);
+      setTasks((prev) =>
+        task.isBacklog
+          ? [task, ...prev]
+          : enforceTop3QuotaForDate([task, ...prev], task.dateDisplay)
+      );
 
       if (task.isBacklog) {
         setBacklogTasks((prev) => {
@@ -3539,7 +3583,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setTasks((prev) => {
+        const mapped = prev.map((t) => (t.id === updated.id ? updated : t));
+        return updated.isBacklog
+          ? mapped
+          : enforceTop3QuotaForDate(mapped, updated.dateDisplay);
+      });
 
       if (updated.isBacklog) {
         setBacklogTasks((prev) => {

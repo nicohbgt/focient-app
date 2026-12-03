@@ -171,7 +171,7 @@ describe('FoCient Settings Feature & Real Data-Driven State Suite', () => {
     );
   });
 
-  it('8. Settings screen initial render strictly skips autosave when values have not changed', async () => {
+  it('8. Settings screen initial render strictly has zero unsaved changes and uses explicit user-controlled Save without redundant autosave', async () => {
     const fs = await import('node:fs');
     const settingsPath = fileURLToPath(new URL('../src/screens/settings/SettingsScreen.tsx', import.meta.url));
     const content = fs.readFileSync(settingsPath, 'utf8');
@@ -186,12 +186,20 @@ describe('FoCient Settings Feature & Real Data-Driven State Suite', () => {
       'Must initialize lastSavedSnapshotRef on mount'
     );
 
-    // 3. Must guard against running scheduleAutoSave when currentSnapshot === lastSavedSnapshotRef.current
+    // 3. Must guard against marking dirty when currentSnapshot === lastSavedSnapshotRef.current
     assert.ok(
-      content.includes('if (currentSnapshot === lastSavedSnapshotRef.current) {\n      return;\n    }') ||
-      content.includes('if (currentSnapshot === lastSavedSnapshotRef.current) {\r\n      return;\r\n    }'),
-      'Autosave effect must return immediately without saving if current snapshot matches saved snapshot'
+      content.includes('if (currentSnapshot === lastSavedSnapshotRef.current)'),
+      'Dirty tracker must return immediately without marking unsaved if current snapshot matches saved snapshot'
     );
+
+    // 4. Must NOT run automatic background autosave (explicit user Save control instead)
+    assert.equal(
+      content.includes('scheduleAutoSave('),
+      false,
+      'Redundant automatic scheduleAutoSave must be removed in favor of explicit user Save control'
+    );
+    assert.ok(content.includes('hasUnsavedChanges'), 'Must track unsaved changes state');
+    assert.ok(content.includes('handleDiscardChanges'), 'Must provide Discard changes handler');
   });
 
   it('9. Today Plan screen uses max-w-6xl mx-auto w-full matching Dashboard, Tasks, Insights & Settings', async () => {

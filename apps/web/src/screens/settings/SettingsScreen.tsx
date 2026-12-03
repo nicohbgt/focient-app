@@ -2,18 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useFocient, FocusType, resolveCategoryFocusType } from '../../state/focient-store.js';
-import {
-  CheckIcon,
-  CheckCircleIcon,
-  TrashIcon,
-  AlertTriangleIcon,
-  TagIcon,
-  TargetIcon,
-  BellIcon,
-  ActivityIcon,
-  SunIcon,
-  MoonIcon,
-} from '../../components/icons/index.js';
+import { TrashIcon } from '../../components/icons/index.js';
 import { calculateCapacityMinutes, WeekStartDay } from '../../lib/date-utils.js';
 import { TimePicker24 } from '../../components/primitive/TimePicker24.js';
 import { getAvatarInitial } from '../../lib/utils.js';
@@ -48,6 +37,7 @@ export const SettingsScreen: React.FC = () => {
     setQuietHours,
     weekStartDay,
     setWeekStartDay,
+    setDraftContext,
   } = useFocient();
 
   // Active sub-navigation section inside settings
@@ -137,8 +127,9 @@ export const SettingsScreen: React.FC = () => {
     }
   };
 
-  // Loading & Autosave states
-  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  // Explicit Save & Unsaved Changes State (User has full control over saving)
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const isLoadedRef = React.useRef(false);
   const initialUserIdRef = React.useRef<string | null>(null);
@@ -273,21 +264,15 @@ export const SettingsScreen: React.FC = () => {
     }
   }, [user?.id]);
 
-  // Resilient Coalescing Autosave Controller
+  // Explicit User-Controlled Save Controller (Zero automatic background writes)
   const isSavingRef = React.useRef(false);
-  const hasQueuedChangeRef = React.useRef(false);
-  const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
-  const executeSave = useCallback(async (showFeedbackToast = false) => {
-    if (!isLoadedRef.current) return;
-    if (isSavingRef.current) {
-      hasQueuedChangeRef.current = true;
-      return;
-    }
+  const executeSave = useCallback(async (showFeedbackToast = true): Promise<boolean> => {
+    if (!isLoadedRef.current) return false;
+    if (isSavingRef.current) return false;
 
     isSavingRef.current = true;
-    hasQueuedChangeRef.current = false;
-    setAutoSaveStatus('saving');
+    setSaveStatus('saving');
 
     const snap = settingsStateRef.current;
     try {
@@ -318,11 +303,11 @@ export const SettingsScreen: React.FC = () => {
       );
 
       if (!saved) {
-        setAutoSaveStatus('error');
-        return;
+        setSaveStatus('error');
+        return false;
       }
 
-      // Update saved snapshot on successful sync
+      // Sync saved snapshot cleanly on success
       lastSavedSnapshotRef.current = JSON.stringify({
         name: snap.name,
         roleArchetype: snap.roleArchetype,
@@ -340,64 +325,101 @@ export const SettingsScreen: React.FC = () => {
         dailySummary: snap.dailySummary,
       });
 
-      setAutoSaveStatus('saved');
+      setHasUnsavedChanges(false);
+      setSaveStatus('saved');
       setTimeout(() => {
-        setAutoSaveStatus((curr) => (curr === 'saved' ? 'idle' : curr));
-      }, 1500);
+        setSaveStatus((curr) => (curr === 'saved' ? 'idle' : curr));
+      }, 2000);
+      return true;
     } catch {
-      setAutoSaveStatus('error');
+      setSaveStatus('error');
+      return false;
     } finally {
       isSavingRef.current = false;
-      // If user modified settings while save was in-flight, flush immediately!
-      if (hasQueuedChangeRef.current) {
-        hasQueuedChangeRef.current = false;
-        executeSave(false);
-      }
     }
   }, [updateSettings]);
 
-  const scheduleAutoSave = useCallback((immediate = false) => {
-    if (!isLoadedRef.current) return;
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
+  const handleDiscardChanges = useCallback(() => {
+    if (!lastSavedSnapshotRef.current) return;
+    try {
+      const prev = JSON.parse(lastSavedSnapshotRef.current);
+      setName(prev.name ?? '');
+      setRoleArchetype(prev.roleArchetype ?? 'General');
+      setStartWorkTime(prev.startWorkTime ?? '09:00');
+      setEndWorkTime(prev.endWorkTime ?? '17:00');
+      setRestTimePerTask(prev.restTimePerTask ?? 10);
+      setWorkingRhythm(prev.workingRhythm ?? 'Steady Pacer');
+      setSchedulingStyle(prev.schedulingStyle ?? 'Structured');
+      setSelectedWeekStart(prev.selectedWeekStart ?? 'monday');
+      setQuietHoursStart(prev.quietHoursStart ?? '22:00');
+      setQuietHoursEnd(prev.quietHoursEnd ?? '07:00');
+      setFocusReminders(prev.focusReminders ?? true);
+      setCapacityAlerts(prev.capacityAlerts ?? true);
+      setRippleSuggestions(prev.rippleSuggestions ?? true);
+      setDailySummary(prev.dailySummary ?? true);
+      setHasUnsavedChanges(false);
+      setSaveStatus('idle');
+    } catch {
+      // ignore parse failure
     }
+  }, []);
 
-    if (immediate) {
-      executeSave(false);
-    } else {
-      debounceTimerRef.current = setTimeout(() => executeSave(false), 200);
-    }
-  }, [executeSave]);
-
-  // Autosave trigger for changes across all settings fields (strictly skips if values did not change)
+  // Track dirty/unsaved state strictly without automatically submitting changes
   useEffect(() => {
     if (!isLoadedRef.current) return;
     const currentSnapshot = getSettingsSnapshot();
     if (lastSavedSnapshotRef.current === null) {
       lastSavedSnapshotRef.current = currentSnapshot;
+      setHasUnsavedChanges(false);
       return;
     }
-    // Strict guard: DO NOT trigger autosave if current fields match last saved snapshot
     if (currentSnapshot === lastSavedSnapshotRef.current) {
+      setHasUnsavedChanges(false);
       return;
     }
-    scheduleAutoSave(false);
-  }, [getSettingsSnapshot, scheduleAutoSave]);
+    setHasUnsavedChanges(true);
+    setSaveStatus((curr) => (curr === 'saved' ? 'idle' : curr));
+  }, [getSettingsSnapshot]);
 
-  // Immediate save handlers for direct click actions (Week Start Day & Rhythm)
+  // Warn user via in-app ContextPreservationDialog if navigating away with unsaved settings
+  useEffect(() => {
+    setDraftContext({
+      isDirty: hasUnsavedChanges,
+      draftTitle: language === 'id' ? 'Pengaturan Ruang Kerja' : 'Workspace Settings',
+      onSaveDraft: () => {
+        void executeSave(true);
+      },
+    });
+    return () => {
+      setDraftContext({
+        isDirty: false,
+        draftTitle: undefined,
+        onSaveDraft: undefined,
+        pendingNavTab: null,
+      });
+    };
+  }, [hasUnsavedChanges, language, executeSave, setDraftContext]);
+
+  // Warn user if closing or reloading the browser tab while settings are unsaved
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  // Direct selection handlers stage changes locally until user clicks Save
   const handleSelectWeekStart = (day: WeekStartDay) => {
     setSelectedWeekStart(day);
-    setWeekStartDay(day);
     settingsStateRef.current.selectedWeekStart = day;
-    scheduleAutoSave(true);
   };
 
   const handleSelectRhythm = (rhythmId: string) => {
     setWorkingRhythm(rhythmId);
-    setSelectedRhythm(rhythmId);
     settingsStateRef.current.workingRhythm = rhythmId;
-    scheduleAutoSave(true);
   };
 
   // Add Category Handler
@@ -497,7 +519,6 @@ export const SettingsScreen: React.FC = () => {
       badge: '07:00 - 12:00',
       descEn: 'Most alert and focused in the morning. Great for tackling high-priority tasks early.',
       descId: 'Paling berenergi dan fokus di pagi hari. Cocok untuk menyelesaikan tugas utama.',
-      icon: <SunIcon size="sm" />,
     },
     {
       id: 'Steady Pacer',
@@ -506,7 +527,6 @@ export const SettingsScreen: React.FC = () => {
       badge: '09:00 - 15:00',
       descEn: 'Consistent energy throughout the workday with regular short pauses to stay fresh.',
       descId: 'Energi stabil sepanjang jam kerja dengan jeda istirahat teratur agar tetap segar.',
-      icon: <ActivityIcon size="sm" />,
     },
     {
       id: 'Night Owl',
@@ -515,7 +535,6 @@ export const SettingsScreen: React.FC = () => {
       badge: '18:00 - 00:00',
       descEn: 'Peak focus in late afternoon and evening when interruptions decline and things quiet down.',
       descId: 'Paling fokus di sore atau malam hari saat suasana lebih hening dan minim gangguan.',
-      icon: <MoonIcon size="sm" />,
     },
   ];
 
@@ -566,38 +585,86 @@ export const SettingsScreen: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {autoSaveStatus === 'saving' && (
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold animate-fade-in">
-              <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-              <span>{language === 'id' ? 'Menyimpan...' : 'Saving...'}</span>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {saveStatus === 'saving' && (
+            <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold animate-fade-in">
+              {language === 'id' ? 'Menyimpan...' : 'Saving...'}
             </span>
           )}
-          {autoSaveStatus === 'saved' && (
+          {saveStatus === 'saved' && !hasUnsavedChanges && (
             <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 animate-fade-in">
               {language === 'id' ? 'Tersimpan' : 'Saved'}
             </span>
           )}
-          {autoSaveStatus === 'idle' && (
-            <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-500">
-              {language === 'id' ? 'Tersimpan otomatis' : 'Autosaved'}
+          {saveStatus === 'error' && (
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 animate-fade-in">
+              {language === 'id' ? 'Gagal sinkronisasi, coba simpan ulang' : 'Sync issue, please retry saving'}
             </span>
           )}
-          {autoSaveStatus === 'error' && (
-            <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 animate-fade-in">
-              {language === 'id' ? 'Belum tersimpan' : 'Not saved'}
+          {hasUnsavedChanges && saveStatus !== 'saving' && (
+            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 animate-fade-in">
+              {language === 'id' ? 'Perubahan belum disimpan' : 'Unsaved changes'}
             </span>
+          )}
+          {hasUnsavedChanges && (
+            <button
+              type="button"
+              onClick={handleDiscardChanges}
+              disabled={saveStatus === 'saving'}
+              className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all disabled:opacity-50"
+            >
+              {language === 'id' ? 'Batalkan' : 'Discard'}
+            </button>
           )}
           <button
             type="button"
             onClick={() => executeSave(true)}
-            disabled={autoSaveStatus === 'saving'}
-            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all disabled:opacity-50"
+            disabled={saveStatus === 'saving' || !hasUnsavedChanges}
+            className={`px-4 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all ${
+              hasUnsavedChanges
+                ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed shadow-none'
+            }`}
           >
-            {language === 'id' ? 'Simpan' : 'Save'}
+            {language === 'id' ? 'Simpan Perubahan' : 'Save Changes'}
           </button>
         </div>
       </div>
+
+      {/* Prominent Unsaved Changes Warning Banner */}
+      {hasUnsavedChanges && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in"
+        >
+          <p className="text-xs font-medium leading-relaxed">
+            {language === 'id'
+              ? 'Kamu memiliki perubahan pengaturan yang belum disimpan. Klik "Simpan Perubahan" agar pengaturan barumu diterapkan.'
+              : 'You have unsaved settings changes. Click "Save Changes" so your updates take effect.'}
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDiscardChanges}
+              disabled={saveStatus === 'saving'}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
+            >
+              {language === 'id' ? 'Batalkan' : 'Discard'}
+            </button>
+            <button
+              type="button"
+              onClick={() => executeSave(true)}
+              disabled={saveStatus === 'saving'}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition-all"
+            >
+              {saveStatus === 'saving'
+                ? (language === 'id' ? 'Menyimpan...' : 'Saving...')
+                : (language === 'id' ? 'Simpan Sekarang' : 'Save Now')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Settings Layout: Left Nav Tabs + Right Panel */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -606,66 +673,61 @@ export const SettingsScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveSection('profile')}
-            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'profile'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            <TargetIcon size="xs" />
-            <span>{language === 'id' ? 'Profil & Peran' : 'Profile & Role'}</span>
+            {language === 'id' ? 'Profil & Peran' : 'Profile & Role'}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveSection('rhythm')}
-            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'rhythm'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            <ActivityIcon size="xs" />
-            <span>{language === 'id' ? 'Ritme & Kapasitas' : 'Rhythm & Capacity'}</span>
+            {language === 'id' ? 'Ritme & Kapasitas' : 'Rhythm & Capacity'}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveSection('categories')}
-            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'categories'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            <TagIcon size="xs" />
-            <span>{language === 'id' ? 'Kelola Kategori' : 'Categories'}</span>
+            {language === 'id' ? 'Kelola Kategori' : 'Categories'}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveSection('notifications')}
-            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'notifications'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            <BellIcon size="xs" />
-            <span>{language === 'id' ? 'Notifikasi' : 'Notifications'}</span>
+            {language === 'id' ? 'Notifikasi' : 'Notifications'}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveSection('security')}
-            className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'security'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            <CheckCircleIcon size="xs" />
-            <span>{language === 'id' ? 'Akun & Bahasa' : 'Account & Language'}</span>
+            {language === 'id' ? 'Akun & Bahasa' : 'Account & Language'}
           </button>
         </div>
 
@@ -1031,15 +1093,14 @@ export const SettingsScreen: React.FC = () => {
                         >
                           <div>
                             <div className="flex items-center justify-between mb-2">
-                              <div className="flex items-center gap-2">
-                                <span className={isSelected ? 'text-blue-600' : 'text-slate-500'}>
-                                  {r.icon}
+                              <span className="text-xs font-bold text-slate-900">
+                                {language === 'id' ? r.titleId : r.titleEn}
+                              </span>
+                              {isSelected && (
+                                <span className="text-[10px] font-bold text-blue-700">
+                                  {language === 'id' ? 'Dipilih' : 'Active'}
                                 </span>
-                                <span className="text-xs font-bold text-slate-900">
-                                  {language === 'id' ? r.titleId : r.titleEn}
-                                </span>
-                              </div>
-                              {isSelected && <CheckCircleIcon size="xs" className="text-blue-600" />}
+                              )}
                             </div>
 
                             <span className="inline-block text-[10px] font-bold text-blue-700 bg-blue-100/60 px-2 py-0.5 rounded-full mb-2">
@@ -1091,7 +1152,11 @@ export const SettingsScreen: React.FC = () => {
                               {language === 'id' ? s.descId : s.descEn}
                             </p>
                           </div>
-                          {isSelected && <CheckCircleIcon size="xs" className="text-blue-600 shrink-0 ml-2 mt-0.5" />}
+                          {isSelected && (
+                            <span className="text-[10px] font-bold text-blue-700 shrink-0 ml-2">
+                              {language === 'id' ? 'Dipilih' : 'Active'}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -1129,7 +1194,11 @@ export const SettingsScreen: React.FC = () => {
                           {language === 'id' ? 'Pekan kerja standar (ISO)' : 'Standard work week cycle'}
                         </p>
                       </div>
-                      {selectedWeekStart === 'monday' && <CheckCircleIcon size="xs" className="text-blue-600 shrink-0 ml-2 mt-0.5" />}
+                      {selectedWeekStart === 'monday' && (
+                        <span className="text-[10px] font-bold text-blue-700 shrink-0 ml-2">
+                          {language === 'id' ? 'Dipilih' : 'Active'}
+                        </span>
+                      )}
                     </button>
 
                     <button
@@ -1149,7 +1218,11 @@ export const SettingsScreen: React.FC = () => {
                           {language === 'id' ? 'Pekan kalender tradisional' : 'Traditional calendar cycle'}
                         </p>
                       </div>
-                      {selectedWeekStart === 'sunday' && <CheckCircleIcon size="xs" className="text-blue-600 shrink-0 ml-2 mt-0.5" />}
+                      {selectedWeekStart === 'sunday' && (
+                        <span className="text-[10px] font-bold text-blue-700 shrink-0 ml-2">
+                          {language === 'id' ? 'Dipilih' : 'Active'}
+                        </span>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -1397,14 +1470,11 @@ export const SettingsScreen: React.FC = () => {
                           setIsPushTesting(false);
                         }
                       }}
-                      className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50"
                     >
-                      <BellIcon size="xs" />
-                      <span>
-                        {isPushTesting
-                          ? (language === 'id' ? 'Mengirim...' : 'Sending...')
-                          : (language === 'id' ? 'Uji Web Push Latar Belakang' : 'Test Background Push')}
-                      </span>
+                      {isPushTesting
+                        ? (language === 'id' ? 'Mengirim...' : 'Sending...')
+                        : (language === 'id' ? 'Uji Web Push Latar Belakang' : 'Test Background Push')}
                     </button>
                   </div>
                 ) : (

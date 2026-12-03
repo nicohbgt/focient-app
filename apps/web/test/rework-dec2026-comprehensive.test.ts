@@ -13,6 +13,13 @@ import {
   suggestOptimalSlotForTask,
   type SchedulableTaskInput,
 } from '../src/lib/energy-scheduler.ts';
+import {
+  MAX_TOP_3_TASKS,
+  resolveTop3Tasks,
+  selectTop3TaskIds,
+  enforceTop3QuotaForDate,
+  type Top3CandidateTask,
+} from '../src/lib/top3-priority.ts';
 
 function readPngDimensions(filePath: string): { width: number; height: number } {
   const buf = fs.readFileSync(filePath);
@@ -318,5 +325,117 @@ describe('FoCient Dec 2026 Rework Comprehensive Verification Suite', () => {
     assert.equal(getEnergyRhythmProfile('Early Bird').peakLabel, '07:00 - 12:00');
     assert.equal(getEnergyRhythmProfile('Steady Pacer').peakLabel, '09:00 - 15:00');
     assert.equal(getEnergyRhythmProfile('Night Owl').peakLabel, '18:00 - 00:00');
+  });
+
+  it('7. Canonical Top-3 Priority Resolution strictly caps Top-3 Focus to max 3 tasks sorted by Algoritma 4', () => {
+    // Reproduces the exact 5-task anomaly reported on Today Plan (all 5 erroneously tagged priority: 'top3')
+    const inflatedTasks: Top3CandidateTask[] = [
+      {
+        id: 't-1',
+        title: 'Selesaikan Laporan Mingguan',
+        durationMinutes: 45,
+        priority: 'top3',
+        energyLevel: 'high',
+        status: 'todo',
+        categoryName: 'Fokus',
+        focusType: 'High',
+        dateDisplay: '2026-12-03',
+        startHourDisplay: '09:00',
+      },
+      {
+        id: 't-2',
+        title: 'Refactoring',
+        durationMinutes: 45,
+        priority: 'top3',
+        energyLevel: 'high',
+        status: 'todo',
+        categoryName: 'Fokus',
+        focusType: 'High',
+        dateDisplay: '2026-12-03',
+        startHourDisplay: '09:55',
+      },
+      {
+        id: 't-3',
+        title: 'Koordinasi Tim & Diskusi Jadwal',
+        durationMinutes: 30,
+        priority: 'top3',
+        energyLevel: 'medium',
+        status: 'todo',
+        categoryName: 'Komunikasi',
+        focusType: 'Medium',
+        dateDisplay: '2026-12-03',
+        startHourDisplay: '10:40',
+      },
+      {
+        id: 't-4',
+        title: 'Rapikan Dokumen & Arsip Kerja',
+        durationMinutes: 30,
+        priority: 'top3',
+        energyLevel: 'low',
+        status: 'todo',
+        categoryName: 'Administrasi',
+        focusType: 'Low',
+        dateDisplay: '2026-12-03',
+        startHourDisplay: '11:20',
+      },
+      {
+        id: 't-5',
+        title: 'Coding',
+        durationMinutes: 25,
+        priority: 'top3',
+        energyLevel: 'high',
+        status: 'todo',
+        categoryName: 'Fokus',
+        focusType: 'High',
+        dateDisplay: '2026-12-03',
+        startHourDisplay: '12:00',
+      },
+    ];
+
+    const top3 = resolveTop3Tasks(inflatedTasks);
+    assert.equal(top3.length, MAX_TOP_3_TASKS, 'Top-3 resolver must strictly return at most 3 tasks');
+    assert.deepEqual(
+      top3.map((t) => t.title),
+      ['Selesaikan Laporan Mingguan', 'Refactoring', 'Coding'],
+      'Deep Focus / High Energy tasks must rank ahead of Komunikasi & Administrasi'
+    );
+
+    const top3Ids = selectTop3TaskIds(inflatedTasks);
+    assert.equal(top3Ids.size, 3);
+    assert.equal(top3Ids.has('t-3'), false, 'Komunikasi must not remain in Top 3 when 3 Fokus tasks exist');
+    assert.equal(top3Ids.has('t-4'), false, 'Administrasi must not remain in Top 3 when 3 Fokus tasks exist');
+
+    // Enforce quota directly on task array
+    const enforced = enforceTop3QuotaForDate(inflatedTasks, '2026-12-03');
+    const remainingTop3 = enforced.filter((t) => t.priority === 'top3');
+    assert.equal(remainingTop3.length, 3, 'enforceTop3QuotaForDate must demote excess 4th+ Top-3 tasks to normal');
+
+    // Verify TodayPlanScreen & DashboardScreen both use canonical top3-priority module
+    const planCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/plan/TodayPlanScreen.tsx', import.meta.url)), 'utf8');
+    const dashCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/dashboard/DashboardScreen.tsx', import.meta.url)), 'utf8');
+    assert.ok(planCode.includes('selectTop3TaskIds'), 'TodayPlanScreen must use selectTop3TaskIds');
+    assert.ok(dashCode.includes('resolveTop3Tasks'), 'DashboardScreen must use resolveTop3Tasks');
+  });
+
+  it('8. Settings explicit user-controlled Save, Unsaved Changes warning, and clean icon-free refactored buttons', () => {
+    const settingsCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/settings/SettingsScreen.tsx', import.meta.url)), 'utf8');
+    const planCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/plan/TodayPlanScreen.tsx', import.meta.url)), 'utf8');
+    const dashCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/dashboard/DashboardScreen.tsx', import.meta.url)), 'utf8');
+
+    // Settings must give user explicit Save control + unsaved warning (banner, draftContext, beforeunload)
+    assert.equal(settingsCode.includes('scheduleAutoSave'), false, 'Redundant autosave must be removed');
+    assert.ok(settingsCode.includes('Perubahan belum disimpan'), 'Must display Indonesian unsaved changes warning');
+    assert.ok(settingsCode.includes('Unsaved changes'), 'Must display English unsaved changes warning');
+    assert.ok(settingsCode.includes('setDraftContext'), 'Must warn on in-app navigation when unsaved');
+    assert.ok(settingsCode.includes('beforeunload'), 'Must warn on browser unload when unsaved');
+
+    // Refactored buttons and components must be free of decorative icons
+    assert.equal(planCode.includes('SparklesIcon'), false, 'TodayPlanScreen must not render decorative SparklesIcon');
+    assert.equal(planCode.includes('RotateCcwIcon'), false, 'TodayPlanScreen must not render decorative RotateCcwIcon');
+    assert.equal(planCode.includes('PlusIcon'), false, 'TodayPlanScreen must not render duplicate PlusIcon next to "+ Tambah"');
+    assert.equal(dashCode.includes('SparklesIcon'), false, 'DashboardScreen must not render decorative SparklesIcon');
+    assert.equal(dashCode.includes('AlertTriangleIcon'), false, 'DashboardScreen must not render decorative AlertTriangleIcon');
+    assert.equal(settingsCode.includes('TargetIcon'), false, 'SettingsScreen must not render decorative tab icons');
+    assert.equal(settingsCode.includes('SunIcon'), false, 'SettingsScreen must not render decorative rhythm icons');
   });
 });

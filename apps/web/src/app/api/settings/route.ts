@@ -211,26 +211,43 @@ export async function PUT(request: Request) {
     }
 
     // Update user profile in PostgreSQL with resilient timeout (5000ms)
-    const updatedUser: any = await safePrismaQuery(
+    const prismaUpdateData = {
+      ...(name && { name: name.trim() }),
+      ...(username && { username: username.trim() }),
+      ...(roleArchetype && { roleArchetype }),
+      ...(occupancy && { occupancy }),
+      ...(workingRhythm && { workingRhythm }),
+      ...(schedulingStyle && { schedulingStyle }),
+      ...(startWorkTime && { startWorkTime, workHourStart: startWorkTime }),
+      ...(endWorkTime && { endWorkTime, workHourEnd: endWorkTime }),
+      ...(dailyCapacityMinutes !== undefined && { dailyCapacityMinutes: Number(dailyCapacityMinutes) }),
+      ...(restTimePerTask !== undefined && { restTimePerTask: Number(restTimePerTask) }),
+    };
+
+    let updatedUser: any = await safePrismaQuery(
       () =>
         prisma.user.update({
           where: { id: user.id },
-          data: {
-            ...(name && { name: name.trim() }),
-            ...(username && { username: username.trim() }),
-            ...(roleArchetype && { roleArchetype }),
-            ...(occupancy && { occupancy }),
-            ...(workingRhythm && { workingRhythm }),
-            ...(schedulingStyle && { schedulingStyle }),
-            ...(startWorkTime && { startWorkTime, workHourStart: startWorkTime }),
-            ...(endWorkTime && { endWorkTime, workHourEnd: endWorkTime }),
-            ...(dailyCapacityMinutes !== undefined && { dailyCapacityMinutes: Number(dailyCapacityMinutes) }),
-            ...(restTimePerTask !== undefined && { restTimePerTask: Number(restTimePerTask) }),
-          },
+          data: prismaUpdateData,
         }),
       () => null,
       5000
     );
+
+    // Fallback: if session user ID differs from DB primary key (e.g. synced Google/local account), update by email
+    if (!updatedUser && user.email) {
+      updatedUser = await safePrismaQuery(
+        () =>
+          prisma.user.update({
+            where: { email: user.email.toLowerCase().trim() },
+            data: prismaUpdateData,
+          }),
+        () => null,
+        5000
+      );
+    }
+
+    const dbTargetUserId = updatedUser?.id || user.id;
 
     // Upsert notification preferences if provided with resilient timeout (5000ms)
     let updatedPreferences: any = null;
@@ -238,7 +255,7 @@ export async function PUT(request: Request) {
       updatedPreferences = await safePrismaQuery(
         () =>
           prisma.notificationPreference.upsert({
-            where: { userId: user.id },
+            where: { userId: dbTargetUserId },
             update: {
               ...(typeof preferences.focusReminders === 'boolean' && { focusReminders: preferences.focusReminders }),
               ...(typeof preferences.capacityAlerts === 'boolean' && { capacityAlerts: preferences.capacityAlerts }),
@@ -248,7 +265,7 @@ export async function PUT(request: Request) {
               ...(preferences.quietHoursEnd && { quietHoursEnd: preferences.quietHoursEnd }),
             },
             create: {
-              userId: user.id,
+              userId: dbTargetUserId,
               focusReminders: preferences.focusReminders ?? true,
               capacityAlerts: preferences.capacityAlerts ?? true,
               rippleSuggestions: preferences.rippleSuggestions ?? true,

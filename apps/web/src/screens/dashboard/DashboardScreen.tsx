@@ -4,18 +4,9 @@ import React, { useState, useEffect } from 'react';
 import { useFocient, MobileTask, RecurrencePattern } from '../../state/focient-store';
 import {
   BellIcon,
-  SparklesIcon,
-  ClockIcon,
   CheckIcon,
-  AlertTriangleIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  TargetIcon,
-  CalendarIcon,
-  ActivityIcon,
-  RepeatIcon,
 } from '../../components/icons';
 import {
   calculateCapacityMinutes,
@@ -28,6 +19,7 @@ import {
   parseTime24ToMinutes,
 } from '../../lib/date-utils';
 import { generateEnergyAlignedSchedule } from '../../lib/energy-scheduler';
+import { resolveTop3Tasks } from '../../lib/top3-priority';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
 import { getAvatarInitial } from '../../lib/utils';
@@ -208,7 +200,7 @@ export const DashboardScreen: React.FC = () => {
     barColor = 'bg-amber-600';
   }
 
-  const top3Tasks = todayTasks.filter((t) => t.priority === 'top3').slice(0, 3);
+  const top3Tasks = resolveTop3Tasks(todayTasks);
   const highCount = todayTasks.filter((t) => t.priority === 'top3' || t.energyLevel === 'high').length;
   const mediumCount = todayTasks.filter((t) => t.priority === 'normal' || t.energyLevel === 'medium').length;
   const lowCount = todayTasks.filter((t) => t.priority === 'low' || t.energyLevel === 'low').length;
@@ -426,30 +418,25 @@ export const DashboardScreen: React.FC = () => {
       {/* Card 2: Empathetic Reschedule Suggestion Alert (Shown ONLY when workload is unbalanced or overlapping) */}
       {shouldShowReschedule && (
         <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-900 shadow-sm space-y-3 animate-fade-in">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-amber-100 text-amber-800 shrink-0">
-              <AlertTriangleIcon size="sm" />
-            </div>
-            <div className="flex-1">
-              <h3 className="text-sm font-bold text-amber-900">
-                {hasCollision
-                  ? (language === 'id' ? 'Ada Jadwal yang Bertabrakan' : 'Schedule Overlap Detected')
-                  : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
-                  ? (language === 'id' ? `Jadwal Belum Selaras dengan Ritme ${activeRhythm}` : `Schedule Out of Sync with ${activeRhythm}`)
-                  : (language === 'id' ? 'Beban Hari Ini Cukup Padat' : 'Today Is Getting Full')}
-              </h3>
-              <p className="text-xs text-amber-800 mt-1 leading-relaxed">
-                {hasCollision && overlappingTasks
-                  ? (language === 'id'
-                      ? `Jadwal "${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) dan "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) bertabrakan. Yuk rapikan otomatis sesuai ritme ${activeRhythm}.`
-                      : `"${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) and "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) overlap. Auto-align your schedule with your ${activeRhythm} rhythm.`)
-                  : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
-                  ? energyAnalysis.summary
-                  : (language === 'id'
-                      ? `Beban kerja hari ini sudah ${workloadPercent}% dari kapasitasmu. Kamu bisa geser sebagian tugas ke besok tanpa beban.`
-                      : `Today's schedule has reached ${workloadPercent}% capacity. Consider moving a few tasks to tomorrow.`)}
-              </p>
-            </div>
+          <div>
+            <h3 className="text-sm font-bold text-amber-900">
+              {hasCollision
+                ? (language === 'id' ? 'Ada Jadwal yang Bertabrakan' : 'Schedule Overlap Detected')
+                : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
+                ? (language === 'id' ? `Jadwal Belum Selaras dengan Ritme ${activeRhythm}` : `Schedule Out of Sync with ${activeRhythm}`)
+                : (language === 'id' ? 'Beban Hari Ini Cukup Padat' : 'Today Is Getting Full')}
+            </h3>
+            <p className="text-xs text-amber-800 mt-1 leading-relaxed">
+              {hasCollision && overlappingTasks
+                ? (language === 'id'
+                    ? `Jadwal "${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) dan "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) bertabrakan. Yuk rapikan otomatis sesuai ritme ${activeRhythm}.`
+                    : `"${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) and "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) overlap. Auto-align your schedule with your ${activeRhythm} rhythm.`)
+                : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
+                ? energyAnalysis.summary
+                : (language === 'id'
+                    ? `Beban kerja hari ini sudah ${workloadPercent}% dari kapasitasmu. Kamu bisa geser sebagian tugas ke besok tanpa beban.`
+                    : `Today's schedule has reached ${workloadPercent}% capacity. Consider moving a few tasks to tomorrow.`)}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -464,10 +451,9 @@ export const DashboardScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => applyAutoSchedule(energyAnalysis.proposals)}
-                className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-all inline-flex items-center gap-1.5"
+                className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-all"
               >
-                <SparklesIcon size="xs" />
-                <span>{language === 'id' ? 'Auto-Rapikan Sekarang' : 'Auto-Optimize Now'}</span>
+                {language === 'id' ? 'Auto-Rapikan Sekarang' : 'Auto-Optimize Now'}
               </button>
             )}
             <button
@@ -573,8 +559,7 @@ export const DashboardScreen: React.FC = () => {
 
                       {showDetailedTop3 && (
                         <div className="flex items-center gap-3 text-xs text-slate-500 mt-2">
-                          <span className="flex items-center gap-1 tabular-nums">
-                            <ClockIcon size="xs" />
+                          <span className="tabular-nums font-medium">
                             {t.startHourDisplay} ({t.durationMinutes}m)
                           </span>
                           {t.restMinutes > 0 && (
@@ -792,15 +777,14 @@ export const DashboardScreen: React.FC = () => {
                       setQuickError(null);
                       setQuickSuggestedTime(null);
                     }}
-                    className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-0.5"
+                    className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline"
                     title={
                       language === 'id'
                         ? `Isi jam otomatis sesuai ritme ${activeRhythm}`
                         : `Auto-fill slot matching ${activeRhythm} rhythm`
                     }
                   >
-                    <SparklesIcon size="xs" />
-                    <span>{language === 'id' ? 'Auto' : 'Auto'}</span>
+                    {language === 'id' ? 'Auto' : 'Auto'}
                   </button>
                 </div>
                 <TimePicker24
@@ -963,18 +947,15 @@ export const DashboardScreen: React.FC = () => {
                       safeNavigate('plan');
                     }
                   }}
-                  className="w-full mt-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all shadow-2xs"
+                  className="w-full mt-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] text-center transition-all shadow-2xs"
                 >
-                  <SparklesIcon size="xs" />
-                  <span>
-                    {energyAnalysis.changedProposals.length > 0
-                      ? (language === 'id'
-                          ? `Optimalkan ${energyAnalysis.changedProposals.length} Tugas Sesuai Ritme`
-                          : `Auto-Optimize ${energyAnalysis.changedProposals.length} Task(s)`)
-                      : (language === 'id'
-                          ? 'Lihat Rencana Ritme Energi'
-                          : 'View Energy Rhythm Plan')}
-                  </span>
+                  {energyAnalysis.changedProposals.length > 0
+                    ? (language === 'id'
+                        ? `Optimalkan ${energyAnalysis.changedProposals.length} Tugas Sesuai Ritme`
+                        : `Auto-Optimize ${energyAnalysis.changedProposals.length} Task(s)`)
+                    : (language === 'id'
+                        ? 'Lihat Rencana Ritme Energi'
+                        : 'View Energy Rhythm Plan')}
                 </button>
               )}
             </div>

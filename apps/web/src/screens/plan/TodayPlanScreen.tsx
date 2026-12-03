@@ -2,17 +2,10 @@
 
 import React, { useState, useMemo } from 'react';
 import { useFocient, BacklogTaskItem, MobileTask } from '../../state/focient-store';
-import { isTaskOnDate, formatCurrentDate, normalizeToISODate, getWeekRangeBadge, getWeekDayDate } from '../../lib/date-utils';
+import { isTaskOnDate, formatCurrentDate, normalizeToISODate, getWeekRangeBadge, getWeekDayDate, parseTime24ToMinutes } from '../../lib/date-utils';
 import { generateEnergyAlignedSchedule } from '../../lib/energy-scheduler';
-import {
-  BellIcon,
-  SparklesIcon,
-  RotateCcwIcon,
-  CheckIcon,
-  CalendarIcon,
-  ClockIcon,
-  PlusIcon,
-} from '../../components/icons';
+import { resolveTop3Tasks, selectTop3TaskIds } from '../../lib/top3-priority';
+import { CheckIcon } from '../../components/icons';
 
 export const TodayPlanScreen: React.FC = () => {
   const {
@@ -55,33 +48,29 @@ export const TodayPlanScreen: React.FC = () => {
 
   const today = new Date();
   const rawTodayTasks = tasks.filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t));
-  const todayTasks = [...rawTodayTasks].sort((a, b) => {
-    // 1. Sort by Priority: Top 3 Focus (0) -> Normal (1) -> Low (2)
-    const priorityWeight: Record<string, number> = { top3: 0, normal: 1, low: 2 };
-    const pA = priorityWeight[a.priority] ?? 1;
-    const pB = priorityWeight[b.priority] ?? 1;
-    if (pA !== pB) return pA - pB;
 
-    // 2. Uncompleted tasks before completed tasks
+  // Canonical Top-3 Priority Resolution (FoCient Algoritma 4): strictly max 3 active Top-3 tasks
+  const resolvedTop3 = useMemo(() => resolveTop3Tasks(rawTodayTasks), [rawTodayTasks]);
+  const top3RankMap = useMemo(() => {
+    const map = new Map<string, number>();
+    resolvedTop3.forEach((task, index) => map.set(task.id, index + 1));
+    return map;
+  }, [resolvedTop3]);
+  const top3TaskIds = useMemo(() => selectTop3TaskIds(rawTodayTasks), [rawTodayTasks]);
+
+  const todayTasks = [...rawTodayTasks].sort((a, b) => {
+    // 1. Completed tasks always settle below active tasks
     const isCompA = a.status === 'completed' ? 1 : 0;
     const isCompB = b.status === 'completed' ? 1 : 0;
     if (isCompA !== isCompB) return isCompA - isCompB;
 
-    // 3. Chronologically by start time
-    const parseMinutes = (timeStr?: string) => {
-      if (!timeStr) return 9999;
-      const clean = timeStr.trim().toUpperCase();
-      const isPm = clean.includes('PM');
-      const isAm = clean.includes('AM');
-      const parts = clean.replace(/AM|PM/g, '').trim().split(':');
-      let h = parseInt(parts[0], 10);
-      const m = parseInt(parts[1] || '0', 10);
-      if (isNaN(h)) return 9999;
-      if (isPm && h < 12) h += 12;
-      if (isAm && h === 12) h = 0;
-      return h * 60 + (isNaN(m) ? 0 : m);
-    };
-    const diff = parseMinutes(a.startHourDisplay) - parseMinutes(b.startHourDisplay);
+    // 2. Resolved Top 3 Priority tasks (strictly <= 3) appear first in exact rank order (#1 -> #2 -> #3)
+    const rankA = top3RankMap.get(a.id) ?? 99;
+    const rankB = top3RankMap.get(b.id) ?? 99;
+    if (rankA !== rankB) return rankA - rankB;
+
+    // 3. Remaining active tasks sorted chronologically by start time
+    const diff = (parseTime24ToMinutes(a.startHourDisplay) ?? 9999) - (parseTime24ToMinutes(b.startHourDisplay) ?? 9999);
     if (diff !== 0) return diff;
 
     return (a.title || '').localeCompare(b.title || '');
@@ -233,18 +222,14 @@ export const TodayPlanScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsAddTaskModalOpen(true)}
-            className="px-5 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0f766e] text-white text-xs font-bold transition-all shadow-sm inline-flex items-center gap-1.5"
+            className="px-5 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0f766e] text-white text-xs font-bold transition-all shadow-sm"
           >
-            <PlusIcon size="xs" />
             <span>{language === 'id' ? 'Buat Rencana Pertama' : 'Create First Plan'}</span>
           </button>
         </div>
       ) : allTasksCompleted ? (
         /* All-Tasks-Completed State (Zero Inbox) */
         <div className="bg-[#F0FDF4] rounded-2xl p-6 border border-[#A7F3D0] text-center flex flex-col items-center justify-center space-y-3">
-          <div className="w-14 h-14 rounded-full bg-[#DCFCE7] flex items-center justify-center text-[#059669]">
-            <CheckIcon size="md" />
-          </div>
           <div className="max-w-md space-y-1">
             <h3 className="text-base font-bold text-[#065F46]">
               {language === 'id' ? 'Fokus Hari Ini Telah Tuntas' : "Today's Focus Is Complete"}
@@ -271,16 +256,16 @@ export const TodayPlanScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsAddTaskModalOpen(true)}
-              className="text-xs font-bold text-[#0D9488] hover:text-[#0f766e] flex items-center gap-1 transition-colors"
+              className="text-xs font-bold text-[#0D9488] hover:text-[#0f766e] transition-colors"
             >
-              <PlusIcon size="xs" />
-              <span>{language === 'id' ? '+ Tambah' : '+ Add'}</span>
+              {language === 'id' ? '+ Tambah' : '+ Add'}
             </button>
           </div>
 
           <div className="space-y-2.5">
             {todayTasks.map((task) => {
-              const isTop3 = task.priority === 'top3';
+              const top3Rank = top3RankMap.get(task.id);
+              const isTop3 = top3TaskIds.has(task.id);
               const isCompleted = task.status === 'completed';
 
               return (
@@ -311,8 +296,8 @@ export const TodayPlanScreen: React.FC = () => {
                     <div className="truncate">
                       <div className="flex items-center gap-2">
                         {isTop3 && (
-                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200">
-                            Top 3 Focus
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200 tabular-nums">
+                            #{top3Rank} Top 3 Focus
                           </span>
                         )}
                         <span
@@ -326,8 +311,7 @@ export const TodayPlanScreen: React.FC = () => {
                       <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
                         {task.startHourDisplay && (
                           <>
-                            <span className="inline-flex items-center gap-1 font-bold text-slate-700 tabular-nums">
-                              <ClockIcon size="xs" />
+                            <span className="font-bold text-slate-700 tabular-nums">
                               {task.startHourDisplay}
                             </span>
                             <span>•</span>
@@ -490,36 +474,25 @@ export const TodayPlanScreen: React.FC = () => {
         }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div
-              className={`p-2.5 rounded-xl shrink-0 ${
-                energyAnalysis.needsOptimization
-                  ? 'bg-amber-100 text-amber-800'
-                  : 'bg-blue-50 text-blue-700'
-              }`}
-            >
-              <SparklesIcon size="sm" />
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                {language === 'id'
+                  ? 'Mesin Penjadwalan Ritme Energi & Rescheduling'
+                  : 'Energy Rhythm Auto-Scheduler & Rebalancer'}
+              </h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                {energyAnalysis.rhythmProfile.rhythm} ({energyAnalysis.rhythmProfile.peakLabel})
+              </span>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                {energyAnalysis.schedulingStyle === 'Flexible'
+                  ? (language === 'id' ? 'Fleksibel' : 'Flexible')
+                  : (language === 'id' ? 'Terstruktur' : 'Structured')}
+              </span>
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900">
-                  {language === 'id'
-                    ? 'Mesin Penjadwalan Ritme Energi & Rescheduling'
-                    : 'Energy Rhythm Auto-Scheduler & Rebalancer'}
-                </h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-                  {energyAnalysis.rhythmProfile.rhythm} ({energyAnalysis.rhythmProfile.peakLabel})
-                </span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                  {energyAnalysis.schedulingStyle === 'Flexible'
-                    ? (language === 'id' ? 'Fleksibel' : 'Flexible')
-                    : (language === 'id' ? 'Terstruktur' : 'Structured')}
-                </span>
-              </div>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                {energyAnalysis.summary}
-              </p>
-            </div>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              {energyAnalysis.summary}
+            </p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0 self-start sm:self-center">
@@ -615,14 +588,11 @@ export const TodayPlanScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => applyAutoSchedule(energyAnalysis.proposals)}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all"
               >
-                <RotateCcwIcon size="xs" />
-                <span>
-                  {language === 'id'
-                    ? `Generate & Terapkan Jadwal Otomatis (${energyAnalysis.changedProposals.length} Tugas)`
-                    : `Auto-Generate & Apply Schedule (${energyAnalysis.changedProposals.length} Tasks)`}
-                </span>
+                {language === 'id'
+                  ? `Generate & Terapkan Jadwal Otomatis (${energyAnalysis.changedProposals.length} Tugas)`
+                  : `Auto-Generate & Apply Schedule (${energyAnalysis.changedProposals.length} Tasks)`}
               </button>
             </div>
           </div>
@@ -657,10 +627,9 @@ export const TodayPlanScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={rescheduleOverloadedTasks}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all"
               >
-                <RotateCcwIcon size="xs" />
-                <span>{language === 'id' ? 'Seimbangkan Jadwal' : 'Reschedule Task'}</span>
+                {language === 'id' ? 'Seimbangkan Jadwal' : 'Reschedule Task'}
               </button>
             </div>
           </div>
@@ -710,15 +679,14 @@ export const TodayPlanScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => scheduleBacklogTask(b.id, 'Today')}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-xs transition-colors inline-flex items-center gap-1"
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-xs transition-colors"
                     title={
                       language === 'id'
                         ? `Jadwalkan otomatis ke slot optimal ritme ${activeRhythm}`
                         : `Auto-schedule into your optimal ${activeRhythm} slot`
                     }
                   >
-                    <SparklesIcon size="xs" />
-                    <span>{language === 'id' ? 'Auto' : 'Auto'}</span>
+                    {language === 'id' ? 'Auto' : 'Auto'}
                   </button>
                   <button
                     type="button"
