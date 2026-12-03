@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { useFocient, BacklogTaskItem, MobileTask } from '../../state/focient-store';
 import { isTaskOnDate, formatCurrentDate, normalizeToISODate, getWeekRangeBadge, getWeekDayDate } from '../../lib/date-utils';
+import { generateEnergyAlignedSchedule } from '../../lib/energy-scheduler';
 import {
   BellIcon,
   SparklesIcon,
@@ -15,6 +16,7 @@ import {
 
 export const TodayPlanScreen: React.FC = () => {
   const {
+    user,
     tasks,
     toggleTaskComplete,
     setIsAddTaskModalOpen,
@@ -24,13 +26,23 @@ export const TodayPlanScreen: React.FC = () => {
     weekStartDay,
     rebalanceProposal,
     rescheduleOverloadedTasks,
+    applyAutoSchedule,
     keepCurrentSchedule,
     backlogTasks,
     scheduleBacklogTask,
+    selectedRhythm,
+    selectedStyle,
+    startHour,
+    endHour,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
+    restMinutesPerTask,
     language,
   } = useFocient();
 
   const [selectedBacklogTask, setSelectedBacklogTask] = useState<BacklogTaskItem | null>(null);
+  const [showAutoSchedulePreview, setShowAutoSchedulePreview] = useState(false);
 
   const formatMinutes = (mins: number) => {
     if (!mins || mins <= 0) return '0m';
@@ -76,6 +88,41 @@ export const TodayPlanScreen: React.FC = () => {
   });
   const allTasksCompleted = todayTasks.length > 0 && todayTasks.every((t) => t.status === 'completed');
   const activeTasksCount = todayTasks.filter((t) => t.status !== 'completed').length;
+
+  const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
+  const activeStyle = user?.schedulingStyle || selectedStyle || 'Structured';
+  const activeWorkStart = user?.workHourStart || user?.startWorkTime || startHour || '09:00';
+  const activeWorkEnd = user?.workHourEnd || user?.endWorkTime || endHour || '17:00';
+  const configuredRest = restMinutesPerTask || user?.restTimePerTask || 10;
+
+  const energyAnalysis = useMemo(
+    () =>
+      generateEnergyAlignedSchedule(todayTasks, {
+        rhythm: activeRhythm,
+        schedulingStyle: activeStyle,
+        workHourStart: activeWorkStart,
+        workHourEnd: activeWorkEnd,
+        quietHourStart: quietHourStart || user?.quietHourStart || '',
+        quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
+        quietHourEnabled,
+        defaultRestMinutes: configuredRest,
+        language,
+      }),
+    [
+      todayTasks,
+      activeRhythm,
+      activeStyle,
+      activeWorkStart,
+      activeWorkEnd,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      user?.quietHourStart,
+      user?.quietHourEnd,
+      configuredRest,
+      language,
+    ]
+  );
 
   const distinctCategories = useMemo(
     () => Array.from(new Set(todayTasks.map((t) => t.categoryName).filter(Boolean))),
@@ -277,6 +324,15 @@ export const TodayPlanScreen: React.FC = () => {
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                        {task.startHourDisplay && (
+                          <>
+                            <span className="inline-flex items-center gap-1 font-bold text-slate-700 tabular-nums">
+                              <ClockIcon size="xs" />
+                              {task.startHourDisplay}
+                            </span>
+                            <span>•</span>
+                          </>
+                        )}
                         <span className="flex items-center gap-1">
                           <span
                             className="w-1.5 h-1.5 rounded-full"
@@ -425,59 +481,191 @@ export const TodayPlanScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 3: Smart Rebalancer Card */}
-      {rebalanceProposal ? (
-        <div className="p-5 rounded-2xl bg-amber-50/70 border border-amber-200 text-amber-900 shadow-sm space-y-4">
+      {/* Section 3: Daily Energy Rhythm Auto-Scheduler & Adaptive Rebalancer */}
+      <div
+        className={`p-5 sm:p-6 rounded-2xl border shadow-sm space-y-4 ${
+          energyAnalysis.needsOptimization
+            ? 'bg-amber-50/60 border-amber-200'
+            : 'bg-white border-slate-200'
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-amber-100 text-amber-800 shrink-0">
+            <div
+              className={`p-2.5 rounded-xl shrink-0 ${
+                energyAnalysis.needsOptimization
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-blue-50 text-blue-700'
+              }`}
+            >
               <SparklesIcon size="sm" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-amber-900">
-                {language === 'id' ? 'Penyeimbang Jadwal Otomatis' : 'Smart Rebalancer'}
-              </h3>
-              <p className="text-xs text-amber-800 mt-1 leading-relaxed">
-                {language === 'id'
-                  ? 'Saran adaptif: Sesuaikan jadwal tugas agar ritme kerja tetap seimbang dan bebas dari risiko kelelahan atau jadwal bentrok.'
-                  : 'Adaptive suggestion: Adjust task schedule so your work rhythm remains balanced and free of overlap or burnout.'}
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900">
+                  {language === 'id'
+                    ? 'Mesin Penjadwalan Ritme Energi & Rescheduling'
+                    : 'Energy Rhythm Auto-Scheduler & Rebalancer'}
+                </h3>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                  {energyAnalysis.rhythmProfile.rhythm} ({energyAnalysis.rhythmProfile.peakLabel})
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                  {energyAnalysis.schedulingStyle === 'Flexible'
+                    ? (language === 'id' ? 'Fleksibel' : 'Flexible')
+                    : (language === 'id' ? 'Terstruktur' : 'Structured')}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                {energyAnalysis.summary}
               </p>
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-white border border-amber-200 space-y-1.5 text-xs">
-            <div className="flex items-center gap-2">
-              <span
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: rebalanceProposal.categoryColor }}
-              />
-              <span className="font-bold text-slate-900">{rebalanceProposal.title}</span>
+          <div className="flex items-center gap-3 shrink-0 self-start sm:self-center">
+            <div className="text-right">
+              <span className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                {language === 'id' ? 'Skor Ritme' : 'Rhythm Score'}
+              </span>
+              <div className="text-sm font-extrabold tabular-nums text-slate-900 flex items-center gap-1 justify-end">
+                <span
+                  className={
+                    energyAnalysis.currentAlignmentScore >= 85
+                      ? 'text-emerald-700'
+                      : energyAnalysis.currentAlignmentScore >= 60
+                      ? 'text-blue-700'
+                      : 'text-amber-700'
+                  }
+                >
+                  {energyAnalysis.currentAlignmentScore}%
+                </span>
+                {energyAnalysis.changedProposals.length > 0 &&
+                  energyAnalysis.projectedAlignmentScore > energyAnalysis.currentAlignmentScore && (
+                    <>
+                      <span className="text-slate-400">→</span>
+                      <span className="text-emerald-700">{energyAnalysis.projectedAlignmentScore}%</span>
+                    </>
+                  )}
+              </div>
             </div>
-            <div className="text-[11px] text-slate-500 flex items-center gap-2">
-              <span className="line-through text-slate-400">{rebalanceProposal.previousSchedule}</span>
-              <span>→</span>
-              <span className="font-bold text-emerald-700">{rebalanceProposal.newSchedule}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-1">
-            <button
-              type="button"
-              onClick={keepCurrentSchedule}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
-            >
-              {language === 'id' ? 'Pertahankan Jadwal' : 'Keep The Schedule'}
-            </button>
-            <button
-              type="button"
-              onClick={rescheduleOverloadedTasks}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
-            >
-              <RotateCcwIcon size="xs" />
-              <span>{language === 'id' ? 'Seimbangkan Jadwal' : 'Reschedule Task'}</span>
-            </button>
           </div>
         </div>
-      ) : null}
+
+        {/* Preview of Auto-Generated Energy-Aligned Schedule Shifts */}
+        {todayTasks.length > 0 && energyAnalysis.changedProposals.length > 0 && (
+          <div className="space-y-2.5">
+            {(showAutoSchedulePreview
+              ? energyAnalysis.changedProposals
+              : energyAnalysis.changedProposals.slice(0, 3)
+            ).map((prop) => (
+              <div
+                key={prop.taskId}
+                className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: prop.categoryColor }}
+                    />
+                    <span className="font-bold text-slate-900 truncate">{prop.title}</span>
+                    <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">
+                      {prop.focusType}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-snug">{prop.reason}</p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 tabular-nums self-start sm:self-center">
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 line-through font-medium">
+                    {prop.previousStart}
+                  </span>
+                  <span className="text-slate-400 font-bold">→</span>
+                  <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                    {prop.proposedStart} - {prop.proposedEnd}
+                  </span>
+                </div>
+              </div>
+            ))}
+
+            {energyAnalysis.changedProposals.length > 3 && (
+              <button
+                type="button"
+                onClick={() => setShowAutoSchedulePreview((v) => !v)}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+              >
+                {showAutoSchedulePreview
+                  ? (language === 'id' ? 'Sembunyikan sebagian' : 'Show fewer')
+                  : (language === 'id'
+                      ? `Lihat ${energyAnalysis.changedProposals.length - 3} penyesuaian lainnya`
+                      : `View ${energyAnalysis.changedProposals.length - 3} more adjustment(s)`)}
+              </button>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-200/70">
+              {rebalanceProposal && (
+                <button
+                  type="button"
+                  onClick={keepCurrentSchedule}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+                >
+                  {language === 'id' ? 'Pertahankan Jadwal' : 'Keep Current Schedule'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => applyAutoSchedule(energyAnalysis.proposals)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
+              >
+                <RotateCcwIcon size="xs" />
+                <span>
+                  {language === 'id'
+                    ? `Generate & Terapkan Jadwal Otomatis (${energyAnalysis.changedProposals.length} Tugas)`
+                    : `Auto-Generate & Apply Schedule (${energyAnalysis.changedProposals.length} Tasks)`}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Fallback Weekly Cross-Day Rebalance Card when overloaded across days */}
+        {rebalanceProposal && energyAnalysis.changedProposals.length === 0 && (
+          <div className="space-y-3 pt-2 border-t border-amber-200/70">
+            <div className="p-3.5 rounded-xl bg-white border border-amber-200 space-y-1.5 text-xs">
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: rebalanceProposal.categoryColor }}
+                />
+                <span className="font-bold text-slate-900">{rebalanceProposal.title}</span>
+              </div>
+              <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                <span className="line-through text-slate-400">{rebalanceProposal.previousSchedule}</span>
+                <span>→</span>
+                <span className="font-bold text-emerald-700">{rebalanceProposal.newSchedule}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={keepCurrentSchedule}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
+              >
+                {language === 'id' ? 'Pertahankan Jadwal' : 'Keep The Schedule'}
+              </button>
+              <button
+                type="button"
+                onClick={rescheduleOverloadedTasks}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
+              >
+                <RotateCcwIcon size="xs" />
+                <span>{language === 'id' ? 'Seimbangkan Jadwal' : 'Reschedule Task'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Section 4: Backlog Scheduler Card */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
@@ -519,6 +707,19 @@ export const TodayPlanScreen: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => scheduleBacklogTask(b.id, 'Today')}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-xs transition-colors inline-flex items-center gap-1"
+                    title={
+                      language === 'id'
+                        ? `Jadwalkan otomatis ke slot optimal ritme ${activeRhythm}`
+                        : `Auto-schedule into your optimal ${activeRhythm} slot`
+                    }
+                  >
+                    <SparklesIcon size="xs" />
+                    <span>{language === 'id' ? 'Auto' : 'Auto'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleScheduleBacklogManual(b)}

@@ -9,16 +9,23 @@ import { FocientProvider } from '../state/focient-store';
 export const metadata: Metadata = {
   title: 'FoCient',
   description: 'Intelligent daily focus management, Top 3 isolation, and guilt-free adaptive rescheduling ecosystem.',
+  manifest: '/manifest.json',
+  appleWebApp: {
+    capable: true,
+    title: 'FoCient',
+    statusBarStyle: 'default',
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icons/icon-192x192.png', type: 'image/png', sizes: '192x192' },
+      { url: '/icons/icon-512x512.png', type: 'image/png', sizes: '512x512' },
       { url: '/brand/focient-logo.svg', type: 'image/svg+xml' },
-      { url: '/brand/focient-logo.png', type: 'image/png', sizes: '512x512' },
     ],
-    shortcut: '/brand/focient-logo.png',
+    shortcut: '/icons/icon-192x192.png',
     apple: [
       { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
-      { url: '/brand/focient-logo.png', sizes: '512x512', type: 'image/png' },
+      { url: '/icons/icon-192x192.png', sizes: '192x192', type: 'image/png' },
     ],
   },
 };
@@ -32,8 +39,13 @@ export default function RootLayout({
     <html lang="en" className="scroll-smooth">
       <head>
         <link rel="manifest" href="/manifest.json" />
+        <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png" />
+        <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512x512.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
         <meta name="theme-color" content="#2563EB" />
+        <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="FoCient" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

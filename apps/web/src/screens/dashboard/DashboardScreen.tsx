@@ -17,7 +17,17 @@ import {
   ActivityIcon,
   RepeatIcon,
 } from '../../components/icons';
-import { calculateCapacityMinutes, formatCurrentDate, isTaskOnDate } from '../../lib/date-utils';
+import {
+  calculateCapacityMinutes,
+  formatCurrentDate,
+  isTaskOnDate,
+  isTimeOverlappingQuietHours,
+  isValidTime24,
+  normalizeTime24Input,
+  normalizeToISODate,
+  parseTime24ToMinutes,
+} from '../../lib/date-utils';
+import { generateEnergyAlignedSchedule } from '../../lib/energy-scheduler';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
 import { getAvatarInitial } from '../../lib/utils';
@@ -36,6 +46,9 @@ export const DashboardScreen: React.FC = () => {
     resolveRescheduleNow,
     dismissRescheduleLater,
     setActiveNavTab,
+    safeNavigate,
+    applyAutoSchedule,
+    suggestOptimalTaskSlot,
     restMinutesPerTask,
     language,
     logout,
@@ -43,7 +56,11 @@ export const DashboardScreen: React.FC = () => {
     unreadNotificationCount,
     startHour,
     endHour,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
     selectedRhythm,
+    selectedStyle,
   } = useFocient();
 
   const [showDetailedTop3, setShowDetailedTop3] = useState(true);
@@ -84,6 +101,7 @@ export const DashboardScreen: React.FC = () => {
   const [quickCategory, setQuickCategory] = useState<string>('');
   const [quickDuration, setQuickDuration] = useState<number | null>(null);
   const [quickError, setQuickError] = useState<string | null>(null);
+  const [quickSuggestedTime, setQuickSuggestedTime] = useState<string | null>(null);
   const [quickIsRecurring, setQuickIsRecurring] = useState(false);
   const [quickRecurrencePattern, setQuickRecurrencePattern] = useState<RecurrencePattern>('daily');
 
@@ -96,18 +114,19 @@ export const DashboardScreen: React.FC = () => {
     .filter((t) => t.status !== 'completed')
     .reduce((sum, t) => sum + t.durationMinutes, 0);
 
-  const capacityMinutes = calculateCapacityMinutes(
-    user?.workHourStart || user?.startWorkTime || startHour || '09:00',
-    user?.workHourEnd || user?.endWorkTime || endHour || '17:00'
-  );
+  const activeWorkStart = user?.workHourStart || user?.startWorkTime || startHour || '09:00';
+  const activeWorkEnd = user?.workHourEnd || user?.endWorkTime || endHour || '17:00';
+  const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
+  const activeStyle = user?.schedulingStyle || selectedStyle || 'Structured';
+
+  const capacityMinutes = calculateCapacityMinutes(activeWorkStart, activeWorkEnd);
   const workloadPercent = todayTasks.length === 0 ? 0 : Math.min(100, Math.round((allocatedMinutes / capacityMinutes) * 100));
 
-  // Real schedule collision and overload detection
+  // Real schedule collision and overload detection using strict 24h time parsing
   const scheduledTasks = todayTasks
-    .filter((t) => t.startHourDisplay && t.startHourDisplay.includes(':') && t.status !== 'completed')
+    .filter((t) => t.status !== 'completed' && parseTime24ToMinutes(t.startHourDisplay) !== null)
     .map((t) => {
-      const parts = t.startHourDisplay.split(':');
-      const startMin = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+      const startMin = parseTime24ToMinutes(t.startHourDisplay) as number;
       return {
         ...t,
         startMin,
@@ -115,6 +134,36 @@ export const DashboardScreen: React.FC = () => {
       };
     })
     .sort((a, b) => a.startMin - b.startMin);
+
+  // Real Daily Energy Rhythm Schedule Analysis
+  const energyAnalysis = React.useMemo(
+    () =>
+      generateEnergyAlignedSchedule(todayTasks, {
+        rhythm: activeRhythm,
+        schedulingStyle: activeStyle,
+        workHourStart: activeWorkStart,
+        workHourEnd: activeWorkEnd,
+        quietHourStart: quietHourStart || user?.quietHourStart || '',
+        quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
+        quietHourEnabled,
+        defaultRestMinutes: configuredRestMinutes,
+        language,
+      }),
+    [
+      todayTasks,
+      activeRhythm,
+      activeStyle,
+      activeWorkStart,
+      activeWorkEnd,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      user?.quietHourStart,
+      user?.quietHourEnd,
+      configuredRestMinutes,
+      language,
+    ]
+  );
 
   let overlappingTasks: [MobileTask, MobileTask] | null = null;
   for (let i = 0; i < scheduledTasks.length - 1; i++) {
@@ -129,7 +178,9 @@ export const DashboardScreen: React.FC = () => {
   const isOverloaded = workloadPercent > 90;
   const hasCollision = overlappingTasks !== null;
   const shouldShowReschedule =
-    (isOverloaded || hasCollision) && !rescheduleAlertResolved && !rescheduleAlertDismissed;
+    (isOverloaded || hasCollision || energyAnalysis.misalignedHighFocusCount > 0) &&
+    !rescheduleAlertResolved &&
+    !rescheduleAlertDismissed;
 
   let workloadStatus = 'Optimal';
   let workloadBadgeColor = 'bg-blue-50 text-blue-700 border-blue-200';
@@ -164,6 +215,8 @@ export const DashboardScreen: React.FC = () => {
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
+    setQuickSuggestedTime(null);
+
     if (!quickTitle.trim()) {
       setQuickError(language === 'id' ? 'Judul tugas tidak boleh kosong' : 'Task title cannot be empty');
       return;
@@ -176,13 +229,26 @@ export const DashboardScreen: React.FC = () => {
       setQuickError(language === 'id' ? 'Durasi tugas wajib dipilih' : 'Task duration is required');
       return;
     }
-    setQuickError(null);
+    if (!quickStartHour || !quickStartHour.trim()) {
+      setQuickError(language === 'id' ? 'Jam mulai wajib diisi' : 'Start hour is required');
+      return;
+    }
+
+    const normalizedStart = normalizeTime24Input(quickStartHour);
+    if (!normalizedStart || !isValidTime24(normalizedStart)) {
+      setQuickError(
+        language === 'id'
+          ? 'Format jam mulai tidak valid. Gunakan format 24 jam (00:00 - 23:59).'
+          : 'Invalid start hour format. Please use 24-hour format (00:00 - 23:59).'
+      );
+      return;
+    }
 
     const foundCat = userCategories.find((c) => c.name === quickCategory);
     const categoryColor = foundCat?.colorHex || '#2563EB';
     const focusType = foundCat?.focusType || 'Medium';
 
-    // Format dateDisplay from quickDate input
+    // Format dateDisplay from quickDate input (defaults to Today for "Quick Add Task to Today")
     let formattedDate = formatCurrentDate(new Date(), language);
     if (quickDate) {
       try {
@@ -193,7 +259,56 @@ export const DashboardScreen: React.FC = () => {
       } catch {}
     }
 
-    addTask({
+    // Quiet Hours check with suggested slot
+    if (
+      quietHourEnabled &&
+      isTimeOverlappingQuietHours(
+        normalizedStart,
+        quickDuration,
+        quietHourStart || user?.quietHourStart,
+        quietHourEnd || user?.quietHourEnd,
+        quietHourEnabled
+      )
+    ) {
+      const autoSlot = suggestOptimalTaskSlot(quickDuration, focusType, formattedDate, quickNeedRest ? configuredRestMinutes : 0);
+      setQuickSuggestedTime(autoSlot);
+      setQuickError(
+        language === 'id'
+          ? `Jam ${normalizedStart} berada di dalam Jam Tenang (${quietHourStart || user?.quietHourStart} - ${quietHourEnd || user?.quietHourEnd}). Saran jam optimal: ${autoSlot}.`
+          : `Time ${normalizedStart} falls within Quiet Hours (${quietHourStart || user?.quietHourStart} - ${quietHourEnd || user?.quietHourEnd}). Suggested slot: ${autoSlot}.`
+      );
+      return;
+    }
+
+    // Schedule collision check on target date
+    const tStartMin = parseTime24ToMinutes(normalizedStart);
+    if (tStartMin !== null) {
+      const tEndMin = tStartMin + quickDuration;
+      const targetISODate = normalizeToISODate(formattedDate);
+      const conflict = tasks.find((t) => {
+        if (t.isBacklog || t.status === 'completed' || !t.startHourDisplay || !t.dateDisplay) return false;
+        if (normalizeToISODate(t.dateDisplay) !== targetISODate) return false;
+        const exStart = parseTime24ToMinutes(t.startHourDisplay);
+        if (exStart === null) return false;
+        const exEnd = exStart + (t.durationMinutes || 30);
+        return tStartMin < exEnd && tEndMin > exStart;
+      });
+
+      if (conflict) {
+        const autoSlot = suggestOptimalTaskSlot(quickDuration, focusType, formattedDate, quickNeedRest ? configuredRestMinutes : 0);
+        setQuickSuggestedTime(autoSlot);
+        setQuickError(
+          language === 'id'
+            ? `Jadwal bentrok dengan "${conflict.title}" (${conflict.startHourDisplay}). Saran jam bebas bentrok sesuai ritme ${activeRhythm}: ${autoSlot}.`
+            : `Schedule overlaps with "${conflict.title}" (${conflict.startHourDisplay}). Suggested ${activeRhythm} slot: ${autoSlot}.`
+        );
+        return;
+      }
+    }
+
+    setQuickError(null);
+
+    const added = addTask({
       title: quickTitle.trim(),
       categoryName: quickCategory,
       categoryColor,
@@ -203,12 +318,17 @@ export const DashboardScreen: React.FC = () => {
       status: 'todo',
       focusType,
       dateDisplay: formattedDate,
-      startHourDisplay: quickStartHour || '14:00',
+      startHourDisplay: normalizedStart,
       needRestAfter: quickNeedRest,
       restMinutes: quickNeedRest ? configuredRestMinutes : 0,
       isRecurring: quickIsRecurring,
       recurrencePattern: quickIsRecurring ? quickRecurrencePattern : undefined,
     });
+
+    // Only reset form fields if task was successfully added!
+    if (!added) {
+      return;
+    }
 
     setQuickTitle('');
     setQuickCategory('');
@@ -219,6 +339,7 @@ export const DashboardScreen: React.FC = () => {
     setQuickIsRecurring(false);
     setQuickRecurrencePattern('daily');
     setQuickError(null);
+    setQuickSuggestedTime(null);
   };
 
   return (
@@ -313,13 +434,17 @@ export const DashboardScreen: React.FC = () => {
               <h3 className="text-sm font-bold text-amber-900">
                 {hasCollision
                   ? (language === 'id' ? 'Ada Jadwal yang Bertabrakan' : 'Schedule Overlap Detected')
+                  : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
+                  ? (language === 'id' ? `Jadwal Belum Selaras dengan Ritme ${activeRhythm}` : `Schedule Out of Sync with ${activeRhythm}`)
                   : (language === 'id' ? 'Beban Hari Ini Cukup Padat' : 'Today Is Getting Full')}
               </h3>
               <p className="text-xs text-amber-800 mt-1 leading-relaxed">
                 {hasCollision && overlappingTasks
                   ? (language === 'id'
-                      ? `Jadwal "${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) dan "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) bertabrakan. Yuk rapikan jadwalmu agar tetap santai.`
-                      : `"${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) and "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) overlap. Let's adjust your schedule so you stay relaxed.`)
+                      ? `Jadwal "${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) dan "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) bertabrakan. Yuk rapikan otomatis sesuai ritme ${activeRhythm}.`
+                      : `"${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) and "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) overlap. Auto-align your schedule with your ${activeRhythm} rhythm.`)
+                  : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
+                  ? energyAnalysis.summary
                   : (language === 'id'
                       ? `Beban kerja hari ini sudah ${workloadPercent}% dari kapasitasmu. Kamu bisa geser sebagian tugas ke besok tanpa beban.`
                       : `Today's schedule has reached ${workloadPercent}% capacity. Consider moving a few tasks to tomorrow.`)}
@@ -327,7 +452,7 @@ export const DashboardScreen: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={dismissRescheduleLater}
@@ -335,9 +460,19 @@ export const DashboardScreen: React.FC = () => {
             >
               {language === 'id' ? 'Nanti Saja' : 'Maybe Later'}
             </button>
+            {energyAnalysis.changedProposals.length > 0 && (
+              <button
+                type="button"
+                onClick={() => applyAutoSchedule(energyAnalysis.proposals)}
+                className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-all inline-flex items-center gap-1.5"
+              >
+                <SparklesIcon size="xs" />
+                <span>{language === 'id' ? 'Auto-Rapikan Sekarang' : 'Auto-Optimize Now'}</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setActiveNavTab('plan')}
+              onClick={() => safeNavigate('plan')}
               className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all"
             >
               {language === 'id' ? 'Lihat Jadwal' : 'Check Schedule'}
@@ -466,7 +601,7 @@ export const DashboardScreen: React.FC = () => {
           </h3>
           <button
             type="button"
-            onClick={() => setActiveNavTab('tasks')}
+            onClick={() => safeNavigate('tasks')}
             className="text-xs font-semibold text-blue-600 hover:text-blue-700"
           >
             {language === 'id' ? 'Lihat Semua' : 'View All'}
@@ -525,8 +660,28 @@ export const DashboardScreen: React.FC = () => {
 
           <form onSubmit={handleQuickAdd} className="space-y-3.5">
             {quickError && (
-              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-                {quickError}
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
+                <p>{quickError}</p>
+                {quickSuggestedTime && (
+                  <div className="pt-1.5 flex items-center justify-between border-t border-red-200/70">
+                    <span className="text-[11px] font-semibold text-red-800">
+                      {language === 'id'
+                        ? `Gunakan jam rekomendasi (${quickSuggestedTime})?`
+                        : `Use suggested time (${quickSuggestedTime})?`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickStartHour(quickSuggestedTime);
+                        setQuickSuggestedTime(null);
+                        setQuickError(null);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px] transition-colors shadow-2xs"
+                    >
+                      {language === 'id' ? `Pakai ${quickSuggestedTime}` : `Use ${quickSuggestedTime}`}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             <input
@@ -619,13 +774,43 @@ export const DashboardScreen: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1" htmlFor="quick-hour">
-                  {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-500" htmlFor="quick-hour">
+                    {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const catObj = userCategories.find((c) => c.name === quickCategory);
+                      const slot = suggestOptimalTaskSlot(
+                        quickDuration || 30,
+                        catObj?.focusType || 'Medium',
+                        quickDate || getTodayIsoDate(),
+                        quickNeedRest ? configuredRestMinutes : 0
+                      );
+                      setQuickStartHour(slot);
+                      setQuickError(null);
+                      setQuickSuggestedTime(null);
+                    }}
+                    className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline flex items-center gap-0.5"
+                    title={
+                      language === 'id'
+                        ? `Isi jam otomatis sesuai ritme ${activeRhythm}`
+                        : `Auto-fill slot matching ${activeRhythm} rhythm`
+                    }
+                  >
+                    <SparklesIcon size="xs" />
+                    <span>{language === 'id' ? 'Auto' : 'Auto'}</span>
+                  </button>
+                </div>
                 <TimePicker24
                   id="quick-hour"
                   value={quickStartHour}
-                  onChange={(val) => setQuickStartHour(val)}
+                  onChange={(val) => {
+                    setQuickStartHour(val);
+                    if (quickError) setQuickError(null);
+                    if (quickSuggestedTime) setQuickSuggestedTime(null);
+                  }}
                   language={language}
                   size="lg"
                 />
@@ -739,8 +924,59 @@ export const DashboardScreen: React.FC = () => {
                 <span className="font-semibold">{language === 'id' ? 'Rentang Jam Kerja' : 'Schedule Window'}</span>
               </div>
               <span className="font-bold text-slate-900 tabular-nums">
-                {user?.workHourStart || user?.startWorkTime || startHour || '09:00'} - {user?.workHourEnd || user?.endWorkTime || endHour || '17:00'}
+                {activeWorkStart} - {activeWorkEnd}
               </span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-700">
+                  {language === 'id' ? 'Jam Puncak Fokus' : 'Peak Focus Window'}
+                </span>
+                <span className="font-bold text-blue-700 tabular-nums">
+                  {energyAnalysis.rhythmProfile.peakLabel}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-700">
+                  {language === 'id' ? 'Keselarasan Energi' : 'Energy Alignment'}
+                </span>
+                <span
+                  className={`font-extrabold tabular-nums ${
+                    energyAnalysis.currentAlignmentScore >= 85
+                      ? 'text-emerald-700'
+                      : energyAnalysis.currentAlignmentScore >= 60
+                      ? 'text-blue-700'
+                      : 'text-amber-700'
+                  }`}
+                >
+                  {energyAnalysis.currentAlignmentScore}%
+                </span>
+              </div>
+              {todayTasks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (energyAnalysis.changedProposals.length > 0) {
+                      applyAutoSchedule(energyAnalysis.proposals);
+                    } else {
+                      safeNavigate('plan');
+                    }
+                  }}
+                  className="w-full mt-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all shadow-2xs"
+                >
+                  <SparklesIcon size="xs" />
+                  <span>
+                    {energyAnalysis.changedProposals.length > 0
+                      ? (language === 'id'
+                          ? `Optimalkan ${energyAnalysis.changedProposals.length} Tugas Sesuai Ritme`
+                          : `Auto-Optimize ${energyAnalysis.changedProposals.length} Task(s)`)
+                      : (language === 'id'
+                          ? 'Lihat Rencana Ritme Energi'
+                          : 'View Energy Rhythm Plan')}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>

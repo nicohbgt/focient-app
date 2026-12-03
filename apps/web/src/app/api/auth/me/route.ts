@@ -31,15 +31,17 @@ export async function GET(request: Request) {
   try {
     fullUser = await prisma.user.findUnique({
       where: { id: user.id },
-      include: { categories: true },
+      include: { categories: true, notificationPreference: true },
     });
   } catch {
     // PostgreSQL is offline
   }
 
+  const localUser = findLocalUserById(user.id);
+
   // 2. Fall back to local store
   if (!fullUser) {
-    fullUser = findLocalUserById(user.id);
+    fullUser = localUser;
   }
 
   if (!fullUser) {
@@ -50,6 +52,21 @@ export async function GET(request: Request) {
   const isOnboarding = !fullUser.isOnboardingCompleted;
   const start = isOnboarding ? (fullUser.startWorkTime || fullUser.workHourStart || '') : (fullUser.startWorkTime || fullUser.workHourStart || '09:00');
   const end = isOnboarding ? (fullUser.endWorkTime || fullUser.workHourEnd || '') : (fullUser.endWorkTime || fullUser.workHourEnd || '17:00');
+  const quietStart =
+    fullUser.notificationPreference?.quietHoursStart ||
+    localUser?.quietHourStart ||
+    fullUser.quietHourStart ||
+    '';
+  const quietEnd =
+    fullUser.notificationPreference?.quietHoursEnd ||
+    localUser?.quietHourEnd ||
+    fullUser.quietHourEnd ||
+    '';
+  const resolvedWeekStart =
+    localUser?.weekStartDay ||
+    fullUser.weekStartDay ||
+    (user as any).weekStartDay ||
+    'monday';
 
   return NextResponse.json({
     success: true,
@@ -69,6 +86,10 @@ export async function GET(request: Request) {
       workHourEnd: end,
       dailyCapacityMinutes: fullUser.dailyCapacityMinutes || 480,
       restTimePerTask: fullUser.restTimePerTask ?? 10,
+      quietHourStart: quietStart,
+      quietHourEnd: quietEnd,
+      quietHourEnabled: localUser?.quietHourEnabled ?? Boolean(quietStart && quietEnd),
+      weekStartDay: resolvedWeekStart,
       isOnboardingCompleted: Boolean(fullUser.isOnboardingCompleted),
       categories: Array.isArray(fullUser.categories) && fullUser.categories.length > 0
         ? fullUser.categories.map((c: any) => ({
@@ -78,8 +99,8 @@ export async function GET(request: Request) {
             isDefault: c.isDefault,
           }))
         : getCategoriesFromLocalDb(user.id),
-      avatarUrl: fullUser.avatarUrl || user.avatarUrl || '',
-      provider: fullUser.provider || (user as any).provider || 'credentials',
+      avatarUrl: fullUser.avatarUrl || localUser?.avatarUrl || user.avatarUrl || '',
+      provider: fullUser.provider || localUser?.provider || (user as any).provider || 'credentials',
     },
   });
 }

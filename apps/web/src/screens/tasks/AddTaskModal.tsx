@@ -3,7 +3,15 @@
 import React, { useState, useEffect } from 'react';
 import { useFocient, MobileTask, FocusType, RecurrencePattern, resolveCategoryFocusType } from '../../state/focient-store';
 import { XIcon, PlusIcon, CheckIcon, RepeatIcon, MoonIcon, TrashIcon } from '../../components/icons';
-import { formatCurrentDate, isTimeOverlappingQuietHours, normalizeToISODate, formatToDisplayDate, parseTime24ToMinutes } from '../../lib/date-utils';
+import {
+  formatCurrentDate,
+  isTimeOverlappingQuietHours,
+  isValidTime24,
+  normalizeTime24Input,
+  normalizeToISODate,
+  formatToDisplayDate,
+  parseTime24ToMinutes,
+} from '../../lib/date-utils';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
 
@@ -17,6 +25,7 @@ export const AddTaskModal: React.FC = () => {
     addTask,
     updateTask,
     removeTask,
+    suggestOptimalTaskSlot,
     categories,
     startHour,
     restMinutesPerTask,
@@ -131,18 +140,30 @@ export const AddTaskModal: React.FC = () => {
       return;
     }
 
+    let normalizedStartHour = startHourDisplay;
     if (!isBacklog) {
       if (!dateDisplay) {
         setError(language === 'id' ? 'Tanggal mulai wajib dipilih' : 'Start date is required');
         return;
       }
-      if (!startHourDisplay) {
+      if (!startHourDisplay || !startHourDisplay.trim()) {
         setError(language === 'id' ? 'Jam mulai wajib dipilih' : 'Start hour is required');
         return;
       }
 
+      const normTime = normalizeTime24Input(startHourDisplay);
+      if (!normTime || !isValidTime24(normTime)) {
+        setError(
+          language === 'id'
+            ? 'Format jam mulai tidak valid. Gunakan format 24 jam (00:00 - 23:59).'
+            : 'Invalid start hour format. Please use 24-hour format (00:00 - 23:59).'
+        );
+        return;
+      }
+      normalizedStartHour = normTime;
+
       // Prevention System: Prevent scheduling tasks at overlapping time slots on the same date
-      const taskStartMin = parseTime24ToMinutes(startHourDisplay);
+      const taskStartMin = parseTime24ToMinutes(normalizedStartHour);
       if (taskStartMin !== null) {
         const taskEndMin = taskStartMin + (duration || 30);
         const targetISODate = normalizeToISODate(dateDisplay);
@@ -163,13 +184,7 @@ export const AddTaskModal: React.FC = () => {
         });
 
         if (conflictingTask) {
-          const exStart = parseTime24ToMinutes(conflictingTask.startHourDisplay) ?? 0;
-          const exDuration = conflictingTask.durationMinutes || 30;
-          const exBuffer = conflictingTask.restMinutes ?? (configuredRestMinutes || 10);
-          const freeMin = exStart + exDuration + exBuffer;
-          const suggestedHour = String(Math.floor(freeMin / 60) % 24).padStart(2, '0');
-          const suggestedMin = String(freeMin % 60).padStart(2, '0');
-          const suggestedSlot = `${suggestedHour}:${suggestedMin}`;
+          const suggestedSlot = suggestOptimalTaskSlot(duration || 30, focusType, dateDisplay, needRestAfter ? restDuration : 0);
 
           setSuggestedTime(suggestedSlot);
           setError(
@@ -188,16 +203,16 @@ export const AddTaskModal: React.FC = () => {
     // Quiet Hours Validation
     if (
       !isBacklog &&
-      startHourDisplay &&
+      normalizedStartHour &&
       quietHourEnabled &&
-      isTimeOverlappingQuietHours(startHourDisplay, duration, quietHourStart, quietHourEnd, quietHourEnabled)
+      isTimeOverlappingQuietHours(normalizedStartHour, duration, quietHourStart, quietHourEnd, quietHourEnabled)
     ) {
-      const suggestedSlot = quietHourEnd || '07:00';
+      const suggestedSlot = suggestOptimalTaskSlot(duration || 30, focusType, dateDisplay, needRestAfter ? restDuration : 0);
       setSuggestedTime(suggestedSlot);
       setError(
         language === 'id'
-          ? `Jam ${startHourDisplay} berada dalam rentang Jam Tenang (${quietHourStart} - ${quietHourEnd}) untuk istirahat. Saran waktu: Jadwalkan tugas setelah jam tenang pada jam ${suggestedSlot}.`
-          : `Time ${startHourDisplay} falls within your configured Quiet Hours (${quietHourStart} - ${quietHourEnd}) reserved for rest. Suggested time: Schedule this task after quiet hours at ${suggestedSlot}.`
+          ? `Jam ${normalizedStartHour} berada dalam rentang Jam Tenang (${quietHourStart} - ${quietHourEnd}) untuk istirahat. Saran waktu: Jadwalkan tugas setelah jam tenang pada jam ${suggestedSlot}.`
+          : `Time ${normalizedStartHour} falls within your configured Quiet Hours (${quietHourStart} - ${quietHourEnd}) reserved for rest. Suggested time: Schedule this task after quiet hours at ${suggestedSlot}.`
       );
       return;
     }
@@ -214,7 +229,7 @@ export const AddTaskModal: React.FC = () => {
         focusType: resolvedFocusType,
         energyLevel: (resolvedFocusType === 'High' || resolvedFocusType === 'Deep Focus') ? 'high' : (resolvedFocusType === 'Low' || resolvedFocusType === 'Light') ? 'low' : 'medium',
         dateDisplay: isBacklog ? '' : dateDisplay,
-        startHourDisplay: isBacklog ? '' : startHourDisplay,
+        startHourDisplay: isBacklog ? '' : normalizedStartHour,
         isBacklog,
         needRestAfter,
         restMinutes: needRestAfter ? restDuration : 0,
@@ -223,7 +238,7 @@ export const AddTaskModal: React.FC = () => {
         recurrenceDays: isRecurring && recurrencePattern === 'custom' ? recurrenceDays : undefined,
       });
     } else {
-      addTask({
+      const added = addTask({
         title: title.trim(),
         categoryName: selectedCategory,
         categoryColor,
@@ -233,7 +248,7 @@ export const AddTaskModal: React.FC = () => {
         status: 'todo',
         focusType: resolvedFocusType,
         dateDisplay: isBacklog ? '' : dateDisplay,
-        startHourDisplay: isBacklog ? '' : startHourDisplay,
+        startHourDisplay: isBacklog ? '' : normalizedStartHour,
         isBacklog,
         needRestAfter,
         restMinutes: needRestAfter ? restDuration : 0,
@@ -241,6 +256,7 @@ export const AddTaskModal: React.FC = () => {
         recurrencePattern: isRecurring ? recurrencePattern : undefined,
         recurrenceDays: isRecurring && recurrencePattern === 'custom' ? recurrenceDays : undefined,
       });
+      if (!added) return;
     }
 
     closeAddTaskModal();
@@ -507,13 +523,41 @@ export const AddTaskModal: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="slot-hour">
-                  {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700" htmlFor="slot-hour">
+                    {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const slot = suggestOptimalTaskSlot(
+                        duration || 30,
+                        focusType || 'Medium',
+                        dateDisplay || formatCurrentDate(new Date(), 'en'),
+                        needRestAfter ? restDuration : 0
+                      );
+                      setStartHourDisplay(slot);
+                      setError(null);
+                      setSuggestedTime(null);
+                    }}
+                    className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline"
+                    title={
+                      language === 'id'
+                        ? 'Rekomendasikan jam otomatis sesuai ritme energimu'
+                        : 'Auto-suggest slot based on your energy rhythm'
+                    }
+                  >
+                    {language === 'id' ? 'Auto-Atur Jam' : 'Auto-Suggest'}
+                  </button>
+                </div>
                 <TimePicker24
                   id="slot-hour"
                   value={startHourDisplay}
-                  onChange={(val) => setStartHourDisplay(val)}
+                  onChange={(val) => {
+                    setStartHourDisplay(val);
+                    setError(null);
+                    setSuggestedTime(null);
+                  }}
                   language={language}
                   size="lg"
                 />

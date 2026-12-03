@@ -38,12 +38,12 @@ export async function withDbTimeout<T>(promise: Promise<T>, timeoutMs = 4000): P
 }
 
 /**
- * Runs a database operation safely with fast timeout and fallback.
+ * Runs a database operation safely with a resilient timeout (default 5000ms) and fallback.
  */
 export async function safePrismaQuery<T>(
   queryFn: () => Promise<T>,
   fallbackFn?: () => T | Promise<T>,
-  timeoutMs = 350
+  timeoutMs = 5000
 ): Promise<T | null> {
   if (!isDbAvailable()) {
     return fallbackFn ? await fallbackFn() : null;

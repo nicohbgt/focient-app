@@ -24,6 +24,7 @@ export const AppNavigation: React.FC = () => {
   const isTodayActive = pathname === '/today' || pathname.startsWith('/today') || pathname === '/dashboard' || pathname === '/plan';
   const isTasksActive = pathname.startsWith('/tasks');
   const isInsightsActive = pathname.startsWith('/insights');
+  const isSettingsActive = pathname.startsWith('/settings');
 
   const {
     activeNavTab,
@@ -111,14 +112,20 @@ export const AppNavigation: React.FC = () => {
             )}
           </button>
 
-          {/* Avatar */}
-          <div className="w-7 h-7 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center overflow-hidden">
+          {/* Settings Link & Avatar */}
+          <Link
+            href="/settings"
+            onClick={() => safeNavigate('settings')}
+            className="w-7 h-7 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center overflow-hidden"
+            title={language === 'id' ? 'Pengaturan' : 'Settings'}
+            aria-label="Settings"
+          >
             {user?.avatarUrl ? (
               <img src={user.avatarUrl} alt={user?.name || 'User'} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
             ) : (
               getAvatarInitial(user?.name)
             )}
-          </div>
+          </Link>
         </div>
       </header>
 
@@ -281,6 +288,25 @@ export const AppNavigation: React.FC = () => {
           <SparklesIcon size="sm" />
           <span className="mt-0.5">{language === 'id' ? 'Refleksi' : 'Insights'}</span>
           {isInsightsActive && (
+            <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
+          )}
+        </Link>
+
+        {/* Settings Tab */}
+        <Link
+          href="/settings"
+          onClick={() => safeNavigate('settings')}
+          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[11px] font-medium transition-transform active:scale-95 ${
+            isSettingsActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
+          }`}
+          aria-label="Settings"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span className="mt-0.5">{language === 'id' ? 'Setelan' : 'Settings'}</span>
+          {isSettingsActive && (
             <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
           )}
         </Link>

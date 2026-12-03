@@ -18,6 +18,7 @@ import { calculateCapacityMinutes, WeekStartDay } from '../../lib/date-utils.js'
 import { TimePicker24 } from '../../components/primitive/TimePicker24.js';
 import { getAvatarInitial } from '../../lib/utils.js';
 import { supabase } from '../../lib/supabase.js';
+import { authClient } from '../../lib/auth-client.js';
 
 export const SettingsScreen: React.FC = () => {
   const {
@@ -33,6 +34,7 @@ export const SettingsScreen: React.FC = () => {
     showToast,
     updateSettings,
     loadSettingsFromDb,
+    notificationPrefs,
     pwaPermission,
     requestPwaPermission,
     triggerWebPushTest,
@@ -68,12 +70,12 @@ export const SettingsScreen: React.FC = () => {
   const [selectedWeekStart, setSelectedWeekStart] = useState<WeekStartDay>(() => (user?.weekStartDay || weekStartDay || 'monday') as WeekStartDay);
 
   // Notification Preferences
-  const [focusReminders, setFocusReminders] = useState(true);
-  const [capacityAlerts, setCapacityAlerts] = useState(true);
-  const [rippleSuggestions, setRippleSuggestions] = useState(true);
-  const [dailySummary, setDailySummary] = useState(true);
-  const [quietHoursStart, setQuietHoursStart] = useState('21:00');
-  const [quietHoursEnd, setQuietHoursEnd] = useState('07:00');
+  const [focusReminders, setFocusReminders] = useState(notificationPrefs?.focusReminders ?? true);
+  const [capacityAlerts, setCapacityAlerts] = useState(notificationPrefs?.capacityAlerts ?? true);
+  const [rippleSuggestions, setRippleSuggestions] = useState(notificationPrefs?.rippleSuggestions ?? true);
+  const [dailySummary, setDailySummary] = useState(notificationPrefs?.dailySummary ?? true);
+  const [quietHoursStart, setQuietHoursStart] = useState(user?.quietHourStart || quietHourStart || notificationPrefs?.quietHoursStart || '22:00');
+  const [quietHoursEnd, setQuietHoursEnd] = useState(user?.quietHourEnd || quietHourEnd || notificationPrefs?.quietHoursEnd || '07:00');
 
   // New Category Form
   const [newCatName, setNewCatName] = useState('');
@@ -222,12 +224,16 @@ export const SettingsScreen: React.FC = () => {
       const loadedStart = user.workHourStart || '09:00';
       const loadedEnd = user.workHourEnd || '17:00';
       const loadedCapacity = user.dailyCapacityMinutes || 480;
-      const loadedRest = user.restTimePerTask || restMinutesPerTask || 10;
+      const loadedRest = user.restTimePerTask !== undefined ? user.restTimePerTask : (restMinutesPerTask ?? 10);
       const loadedRhythm = user.workingRhythm || selectedRhythm || 'Steady Pacer';
       const loadedStyle = user.schedulingStyle || selectedStyle || 'Structured';
-      const loadedQuietStart = user.quietHourStart || quietHourStart || '22:00';
-      const loadedQuietEnd = user.quietHourEnd || quietHourEnd || '07:00';
+      const loadedQuietStart = user.quietHourStart || quietHourStart || notificationPrefs?.quietHoursStart || '22:00';
+      const loadedQuietEnd = user.quietHourEnd || quietHourEnd || notificationPrefs?.quietHoursEnd || '07:00';
       const loadedWeekStart = (user.weekStartDay === 'sunday' || user.weekStartDay === 'monday') ? user.weekStartDay : (weekStartDay || 'monday');
+      const loadedFocusRem = notificationPrefs?.focusReminders ?? true;
+      const loadedCapAlerts = notificationPrefs?.capacityAlerts ?? true;
+      const loadedRipple = notificationPrefs?.rippleSuggestions ?? true;
+      const loadedSummary = notificationPrefs?.dailySummary ?? true;
 
       setName(loadedName);
       setRoleArchetype(loadedRole);
@@ -240,6 +246,10 @@ export const SettingsScreen: React.FC = () => {
       setQuietHoursStart(loadedQuietStart);
       setQuietHoursEnd(loadedQuietEnd);
       setSelectedWeekStart(loadedWeekStart);
+      setFocusReminders(loadedFocusRem);
+      setCapacityAlerts(loadedCapAlerts);
+      setRippleSuggestions(loadedRipple);
+      setDailySummary(loadedSummary);
 
       // Snapshot initialized to strictly match initial state: prevents any automatic PUT on page load!
       lastSavedSnapshotRef.current = JSON.stringify({
@@ -253,10 +263,10 @@ export const SettingsScreen: React.FC = () => {
         selectedWeekStart: loadedWeekStart,
         quietHoursStart: loadedQuietStart,
         quietHoursEnd: loadedQuietEnd,
-        focusReminders: true,
-        capacityAlerts: true,
-        rippleSuggestions: true,
-        dailySummary: true,
+        focusReminders: loadedFocusRem,
+        capacityAlerts: loadedCapAlerts,
+        rippleSuggestions: loadedRipple,
+        dailySummary: loadedSummary,
       });
 
       isLoadedRef.current = true;
@@ -268,7 +278,7 @@ export const SettingsScreen: React.FC = () => {
   const hasQueuedChangeRef = React.useRef(false);
   const debounceTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
-  const executeSave = useCallback(async () => {
+  const executeSave = useCallback(async (showFeedbackToast = false) => {
     if (!isLoadedRef.current) return;
     if (isSavingRef.current) {
       hasQueuedChangeRef.current = true;
@@ -281,8 +291,7 @@ export const SettingsScreen: React.FC = () => {
 
     const snap = settingsStateRef.current;
     try {
-      setQuietHours(snap.quietHoursStart, snap.quietHoursEnd, true);
-      await updateSettings(
+      const saved = await updateSettings(
         {
           name: snap.name,
           roleArchetype: snap.roleArchetype,
@@ -305,8 +314,14 @@ export const SettingsScreen: React.FC = () => {
             quietHoursEnd: snap.quietHoursEnd,
           },
         },
-        { silent: true }
+        { silent: !showFeedbackToast }
       );
+
+      if (!saved) {
+        setAutoSaveStatus('error');
+        return;
+      }
+
       // Update saved snapshot on successful sync
       lastSavedSnapshotRef.current = JSON.stringify({
         name: snap.name,
@@ -328,7 +343,7 @@ export const SettingsScreen: React.FC = () => {
       setAutoSaveStatus('saved');
       setTimeout(() => {
         setAutoSaveStatus((curr) => (curr === 'saved' ? 'idle' : curr));
-      }, 1200);
+      }, 1500);
     } catch {
       setAutoSaveStatus('error');
     } finally {
@@ -336,10 +351,10 @@ export const SettingsScreen: React.FC = () => {
       // If user modified settings while save was in-flight, flush immediately!
       if (hasQueuedChangeRef.current) {
         hasQueuedChangeRef.current = false;
-        executeSave();
+        executeSave(false);
       }
     }
-  }, [updateSettings, setQuietHours]);
+  }, [updateSettings]);
 
   const scheduleAutoSave = useCallback((immediate = false) => {
     if (!isLoadedRef.current) return;
@@ -349,9 +364,9 @@ export const SettingsScreen: React.FC = () => {
     }
 
     if (immediate) {
-      executeSave();
+      executeSave(false);
     } else {
-      debounceTimerRef.current = setTimeout(executeSave, 200);
+      debounceTimerRef.current = setTimeout(() => executeSave(false), 200);
     }
   }, [executeSave]);
 
@@ -402,10 +417,15 @@ export const SettingsScreen: React.FC = () => {
       });
 
       // Persist to PostgreSQL
+      const token = authClient.getToken();
       await fetch('/api/categories', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
+          id: newId,
           name: newCatName.trim(),
           colorToken: newCatColor,
           colorHex: newCatColor,
@@ -433,8 +453,10 @@ export const SettingsScreen: React.FC = () => {
   const handleDeleteCategory = async (id: string) => {
     removeCategory(id);
     try {
+      const token = authClient.getToken();
       await fetch(`/api/categories?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       showToast(
         language === 'id' ? 'Kategori dihapus' : 'Category removed',
@@ -544,16 +566,16 @@ export const SettingsScreen: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {autoSaveStatus === 'saving' && (
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold animate-fade-in">
               <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-              <span>{language === 'id' ? 'Menyimpan otomatis...' : 'Autosaving...'}</span>
+              <span>{language === 'id' ? 'Menyimpan...' : 'Saving...'}</span>
             </span>
           )}
           {autoSaveStatus === 'saved' && (
             <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 animate-fade-in">
-              {language === 'id' ? 'Tersimpan otomatis' : 'Autosaved'}
+              {language === 'id' ? 'Tersimpan' : 'Saved'}
             </span>
           )}
           {autoSaveStatus === 'idle' && (
@@ -563,9 +585,17 @@ export const SettingsScreen: React.FC = () => {
           )}
           {autoSaveStatus === 'error' && (
             <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 animate-fade-in">
-              {language === 'id' ? 'Gagal menyimpan' : 'Save failed'}
+              {language === 'id' ? 'Belum tersimpan' : 'Not saved'}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => executeSave(true)}
+            disabled={autoSaveStatus === 'saving'}
+            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all disabled:opacity-50"
+          >
+            {language === 'id' ? 'Simpan' : 'Save'}
+          </button>
         </div>
       </div>
 

@@ -13,9 +13,15 @@ import {
   WeekStartDay,
   isTaskOnDate,
   isTimeOverlappingQuietHours,
+  isValidTime24,
+  normalizeTime24Input,
   normalizeToISODate,
   parseTime24ToMinutes,
 } from '../lib/date-utils';
+import {
+  AutoScheduleProposalItem,
+  suggestOptimalSlotForTask,
+} from '../lib/energy-scheduler';
 import {
   registerPwaServiceWorker,
   isNotificationSupported,
@@ -636,7 +642,7 @@ interface FocientContextType {
 
   // Tasks
   tasks: MobileTask[];
-  addTask: (task: Omit<MobileTask, 'id'> & { id?: string }) => void;
+  addTask: (task: Omit<MobileTask, 'id'> & { id?: string }) => boolean;
   updateTask: (task: MobileTask) => void;
   removeTask: (id: string) => void;
   toggleTaskComplete: (id: string) => void;
@@ -654,6 +660,13 @@ interface FocientContextType {
   backlogTasks: BacklogTaskItem[];
   rebalanceProposal: RebalanceTaskProposal | null;
   rescheduleOverloadedTasks: () => void;
+  applyAutoSchedule: (proposals: AutoScheduleProposalItem[]) => void;
+  suggestOptimalTaskSlot: (
+    durationMinutes: number,
+    focusType?: FocusType | null,
+    targetDateStr?: string,
+    restMinutes?: number
+  ) => string;
   keepCurrentSchedule: () => void;
   scheduleBacklogTask: (id: string, targetTime: string) => void;
 
@@ -721,6 +734,7 @@ interface FocientContextType {
   isPreservationDialogOpen: boolean;
   setIsPreservationDialogOpen: (open: boolean) => void;
   safeNavigate: (tab: ActiveNavTab) => void;
+  registerRouteNavigator: (fn: ((path: string) => void) | null) => void;
   confirmPendingNavigation: (action: 'save' | 'discard' | 'cancel') => void;
 
   // Real-Time Data & Database Sync
@@ -730,6 +744,14 @@ interface FocientContextType {
   allocatedMinutes: number;
 
   // Settings & Real Database Preferences
+  notificationPrefs: {
+    focusReminders: boolean;
+    capacityAlerts: boolean;
+    rippleSuggestions: boolean;
+    dailySummary: boolean;
+    quietHoursStart: string;
+    quietHoursEnd: string;
+  };
   loadSettingsFromDb: () => Promise<void>;
   updateSettings: (newSettings: any, options?: { silent?: boolean }) => Promise<boolean>;
 
@@ -969,6 +991,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     setIsGoogleAuthModalOpen(false);
   }, []);
 
+  // Refs to guard against asynchronous /api/auth/me or auth-changed events resetting in-progress onboarding
+  const onboardingStepRef = useRef<number>(1);
+  const activeUserIdRef = useRef<string | null>(null);
+  const [notificationPrefs, setNotificationPrefs] = useState({
+    focusReminders: true,
+    capacityAlerts: true,
+    rippleSuggestions: true,
+    dailySummary: true,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '07:00',
+  });
+
   // Restore authenticated session from localStorage and verify with /api/auth/me on mount
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -977,6 +1011,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
     if (token) {
       if (savedUser) {
+        activeUserIdRef.current = savedUser.id;
         setUser(savedUser);
         setIsAuthenticated(true);
         if (savedUser.isOnboardingCompleted) {
@@ -1019,7 +1054,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               }
             }
           } catch {}
-        } else {
+        } else if (onboardingStepRef.current <= 1) {
           setOnboardingStep(1);
           setSelectedOccupancy(null);
           setCategories([]);
@@ -1051,6 +1086,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             }
 
             authClient.clearSession();
+            activeUserIdRef.current = null;
             setUser(null);
             setIsAuthenticated(false);
             setOnboardingStep(0);
@@ -1063,14 +1099,16 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         })
         .then((data) => {
           if (data?.success && data?.user) {
-            const preservedAvatar = data.user.avatarUrl || savedUser?.avatarUrl || '';
-            const preservedProvider = data.user.provider || savedUser?.provider || 'credentials';
+            const latestSaved = authClient.getUser() || savedUser;
+            const preservedAvatar = data.user.avatarUrl || latestSaved?.avatarUrl || '';
+            const preservedProvider = data.user.provider || latestSaved?.provider || 'credentials';
             const mergedUser: UserSession = {
               ...data.user,
               avatarUrl: preservedAvatar,
               provider: preservedProvider,
             };
-            authClient.setSession(token, mergedUser);
+            activeUserIdRef.current = mergedUser.id;
+            authClient.updateStoredUser(mergedUser);
             setUser(mergedUser);
             setIsAuthenticated(true);
             if (data.user.isOnboardingCompleted) {
@@ -1095,6 +1133,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               if (data.user.quietHourStart) setQuietHourStart(data.user.quietHourStart);
               if (data.user.quietHourEnd) setQuietHourEnd(data.user.quietHourEnd);
               if (data.user.quietHourEnabled !== undefined) setQuietHourEnabled(data.user.quietHourEnabled);
+              if (data.user.weekStartDay === 'sunday' || data.user.weekStartDay === 'monday') {
+                setWeekStartDayState(data.user.weekStartDay);
+              }
               if (Array.isArray(data.user.categories) && data.user.categories.length > 0) {
                 setCategories(
                   data.user.categories.map((c: any) => ({
@@ -1106,22 +1147,13 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
                   }))
                 );
               }
-            } else {
+            } else if (onboardingStepRef.current < 1) {
+              // Only initialize to step 1 if user hasn't already begun onboarding steps
               setOnboardingStep(1);
-              setSelectedOccupancy(null);
-              setCategories([]);
-              setSelectedRhythm(null);
-              setSelectedStyle(null);
-              setStartHour('');
-              setEndHour('');
-              setQuietHourStart('');
-              setQuietHourEnd('');
-              setQuietHourEnabled(false);
-              setTasks([]);
-              setBacklogTasks([]);
             }
-          } else {
+          } else if (data !== null) {
             authClient.clearSession();
+            activeUserIdRef.current = null;
             setUser(null);
             setIsAuthenticated(false);
             setOnboardingStep(0);
@@ -1131,12 +1163,14 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           // If server is temporarily unreachable, preserve validated cached user session
           if (!savedUser) {
             authClient.clearSession();
+            activeUserIdRef.current = null;
             setUser(null);
             setIsAuthenticated(false);
             setOnboardingStep(0);
           }
         });
     } else {
+      activeUserIdRef.current = null;
       setUser(null);
       setIsAuthenticated(false);
       setOnboardingStep(0);
@@ -1146,14 +1180,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       const u = authClient.getUser();
       const t = authClient.getToken();
       if (t && u) {
+        const isDifferentUser = activeUserIdRef.current !== u.id;
+        activeUserIdRef.current = u.id;
         setUser(u);
         setIsAuthenticated(true);
         if (u.isOnboardingCompleted) {
           setOnboardingStep(5);
-        } else {
+        } else if (isDifferentUser || onboardingStepRef.current < 1) {
+          // Preserve current onboarding step (e.g. Step 2, 3, 4) for the same active user
           setOnboardingStep(1);
         }
       } else {
+        activeUserIdRef.current = null;
         setUser(null);
         setIsAuthenticated(false);
       }
@@ -1168,7 +1206,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Onboarding state (Clean starting state matching mobile app architecture)
-  const [onboardingStep, setOnboardingStep] = useState<number>(() => {
+  const [onboardingStep, setOnboardingStepState] = useState<number>(() => {
     if (typeof window !== 'undefined') {
       const u = authClient.getUser();
       if (u) {
@@ -1180,6 +1218,15 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     }
     return 1;
   });
+
+  const setOnboardingStep = useCallback((step: number) => {
+    onboardingStepRef.current = step;
+    setOnboardingStepState(step);
+  }, []);
+
+  useEffect(() => {
+    onboardingStepRef.current = onboardingStep;
+  }, [onboardingStep]);
   const [onboardingUsername, setOnboardingUsername] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const u = authClient.getUser();
@@ -1327,11 +1374,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         weekStartDay: day,
       };
-      if (typeof window !== 'undefined') {
-        try {
-          authClient.setSession(authClient.getToken() || 'focient_token', updated);
-        } catch {}
-      }
+      authClient.updateStoredUser(updated);
       return updated;
     });
   }, []);
@@ -1818,36 +1861,67 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return;
     try {
       const token = authClient.getToken();
+      if (!token) return;
       const res = await fetch('/api/settings', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.user) {
+          const cachedUser = authClient.getUser();
           const serverWeekStart = data.user.weekStartDay;
           if (serverWeekStart === 'sunday' || serverWeekStart === 'monday') {
             setWeekStartDayState(serverWeekStart);
-            if (typeof window !== 'undefined') {
-              try {
-                window.localStorage.setItem('focient_week_start_day', serverWeekStart);
-              } catch {}
-            }
+            try {
+              window.localStorage.setItem('focient_week_start_day', serverWeekStart);
+            } catch {}
           }
+
+          const quietStart =
+            data.preferences?.quietHoursStart ||
+            data.user.quietHourStart ||
+            cachedUser?.quietHourStart ||
+            '22:00';
+          const quietEnd =
+            data.preferences?.quietHoursEnd ||
+            data.user.quietHourEnd ||
+            cachedUser?.quietHourEnd ||
+            '07:00';
+
+          if (data.preferences) {
+            setNotificationPrefs({
+              focusReminders: data.preferences.focusReminders ?? true,
+              capacityAlerts: data.preferences.capacityAlerts ?? true,
+              rippleSuggestions: data.preferences.rippleSuggestions ?? true,
+              dailySummary: data.preferences.dailySummary ?? true,
+              quietHoursStart: quietStart,
+              quietHoursEnd: quietEnd,
+            });
+          }
+
           const updatedUserObj: UserSession = {
-            ...(user || ({} as any)),
+            ...(cachedUser || ({} as any)),
             ...data.user,
-            workHourStart: data.user.startWorkTime || data.user.workHourStart || '09:00',
-            workHourEnd: data.user.endWorkTime || data.user.workHourEnd || '17:00',
+            avatarUrl: data.user.avatarUrl || cachedUser?.avatarUrl || '',
+            provider: data.user.provider || cachedUser?.provider || 'credentials',
+            workHourStart: data.user.startWorkTime || data.user.workHourStart || cachedUser?.workHourStart || '09:00',
+            workHourEnd: data.user.endWorkTime || data.user.workHourEnd || cachedUser?.workHourEnd || '17:00',
+            startWorkTime: data.user.startWorkTime || data.user.workHourStart || cachedUser?.startWorkTime || '09:00',
+            endWorkTime: data.user.endWorkTime || data.user.workHourEnd || cachedUser?.endWorkTime || '17:00',
             dailyCapacityMinutes: data.user.dailyCapacityMinutes || 480,
+            restTimePerTask: data.user.restTimePerTask ?? cachedUser?.restTimePerTask ?? 10,
+            quietHourStart: quietStart,
+            quietHourEnd: quietEnd,
+            quietHourEnabled: data.user.quietHourEnabled ?? cachedUser?.quietHourEnabled ?? true,
             weekStartDay:
               serverWeekStart === 'sunday' || serverWeekStart === 'monday'
                 ? serverWeekStart
-                : weekStartDay || 'monday',
+                : (cachedUser?.weekStartDay as WeekStartDay) || 'monday',
           };
-          setUser(updatedUserObj);
-          if (token) {
-            authClient.setSession(token, updatedUserObj);
-          }
+
+          setUser((prev) => (prev ? { ...prev, ...updatedUserObj } : updatedUserObj));
+          authClient.updateStoredUser(updatedUserObj);
+
           if (data.user.isOnboardingCompleted) {
             setOnboardingStep(5);
             if (data.user.roleArchetype) setSelectedOccupancy(data.user.roleArchetype);
@@ -1855,7 +1929,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             if (data.user.schedulingStyle) setSelectedStyle(data.user.schedulingStyle);
             if (data.user.startWorkTime) setStartHour(data.user.startWorkTime);
             if (data.user.endWorkTime) setEndHour(data.user.endWorkTime);
-            if (data.user.restTimePerTask) setRestMinutesPerTask(data.user.restTimePerTask);
+            if (data.user.restTimePerTask !== undefined) setRestMinutesPerTask(data.user.restTimePerTask);
+            if (quietStart) setQuietHourStart(quietStart);
+            if (quietEnd) setQuietHourEnd(quietEnd);
             if (Array.isArray(data.categories) && data.categories.length > 0) {
               setCategories(
                 data.categories.map((c: any) => ({
@@ -1873,36 +1949,42 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.warn('loadSettingsFromDb warning:', err);
     }
-  }, []);
+  }, [setOnboardingStep]);
 
   const updateSettings = useCallback(
     async (newSettings: any, options?: { silent?: boolean }): Promise<boolean> => {
       try {
-        // Optimistic UI updates
-        if (newSettings.name) {
-          setUser((prev) => (prev ? { ...prev, name: newSettings.name } : null));
-        }
-        if (newSettings.roleArchetype) {
-          setUser((prev) => (prev ? { ...prev, roleArchetype: newSettings.roleArchetype } : null));
+        const resolvedQuietStart = newSettings.quietHourStart || newSettings.preferences?.quietHoursStart;
+        const resolvedQuietEnd = newSettings.quietHourEnd || newSettings.preferences?.quietHoursEnd;
+
+        // Optimistic UI updates (atomic single user patch so concurrent updates never revert)
+        const optimisticUserPatch: Partial<UserSession> = {};
+        if (newSettings.name !== undefined) optimisticUserPatch.name = newSettings.name;
+        if (newSettings.roleArchetype !== undefined) {
+          optimisticUserPatch.roleArchetype = newSettings.roleArchetype;
+          optimisticUserPatch.occupancy = newSettings.occupancy || newSettings.roleArchetype;
           setSelectedOccupancy(newSettings.roleArchetype);
         }
         if (newSettings.startWorkTime) {
           setStartHour(newSettings.startWorkTime);
-          setUser((prev) => (prev ? { ...prev, workHourStart: newSettings.startWorkTime } : null));
+          optimisticUserPatch.startWorkTime = newSettings.startWorkTime;
+          optimisticUserPatch.workHourStart = newSettings.startWorkTime;
         }
         if (newSettings.endWorkTime) {
           setEndHour(newSettings.endWorkTime);
-          setUser((prev) => (prev ? { ...prev, workHourEnd: newSettings.endWorkTime } : null));
+          optimisticUserPatch.endWorkTime = newSettings.endWorkTime;
+          optimisticUserPatch.workHourEnd = newSettings.endWorkTime;
         }
-        if (newSettings.dailyCapacityMinutes) {
-          setUser((prev) => (prev ? { ...prev, dailyCapacityMinutes: newSettings.dailyCapacityMinutes } : null));
+        if (newSettings.dailyCapacityMinutes !== undefined) {
+          optimisticUserPatch.dailyCapacityMinutes = Number(newSettings.dailyCapacityMinutes);
         }
-        if (newSettings.restTimePerTask) {
-          setRestMinutesPerTask(newSettings.restTimePerTask);
+        if (newSettings.restTimePerTask !== undefined) {
+          setRestMinutesPerTask(Number(newSettings.restTimePerTask));
+          optimisticUserPatch.restTimePerTask = Number(newSettings.restTimePerTask);
         }
         if (newSettings.workingRhythm) {
           setSelectedRhythm(newSettings.workingRhythm);
-          setUser((prev) => (prev ? { ...prev, workingRhythm: newSettings.workingRhythm } : null));
+          optimisticUserPatch.workingRhythm = newSettings.workingRhythm;
           if (newSettings.workingRhythm === 'Early Bird') {
             setFocusHourStart('07:00');
             setFocusHourEnd('12:00');
@@ -1913,26 +1995,59 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             setFocusHourStart('18:00');
             setFocusHourEnd('00:00');
           }
+        }
+        if (newSettings.schedulingStyle) {
+          setSelectedStyle(newSettings.schedulingStyle);
+          optimisticUserPatch.schedulingStyle = newSettings.schedulingStyle;
+        }
+        if (newSettings.weekStartDay === 'sunday' || newSettings.weekStartDay === 'monday') {
+          setWeekStartDayState(newSettings.weekStartDay);
+          optimisticUserPatch.weekStartDay = newSettings.weekStartDay;
           if (typeof window !== 'undefined') {
-            const token = authClient.getToken();
-            const curr = authClient.getUser();
-            if (curr && token) {
-              authClient.setSession(token, { ...curr, workingRhythm: newSettings.workingRhythm });
-            }
+            try {
+              window.localStorage.setItem('focient_week_start_day', newSettings.weekStartDay);
+            } catch {}
           }
         }
-        if (newSettings.schedulingStyle) setSelectedStyle(newSettings.schedulingStyle);
-        if (newSettings.weekStartDay === 'sunday' || newSettings.weekStartDay === 'monday') {
-          setWeekStartDay(newSettings.weekStartDay);
+        if (resolvedQuietStart) {
+          setQuietHourStart(resolvedQuietStart);
+          optimisticUserPatch.quietHourStart = resolvedQuietStart;
+          optimisticUserPatch.quietHourEnabled = true;
         }
-        if (newSettings.quietHourStart || newSettings.preferences?.quietHoursStart) {
-          setQuietHourStart(newSettings.quietHourStart || newSettings.preferences?.quietHoursStart);
+        if (resolvedQuietEnd) {
+          setQuietHourEnd(resolvedQuietEnd);
+          optimisticUserPatch.quietHourEnd = resolvedQuietEnd;
+          optimisticUserPatch.quietHourEnabled = true;
         }
-        if (newSettings.quietHourEnd || newSettings.preferences?.quietHoursEnd) {
-          setQuietHourEnd(newSettings.quietHourEnd || newSettings.preferences?.quietHoursEnd);
+        if (newSettings.preferences) {
+          setNotificationPrefs((prev) => ({
+            ...prev,
+            ...(typeof newSettings.preferences.focusReminders === 'boolean'
+              ? { focusReminders: newSettings.preferences.focusReminders }
+              : {}),
+            ...(typeof newSettings.preferences.capacityAlerts === 'boolean'
+              ? { capacityAlerts: newSettings.preferences.capacityAlerts }
+              : {}),
+            ...(typeof newSettings.preferences.rippleSuggestions === 'boolean'
+              ? { rippleSuggestions: newSettings.preferences.rippleSuggestions }
+              : {}),
+            ...(typeof newSettings.preferences.dailySummary === 'boolean'
+              ? { dailySummary: newSettings.preferences.dailySummary }
+              : {}),
+            ...(resolvedQuietStart ? { quietHoursStart: resolvedQuietStart } : {}),
+            ...(resolvedQuietEnd ? { quietHoursEnd: resolvedQuietEnd } : {}),
+          }));
         }
 
-        // Persist to PostgreSQL via /api/settings
+        // Apply optimistic patch to state and localStorage silently (without triggering auth-changed)
+        setUser((prev) => {
+          if (!prev) return prev;
+          const nextUser: UserSession = { ...prev, ...optimisticUserPatch };
+          authClient.updateStoredUser(nextUser);
+          return nextUser;
+        });
+
+        // Persist to PostgreSQL & local server DB via PUT /api/settings
         const token = authClient.getToken();
         const res = await fetch('/api/settings', {
           method: 'PUT',
@@ -1946,24 +2061,24 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const data = await res.json();
           if (data.user) {
-            setUser((prev) => (prev ? { ...data.user, ...prev } : data.user));
+            setUser((prev) => {
+              const merged: UserSession = prev
+                ? {
+                    ...data.user,
+                    ...prev,
+                    avatarUrl: prev.avatarUrl || data.user.avatarUrl || '',
+                    provider: prev.provider || data.user.provider || 'credentials',
+                  }
+                : data.user;
+              authClient.updateStoredUser(merged);
+              return merged;
+            });
             if (data.user.weekStartDay === 'sunday' || data.user.weekStartDay === 'monday') {
               setWeekStartDayState(data.user.weekStartDay);
               if (typeof window !== 'undefined') {
                 try {
                   window.localStorage.setItem('focient_week_start_day', data.user.weekStartDay);
                 } catch {}
-              }
-            }
-            if (typeof window !== 'undefined') {
-              const token = authClient.getToken() || 'focient_token';
-              const currentUser = authClient.getUser() || user;
-              if (currentUser) {
-                authClient.setSession(token, {
-                  ...currentUser,
-                  ...data.user,
-                  ...(newSettings || {}),
-                });
               }
             }
           }
@@ -1983,7 +2098,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [language, showToast, user]
+    [language, showToast]
   );
 
   // Real-time synchronization & SSE listener
@@ -2879,12 +2994,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         workingRhythm: rhythm || prev.workingRhythm,
       };
-      if (typeof window !== 'undefined') {
-        const token = authClient.getToken();
-        if (token) {
-          authClient.setSession(token, updated);
-        }
-      }
+      // Quietly update cached user without firing focient:auth-changed
+      // (avoids resetting in-progress onboardingStep back to Step 1!)
+      authClient.updateStoredUser(updated);
       return updated;
     });
   }, []);
@@ -2901,10 +3013,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         quietHourEnd: end,
         quietHourEnabled: enabled,
       };
-      if (typeof window !== 'undefined') {
-        const token = authClient.getToken();
-        if (token) authClient.setSession(token, updated);
-      }
+      authClient.updateStoredUser(updated);
       return updated;
     });
   }, []);
@@ -3227,26 +3336,42 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   // Task actions with Real-Time Database Synchronization
   const addTask = useCallback(
-    (newTask: Omit<MobileTask, 'id'> & { id?: string }) => {
+    (newTask: Omit<MobileTask, 'id'> & { id?: string }): boolean => {
+      // Normalize & validate startHourDisplay for scheduled tasks (prevents "16:", "0", "68:8")
+      let sanitizedStartHour = newTask.startHourDisplay || '';
+      if (!newTask.isBacklog) {
+        const normalized = normalizeTime24Input(sanitizedStartHour);
+        if (!normalized || !isValidTime24(normalized)) {
+          showToast(
+            language === 'id'
+              ? 'Format jam mulai tidak valid. Gunakan format 24 jam (00:00 - 23:59).'
+              : 'Invalid start time format. Please use 24-hour format (00:00 - 23:59).',
+            'error'
+          );
+          return false;
+        }
+        sanitizedStartHour = normalized;
+      }
+
       // If task is scheduled and quiet hours are active, prevent scheduling inside quiet hours
       if (
         !newTask.isBacklog &&
-        newTask.startHourDisplay &&
+        sanitizedStartHour &&
         quietHourEnabled &&
-        isTimeOverlappingQuietHours(newTask.startHourDisplay, newTask.durationMinutes, quietHourStart, quietHourEnd, quietHourEnabled)
+        isTimeOverlappingQuietHours(sanitizedStartHour, newTask.durationMinutes, quietHourStart, quietHourEnd, quietHourEnabled)
       ) {
         showToast(
           language === 'id'
-            ? `Waktu tugas (${newTask.startHourDisplay}) berada dalam Jam Tenang (${quietHourStart} - ${quietHourEnd}) untuk istirahat. Tugas tidak dapat ditambahkan.`
-            : `Task time (${newTask.startHourDisplay}) overlaps with Quiet Hours (${quietHourStart} - ${quietHourEnd}) reserved for rest. Task cannot be scheduled.`,
+            ? `Waktu tugas (${sanitizedStartHour}) berada dalam Jam Tenang (${quietHourStart} - ${quietHourEnd}) untuk istirahat. Tugas tidak dapat ditambahkan.`
+            : `Task time (${sanitizedStartHour}) overlaps with Quiet Hours (${quietHourStart} - ${quietHourEnd}) reserved for rest. Task cannot be scheduled.`,
           'error'
         );
-        return;
+        return false;
       }
 
       // Prevention System: Prevent scheduling overlapping tasks on the same date
-      if (!newTask.isBacklog && newTask.startHourDisplay && newTask.dateDisplay) {
-        const tStartMin = parseTime24ToMinutes(newTask.startHourDisplay);
+      if (!newTask.isBacklog && sanitizedStartHour && newTask.dateDisplay) {
+        const tStartMin = parseTime24ToMinutes(sanitizedStartHour);
         if (tStartMin !== null) {
           const tEndMin = tStartMin + (newTask.durationMinutes || 30);
           const targetISODate = normalizeToISODate(newTask.dateDisplay);
@@ -3275,13 +3400,14 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
                 : `Schedule conflict: Task "${conflict.title}" is already scheduled at ${conflict.startHourDisplay}. Suggested time: Work at ${suggestedSlot}.`,
               'error'
             );
-            return;
+            return false;
           }
         }
       }
 
       const task: MobileTask = {
         ...newTask,
+        startHourDisplay: newTask.isBacklog ? '' : sanitizedStartHour,
         id: newTask.id || `task-${Date.now()}`,
       };
       setTasks((prev) => [task, ...prev]);
@@ -3353,8 +3479,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               : `Task "${task.title}" added to schedule successfully!`),
         'success'
       );
+      return true;
     },
-    [language, showToast, quietHourStart, quietHourEnd, quietHourEnabled, user, addAppNotification]
+    [language, showToast, quietHourStart, quietHourEnd, quietHourEnabled, user, addAppNotification, tasks, restMinutesPerTask]
   );
 
   const updateTask = useCallback(
@@ -3619,6 +3746,154 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     }
   }, [rebalanceProposal, language, showToast]);
 
+  const applyAutoSchedule = useCallback(
+    (proposals: AutoScheduleProposalItem[]) => {
+      const changed = proposals.filter((p) => p.changed && isValidTime24(p.proposedStart));
+      if (changed.length === 0) {
+        showToast(
+          language === 'id'
+            ? 'Jadwalmu sudah selaras optimal dengan ritme energimu.'
+            : 'Your schedule is already optimally aligned with your energy rhythm.',
+          'info'
+        );
+        return;
+      }
+
+      const previousSnapshot = tasks.map((t) => ({ id: t.id, startHourDisplay: t.startHourDisplay, dateDisplay: t.dateDisplay }));
+      const proposalMap = new Map(changed.map((p) => [p.taskId, p]));
+
+      setTasks((prev) =>
+        prev.map((t) => {
+          const prop = proposalMap.get(t.id);
+          if (!prop) return t;
+          return {
+            ...t,
+            startHourDisplay: prop.proposedStart,
+          };
+        })
+      );
+
+      setRebalanceProposal(null);
+      setRescheduleAlertResolved(true);
+
+      const updatesPayload = changed.map((p) => ({
+        id: p.taskId,
+        startHourDisplay: p.proposedStart,
+      }));
+
+      if (typeof window !== 'undefined') {
+        const token = authClient.getToken();
+        fetch('/api/schedule/rebalance', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            action: 'auto_schedule',
+            updates: updatesPayload,
+          }),
+        }).catch(() => {});
+      }
+
+      const undoFn = () => {
+        const prevMap = new Map(previousSnapshot.map((item) => [item.id, item]));
+        setTasks((curr) =>
+          curr.map((t) => {
+            const old = prevMap.get(t.id);
+            return old ? { ...t, startHourDisplay: old.startHourDisplay, dateDisplay: old.dateDisplay } : t;
+          })
+        );
+        if (typeof window !== 'undefined') {
+          const token = authClient.getToken();
+          fetch('/api/schedule/rebalance', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              action: 'undo_auto_schedule',
+              updates: changed
+                .map((p) => {
+                  const old = prevMap.get(p.taskId);
+                  return old && isValidTime24(old.startHourDisplay)
+                    ? { id: p.taskId, startHourDisplay: old.startHourDisplay }
+                    : null;
+                })
+                .filter(Boolean),
+            }),
+          }).catch(() => {});
+        }
+      };
+
+      const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
+      showToast(
+        language === 'id'
+          ? `${changed.length} tugas otomatis disesuaikan dengan ritme ${activeRhythm} tanpa rasa bersalah.`
+          : `${changed.length} task(s) auto-aligned to your ${activeRhythm} energy rhythm without guilt.`,
+        'success',
+        undoFn
+      );
+    },
+    [tasks, user?.workingRhythm, selectedRhythm, language, showToast]
+  );
+
+  const suggestOptimalTaskSlot = useCallback(
+    (
+      durationMinutes: number,
+      focusType?: FocusType | null,
+      targetDateStr?: string,
+      restMinutes?: number
+    ): string => {
+      const targetISO = normalizeToISODate(targetDateStr || formatCurrentDate(new Date(), 'en'));
+      const sameDayTasks = tasks.filter(
+        (t) => !t.isBacklog && t.status !== 'completed' && normalizeToISODate(t.dateDisplay) === targetISO
+      );
+
+      return suggestOptimalSlotForTask(
+        {
+          durationMinutes: durationMinutes || 30,
+          focusType: focusType || 'Medium',
+          restMinutes: restMinutes ?? (restMinutesPerTask || user?.restTimePerTask || 10),
+        },
+        sameDayTasks,
+        {
+          rhythm: user?.workingRhythm || selectedRhythm || 'Steady Pacer',
+          schedulingStyle: user?.schedulingStyle || selectedStyle || 'Structured',
+          workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
+          workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+          quietHourStart: quietHourStart || user?.quietHourStart || '',
+          quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
+          quietHourEnabled,
+          defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
+          language,
+        }
+      );
+    },
+    [
+      tasks,
+      user?.workingRhythm,
+      user?.schedulingStyle,
+      user?.workHourStart,
+      user?.startWorkTime,
+      user?.workHourEnd,
+      user?.endWorkTime,
+      user?.restTimePerTask,
+      user?.quietHourStart,
+      user?.quietHourEnd,
+      selectedRhythm,
+      selectedStyle,
+      startHour,
+      endHour,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      restMinutesPerTask,
+      language,
+    ]
+  );
+
   const keepCurrentSchedule = useCallback(() => {
     setRebalanceProposal(null);
     setRescheduleAlertDismissed(true);
@@ -3666,34 +3941,17 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         ? (backlogItem as any).restMinutes
         : userRestPref;
 
-      // Intelligent slot calculation respecting user's work hours, rhythm peak, and task intensity
-      const workStartHour = parseInt((user?.workHourStart || '08:00').split(':')[0], 10);
-      const workEndHour = parseInt((user?.workHourEnd || '17:00').split(':')[0], 10);
-
-      let slotHour = '10:00';
-      if (isHighFocus) {
-        if (currentRhythm === 'Early Bird') {
-          // Early bird peak: 07:00 - 12:00, within work hours
-          const h = Math.max(workStartHour, 7);
-          slotHour = `${String(h).padStart(2, '0')}:00`;
-        } else if (currentRhythm === 'Night Owl') {
-          // Night owl peak: 18:00 - 00:00
-          const h = workEndHour >= 20 ? 18 : Math.max(workStartHour + 6, 16);
-          slotHour = `${String(h).padStart(2, '0')}:00`;
-        } else {
-          // Steady Pacer peak: 09:00 - 15:00. High focus scheduled at 09:00 - 10:00 mid-morning peak, NEVER late at 15:00
-          const h = Math.min(Math.max(workStartHour + 1, 9), 10);
-          slotHour = `${String(h).padStart(2, '0')}:00`;
-        }
-      } else {
-        // Low/Medium focus: afternoon slot
-        const h = Math.min(Math.max(workStartHour + 5, 14), Math.max(workEndHour - 2, 14));
-        slotHour = `${String(h).padStart(2, '0')}:30`;
-      }
-
       const targetDate = targetTime.includes('Tomorrow') || targetTime.includes('Besok')
         ? formatCurrentDate(new Date(Date.now() + 86400000), language)
         : formatCurrentDate(new Date(), language);
+
+      // Use real Daily Energy Rhythm & collision-free slot engine
+      const slotHour = suggestOptimalTaskSlot(
+        backlogItem.durationMinutes || 30,
+        backlogItem.focusType,
+        targetDate,
+        taskRestBuffer
+      );
 
       if (fromTask) {
         const updatedTask: MobileTask = {
@@ -4281,18 +4539,46 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [isPreservationDialogOpen, setIsPreservationDialogOpen] = useState<boolean>(false);
+  const routeNavigatorRef = useRef<((path: string) => void) | null>(null);
+
+  const registerRouteNavigator = useCallback((fn: ((path: string) => void) | null) => {
+    routeNavigatorRef.current = fn;
+  }, []);
+
+  const navigateToTabRoute = useCallback((tab: ActiveNavTab) => {
+    const tabPathMap: Record<ActiveNavTab, string> = {
+      dashboard: '/dashboard',
+      plan: '/today',
+      tasks: '/tasks',
+      reschedule: '/today',
+      insights: '/insights',
+      settings: '/settings',
+      addTask: '/tasks',
+    };
+    const targetPath = tabPathMap[tab];
+    if (targetPath && typeof window !== 'undefined') {
+      const currentPath = window.location.pathname;
+      if (currentPath !== targetPath && !(tab === 'plan' && (currentPath === '/today' || currentPath === '/plan'))) {
+        if (routeNavigatorRef.current) {
+          routeNavigatorRef.current(targetPath);
+        } else {
+          window.location.assign(targetPath);
+        }
+      }
+    }
+  }, []);
 
   const safeNavigate = useCallback(
     (tab: ActiveNavTab) => {
-      if (tab === activeNavTab) return;
       if (draftContext.isDirty) {
         setDraftContext((prev) => ({ ...prev, pendingNavTab: tab }));
         setIsPreservationDialogOpen(true);
       } else {
         setActiveNavTab(tab);
+        navigateToTabRoute(tab);
       }
     },
-    [activeNavTab, draftContext.isDirty]
+    [draftContext.isDirty, navigateToTabRoute]
   );
 
   const confirmPendingNavigation = useCallback(
@@ -4307,6 +4593,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         );
         if (draftContext.pendingNavTab) {
           setActiveNavTab(draftContext.pendingNavTab);
+          navigateToTabRoute(draftContext.pendingNavTab);
         }
         setDraftContext({ isDirty: false, draftTitle: undefined, onSaveDraft: undefined, pendingNavTab: null });
         setIsPreservationDialogOpen(false);
@@ -4317,6 +4604,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         );
         if (draftContext.pendingNavTab) {
           setActiveNavTab(draftContext.pendingNavTab);
+          navigateToTabRoute(draftContext.pendingNavTab);
         }
         setDraftContext({ isDirty: false, draftTitle: undefined, onSaveDraft: undefined, pendingNavTab: null });
         setIsPreservationDialogOpen(false);
@@ -4325,7 +4613,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         setIsPreservationDialogOpen(false);
       }
     },
-    [draftContext, language, showToast]
+    [draftContext, language, showToast, navigateToTabRoute]
   );
 
   // Global listeners for scroll elevation & Command+K palette
@@ -4434,6 +4722,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         backlogTasks: allBacklogTasks,
         rebalanceProposal,
         rescheduleOverloadedTasks,
+        applyAutoSchedule,
+        suggestOptimalTaskSlot,
         keepCurrentSchedule,
         scheduleBacklogTask,
 
@@ -4486,6 +4776,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         isPreservationDialogOpen,
         setIsPreservationDialogOpen,
         safeNavigate,
+        registerRouteNavigator,
         confirmPendingNavigation,
 
         // Real-Time Data & Database Sync
@@ -4495,6 +4786,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         allocatedMinutes,
 
         // Settings & Real Database Preferences
+        notificationPrefs,
         loadSettingsFromDb,
         updateSettings,
 

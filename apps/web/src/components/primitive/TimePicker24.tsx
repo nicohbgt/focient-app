@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { ClockIcon, XIcon } from '../icons/index.js';
+import { isValidTime24, normalizeTime24Input } from '../../lib/date-utils.js';
 
 export interface TimePicker24Props {
   id?: string;
@@ -51,21 +52,54 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
   const hourListRef = useRef<HTMLDivElement>(null);
   const minuteListRef = useRef<HTMLDivElement>(null);
 
-  // Temporary selection while picker is open
+  // Temporary selection while picker is open & local typing buffer
   const [selectedH, setSelectedH] = useState<string>('00');
   const [selectedM, setSelectedM] = useState<string>('00');
+  const [draftInput, setDraftInput] = useState<string>(value || '');
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  // When value prop updates, sync local selection
+  // When external value prop updates, sync local selection & draft input
   useEffect(() => {
-    if (value && value.includes(':')) {
+    setDraftInput(value || '');
+    if (value && isValidTime24(value)) {
       const [h, m] = value.split(':');
       setSelectedH(h.padStart(2, '0'));
-      setSelectedM((m || '00').padStart(2, '0'));
-    } else if (value === '00:00' || !value) {
+      setSelectedM(m.padStart(2, '0'));
+      setLocalError(null);
+    } else if (!value) {
       setSelectedH('00');
       setSelectedM('00');
     }
   }, [value]);
+
+  const commitDraftInput = (rawText: string): boolean => {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setDraftInput('');
+      setLocalError(null);
+      if (value !== '') onChange('');
+      return true;
+    }
+
+    const normalized = normalizeTime24Input(trimmed);
+    if (!normalized) {
+      setLocalError(
+        language === 'id'
+          ? 'Format jam harus valid (00:00 - 23:59)'
+          : 'Time must be a valid 24h format (00:00 - 23:59)'
+      );
+      if (value !== '') onChange('');
+      return false;
+    }
+
+    const [h, m] = normalized.split(':');
+    setDraftInput(normalized);
+    setSelectedH(h);
+    setSelectedM(m);
+    setLocalError(null);
+    onChange(normalized);
+    return true;
+  };
 
   // When popover opens, scroll to selected hour and minute
   useEffect(() => {
@@ -126,16 +160,23 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
   };
 
   const handleConfirm = () => {
-    onChange(`${selectedH}:${selectedM}`);
+    const confirmed = `${selectedH}:${selectedM}`;
+    setDraftInput(confirmed);
+    setLocalError(null);
+    onChange(confirmed);
     setIsOpen(false);
   };
 
   const handleCancel = () => {
+    setDraftInput(value || '');
+    setLocalError(null);
     setIsOpen(false);
   };
 
   const handleClear = (e?: React.MouseEvent) => {
     e?.stopPropagation();
+    setDraftInput('');
+    setLocalError(null);
     onChange('');
     setSelectedH('00');
     setSelectedM('00');
@@ -144,12 +185,20 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
     }
   };
 
-  // Direct typing handler for 24h format
+  // Direct typing handler for strict 24h format (never emits malformed strings like "16:", "0", "68:8")
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const prevDraft = draftInput;
     let raw = e.target.value.replace(/[^0-9:]/g, '');
 
-    // Auto insert colon after 2 digits
-    if (raw.length === 2 && !raw.includes(':') && !value.endsWith(':')) {
+    // Allow at most one colon
+    const firstColon = raw.indexOf(':');
+    if (firstColon !== -1) {
+      raw = raw.slice(0, firstColon + 1) + raw.slice(firstColon + 1).replace(/:/g, '');
+    }
+
+    // Auto-insert colon after 2 valid hour digits when typing forward (not deleting)
+    const isDeleting = raw.length < prevDraft.length;
+    if (!isDeleting && raw.length === 2 && !raw.includes(':')) {
       const hNum = parseInt(raw, 10);
       if (hNum >= 0 && hNum <= 23) {
         raw = `${raw}:`;
@@ -160,43 +209,96 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
       raw = raw.slice(0, 5);
     }
 
-    // Validate 24h bounds if full HH:mm is typed
-    if (raw.length === 5 && raw.includes(':')) {
-      const [hStr, mStr] = raw.split(':');
-      let hVal = parseInt(hStr, 10);
-      let mVal = parseInt(mStr, 10);
-      if (isNaN(hVal) || hVal < 0) hVal = 0;
-      if (hVal > 23) hVal = 23;
-      if (isNaN(mVal) || mVal < 0) mVal = 0;
-      if (mVal > 59) mVal = 59;
-      raw = `${String(hVal).padStart(2, '0')}:${String(mVal).padStart(2, '0')}`;
-      setSelectedH(String(hVal).padStart(2, '0'));
-      setSelectedM(String(mVal).padStart(2, '0'));
+    setDraftInput(raw);
+
+    if (!raw) {
+      setLocalError(null);
+      if (value !== '') onChange('');
+      return;
     }
 
-    onChange(raw);
+    // Check immediate hour/minute validity for instant feedback
+    const parts = raw.split(':');
+    const hNum = parseInt(parts[0], 10);
+    if (parts[0].length >= 2 && (isNaN(hNum) || hNum > 23)) {
+      setLocalError(
+        language === 'id'
+          ? 'Jam harus antara 00 - 23'
+          : 'Hour must be between 00 - 23'
+      );
+      if (value !== '') onChange('');
+      return;
+    }
+
+    if (parts.length === 2 && parts[1].length >= 2) {
+      const mNum = parseInt(parts[1], 10);
+      if (isNaN(mNum) || mNum > 59) {
+        setLocalError(
+          language === 'id'
+            ? 'Menit harus antara 00 - 59'
+            : 'Minute must be between 00 - 59'
+        );
+        if (value !== '') onChange('');
+        return;
+      }
+    }
+
+    // If a complete valid HH:mm is formed (or 4-digit HHmm), commit immediately
+    if (raw.length === 5 && isValidTime24(raw)) {
+      const [hStr, mStr] = raw.split(':');
+      setSelectedH(hStr);
+      setSelectedM(mStr);
+      setLocalError(null);
+      onChange(raw);
+      return;
+    }
+
+    if (!raw.includes(':') && raw.length === 4) {
+      const normalized = normalizeTime24Input(raw);
+      if (normalized) {
+        const [hStr, mStr] = normalized.split(':');
+        setDraftInput(normalized);
+        setSelectedH(hStr);
+        setSelectedM(mStr);
+        setLocalError(null);
+        onChange(normalized);
+        return;
+      }
+      setLocalError(
+        language === 'id'
+          ? 'Format jam harus valid (00:00 - 23:59)'
+          : 'Time must be a valid 24h format (00:00 - 23:59)'
+      );
+      if (value !== '') onChange('');
+      return;
+    }
+
+    // Partial valid prefix (e.g. "1", "16:", "16:3"): keep locally without corrupting parent value
+    setLocalError(null);
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      // Normalize & commit partial input (e.g., "16:" -> "16:00", "0" -> "00:00") instead of submitting malformed value
+      if (isOpen || draftInput !== value || (draftInput.trim() !== '' && !isValidTime24(draftInput))) {
+        e.preventDefault();
+        const ok = commitDraftInput(draftInput);
+        if (ok) {
+          setIsOpen(false);
+        }
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setIsOpen(false);
+    }
   };
 
   const handleInputBlur = () => {
-    if (value && value.length > 0 && value.length < 5) {
-      if (!value.includes(':')) {
-        const hVal = Math.min(23, Math.max(0, parseInt(value, 10) || 0));
-        const finalVal = `${String(hVal).padStart(2, '0')}:00`;
-        onChange(finalVal);
-        setSelectedH(String(hVal).padStart(2, '0'));
-        setSelectedM('00');
-      } else {
-        const parts = value.split(':');
-        const h = String(Math.min(23, Math.max(0, parseInt(parts[0], 10) || 0))).padStart(2, '0');
-        const m = String(Math.min(59, Math.max(0, parseInt(parts[1], 10) || 0))).padStart(2, '0');
-        onChange(`${h}:${m}`);
-        setSelectedH(h);
-        setSelectedM(m);
-      }
-    }
+    commitDraftInput(draftInput);
   };
 
-  const isValueEmpty = !value || value === '00:00';
+  const displayError = error || localError || undefined;
+  const isValueEmpty = !draftInput;
 
   const sizeClasses =
     size === 'lg'
@@ -217,7 +319,7 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
       <div
         onClick={handleOpen}
         className={`group flex items-center justify-between w-full bg-white rounded-xl border transition-all cursor-pointer ${
-          error
+          displayError
             ? 'border-red-400 focus-within:border-red-500 focus-within:ring-2 focus-within:ring-red-100'
             : isOpen
             ? 'border-blue-600 ring-2 ring-blue-500/20'
@@ -234,8 +336,9 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
             type="text"
             inputMode="numeric"
             disabled={disabled}
-            value={value}
+            value={draftInput}
             onChange={handleInputChange}
+            onKeyDown={handleInputKeyDown}
             onBlur={handleInputBlur}
             placeholder={placeholder}
             maxLength={5}
@@ -252,7 +355,7 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 pl-1 text-slate-400">
-          {value && value !== '00:00' && !disabled && (
+          {draftInput && !disabled && (
             <button
               type="button"
               onClick={handleClear}
@@ -277,10 +380,10 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
         </div>
       </div>
 
-      {helperText && !error && (
+      {helperText && !displayError && (
         <p className="text-[11px] text-slate-500 mt-1">{helperText}</p>
       )}
-      {error && <p className="text-[11px] text-red-600 mt-1">{error}</p>}
+      {displayError && <p className="text-[11px] text-red-600 mt-1">{displayError}</p>}
 
       {/* Standard Drum / 2-Column Time Picker Popover */}
       {isOpen && !disabled && (

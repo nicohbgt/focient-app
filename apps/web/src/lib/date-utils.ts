@@ -160,23 +160,88 @@ export function formatMinutesToHours(minutes: number, locale: 'id' | 'en' = 'en'
 }
 
 /**
+ * Strictly validates a 24-hour time string in "HH:mm" format (00:00 - 23:59).
+ */
+export function isValidTime24(timeStr?: string | null): boolean {
+  if (!timeStr) return false;
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(timeStr.trim());
+}
+
+/**
+ * Normalizes direct keyboard time inputs into strict 24-hour "HH:mm" format.
+ * Examples:
+ * - "16:" or "16" -> "16:00"
+ * - "0" or "0:" -> "00:00"
+ * - "9:5" -> "09:05"
+ * - "930" -> "09:30", "1430" -> "14:30"
+ * Rejects out-of-range values like "68:8", "24:00", "12:75" by returning null.
+ */
+export function normalizeTime24Input(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Allow strictly digits and optional single colon
+  if (!/^\d{1,4}(:\d{0,2})?$/.test(trimmed)) {
+    return null;
+  }
+
+  let hour: number;
+  let minute: number;
+
+  if (trimmed.includes(':')) {
+    const [hStr, mStr] = trimmed.split(':');
+    if (!hStr) return null;
+    hour = parseInt(hStr, 10);
+    minute = mStr === '' ? 0 : parseInt(mStr, 10);
+  } else {
+    // Pure digits: "0" -> 00:00, "9" -> 09:00, "16" -> 16:00, "930" -> 09:30, "1430" -> 14:30
+    if (trimmed.length <= 2) {
+      hour = parseInt(trimmed, 10);
+      minute = 0;
+    } else if (trimmed.length === 3) {
+      hour = parseInt(trimmed.slice(0, 1), 10);
+      minute = parseInt(trimmed.slice(1, 3), 10);
+    } else {
+      hour = parseInt(trimmed.slice(0, 2), 10);
+      minute = parseInt(trimmed.slice(2, 4), 10);
+    }
+  }
+
+  if (isNaN(hour) || isNaN(minute)) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/**
  * Parses time string (e.g. "09:30", "14:00", "02:00 PM") to total minutes from midnight (0-1439).
+ * Rejects malformed inputs like "16:", "0", or out-of-range values like "68:8".
  */
 export function parseTime24ToMinutes(timeStr?: string | null): number | null {
   if (!timeStr) return null;
   const trimmed = timeStr.trim().toUpperCase();
-  if (!trimmed || trimmed === '00:00' && !timeStr.includes(':')) return null;
+  if (!trimmed) return null;
   try {
     const isPm = trimmed.includes('PM');
     const isAm = trimmed.includes('AM');
     const clean = trimmed.replace('AM', '').replace('PM', '').trim();
     const parts = clean.split(':');
-    if (parts.length < 2) return null;
+    if (parts.length !== 2) return null;
+    if (!/^\d{1,2}$/.test(parts[0].trim()) || !/^\d{1,2}$/.test(parts[1].trim())) {
+      return null;
+    }
     let hour = parseInt(parts[0], 10);
-    const min = parseInt(parts[1] || '0', 10);
+    const min = parseInt(parts[1], 10);
     if (isNaN(hour) || isNaN(min)) return null;
-    if (isPm && hour < 12) hour += 12;
-    if (isAm && hour === 12) hour = 0;
+    if (min < 0 || min > 59) return null;
+    if (isAm || isPm) {
+      if (hour < 1 || hour > 12) return null;
+      if (isPm && hour < 12) hour += 12;
+      if (isAm && hour === 12) hour = 0;
+    } else {
+      if (hour < 0 || hour > 23) return null;
+    }
     return hour * 60 + min;
   } catch {
     return null;

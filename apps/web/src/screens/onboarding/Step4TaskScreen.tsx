@@ -3,7 +3,12 @@
 import React, { useState } from 'react';
 import { useFocient, MobileTask, FocusType, RecurrencePattern, resolveCategoryFocusType } from '../../state/focient-store';
 import { ArrowLeftIcon, ArrowRightIcon, PlusIcon, TrashIcon, ClockIcon, RepeatIcon, MoonIcon } from '../../components/icons';
-import { formatCurrentDate, isTimeOverlappingQuietHours } from '../../lib/date-utils';
+import {
+  formatCurrentDate,
+  isTimeOverlappingQuietHours,
+  isValidTime24,
+  normalizeTime24Input,
+} from '../../lib/date-utils';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
 
@@ -65,20 +70,31 @@ export const Step4TaskScreen: React.FC = () => {
       return;
     }
     // Start date and start hour are only required for scheduled tasks (not backlog)
+    let normalizedStartHour = startHourDisplay;
     if (!isBacklog) {
       if (!dateDisplay) {
         setError(language === 'id' ? 'Tanggal mulai wajib dipilih' : 'Start date is required');
         return;
       }
-      if (!startHourDisplay) {
+      if (!startHourDisplay || !startHourDisplay.trim()) {
         setError(language === 'id' ? 'Jam mulai wajib dipilih' : 'Start hour is required');
         return;
       }
+      const normTime = normalizeTime24Input(startHourDisplay);
+      if (!normTime || !isValidTime24(normTime)) {
+        setError(
+          language === 'id'
+            ? 'Format jam mulai tidak valid. Gunakan format 24 jam (00:00 - 23:59).'
+            : 'Invalid start hour format. Please use 24-hour format (00:00 - 23:59).'
+        );
+        return;
+      }
+      normalizedStartHour = normTime;
       // Check Quiet Hours restriction
       if (
         quietHourEnabled &&
         isTimeOverlappingQuietHours(
-          startHourDisplay,
+          normalizedStartHour,
           duration,
           quietHourStart,
           quietHourEnd,
@@ -87,8 +103,8 @@ export const Step4TaskScreen: React.FC = () => {
       ) {
         setError(
           language === 'id'
-            ? `Jam ${startHourDisplay} berada dalam rentang Jam Tenang (${quietHourStart} - ${quietHourEnd}) untuk istirahat. Tugas tidak dapat dijadwalkan pada jam ini.`
-            : `Time ${startHourDisplay} falls within your configured Quiet Hours (${quietHourStart} - ${quietHourEnd}) reserved for rest. Tasks cannot be scheduled during quiet hours.`
+            ? `Jam ${normalizedStartHour} berada dalam rentang Jam Tenang (${quietHourStart} - ${quietHourEnd}) untuk istirahat. Tugas tidak dapat dijadwalkan pada jam ini.`
+            : `Time ${normalizedStartHour} falls within your configured Quiet Hours (${quietHourStart} - ${quietHourEnd}) reserved for rest. Tasks cannot be scheduled during quiet hours.`
         );
         return;
       }
@@ -107,7 +123,7 @@ export const Step4TaskScreen: React.FC = () => {
       categoryColor,
       restMinutes: needRestAfter ? restDuration : 0,
       dateDisplay: isBacklog ? '' : dateDisplay,
-      startHourDisplay: isBacklog ? '' : startHourDisplay,
+      startHourDisplay: isBacklog ? '' : normalizedStartHour,
       focusType,
       needRestAfter,
       isBacklog,
@@ -116,7 +132,8 @@ export const Step4TaskScreen: React.FC = () => {
       recurrenceDays: isRecurring && recurrencePattern === 'custom' ? recurrenceDays : undefined,
     };
 
-    addTask(newTask);
+    const added = addTask(newTask);
+    if (!added) return;
     setTitle('');
     setSelectedCategory('');
     setDuration(null);

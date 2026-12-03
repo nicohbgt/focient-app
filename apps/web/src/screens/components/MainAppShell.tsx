@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useFocient, ActiveNavTab } from '../../state/focient-store.js';
 import {
   LayoutDashboardIcon,
@@ -33,6 +33,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
   const {
     activeNavTab,
     safeNavigate,
+    registerRouteNavigator,
     openAddTaskModal,
     language,
     user,
@@ -54,6 +55,15 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
   } = useFocient();
 
   const [isSyncing, setIsSyncing] = useState(false);
+  const router = useRouter();
+
+  // Register Next.js App Router navigator so safeNavigate('settings' | 'plan' | 'tasks' | ...) always changes URL
+  useEffect(() => {
+    registerRouteNavigator((path: string) => {
+      router.push(path);
+    });
+    return () => registerRouteNavigator(null);
+  }, [registerRouteNavigator, router]);
 
   // Auth guard: If user is unauthenticated inside MainAppShell, redirect cleanly to /login
   React.useEffect(() => {
@@ -247,8 +257,8 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
               </button>
 
               {/* User Avatar & Settings Trigger */}
-              <button
-                type="button"
+              <Link
+                href="/settings"
                 onClick={() => safeNavigate('settings')}
                 className="w-8 h-8 rounded-full bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold text-xs flex items-center justify-center border border-blue-200 transition-colors cursor-pointer overflow-hidden"
                 title={user?.name ? `${user.name} (${language === 'id' ? 'Buka Pengaturan' : 'Open Settings'})` : 'Settings'}
@@ -259,7 +269,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
                 ) : (
                   getAvatarInitial(user?.name)
                 )}
-              </button>
+              </Link>
             </div>
           </header>
         )}
@@ -278,12 +288,14 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
             }`}
           >
             {/* Brand Wordmark (Standalone & Spacious) */}
-            <div
+            <Link
+              href="/dashboard"
               className="flex items-center cursor-pointer py-1"
               onClick={() => safeNavigate('dashboard')}
+              aria-label="FoCient Dashboard"
             >
               <FoCientWordmark height={16} className="transition-opacity hover:opacity-85" />
-            </div>
+            </Link>
 
             {/* Mobile Header Actions */}
             <div className="flex items-center gap-2">
@@ -300,32 +312,50 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
               <button
                 type="button"
                 onClick={openNotificationPanel}
-                className="p-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative"
                 title={language === 'id' ? 'Pusat Pemberitahuan' : 'Notifications'}
                 aria-label="Notifications"
               >
                 <BellIcon size="xs" />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-blue-600 text-white text-[8px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 px-0.5 rounded-full bg-blue-600 text-white text-[8px] font-bold flex items-center justify-center">
                     {unreadNotificationCount}
                   </span>
                 )}
               </button>
 
+              {/* Dedicated Mobile PWA Settings Trigger */}
+              <Link
+                href="/settings"
+                onClick={() => safeNavigate('settings')}
+                className={`p-1.5 rounded-lg transition-colors ${
+                  isSettingsActive
+                    ? 'bg-blue-50 text-blue-600'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                }`}
+                title={language === 'id' ? 'Pengaturan' : 'Settings'}
+                aria-label={language === 'id' ? 'Pengaturan' : 'Settings'}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+              </Link>
+
               {/* Avatar & Settings Trigger */}
-              <button
-                type="button"
+              <Link
+                href="/settings"
                 onClick={() => safeNavigate('settings')}
                 className="w-7 h-7 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer transition-colors overflow-hidden"
-                title="Settings"
-                aria-label="Settings"
+                title={language === 'id' ? 'Pengaturan Akun' : 'Account Settings'}
+                aria-label="Account Settings"
               >
                 {user?.avatarUrl ? (
                   <img src={user.avatarUrl} alt={user?.name || 'User'} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                 ) : (
                   getAvatarInitial(user?.name)
                 )}
-              </button>
+              </Link>
             </div>
           </header>
         )}
@@ -346,7 +376,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
           Virtual keyboard auto-hide.
           ------------------------------------------------------------- */}
       <nav
-        className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-1.5 flex items-center justify-around z-40 shadow-lg transition-transform duration-200 ${
+        className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 py-1.5 flex items-center justify-around z-40 shadow-lg transition-transform duration-200 ${
           isForcedMobile ? 'flex' : 'md:hidden'
         } ${isMobileKeyboardActive ? 'translate-y-full pointer-events-none' : 'translate-y-0'}`}
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}
@@ -356,7 +386,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         <Link
           href="/dashboard"
           onClick={() => safeNavigate('dashboard')}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[11px] font-medium transition-transform active:scale-95 ${
+          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
             isDashboardActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
           aria-label="Dashboard"
@@ -372,7 +402,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         <Link
           href="/today"
           onClick={() => safeNavigate('plan')}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[11px] font-medium transition-transform active:scale-95 relative ${
+          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 relative ${
             isTodayActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
           aria-label="Today Plan"
@@ -395,7 +425,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         <button
           type="button"
           onClick={() => openAddTaskModal()}
-          className="w-12 h-12 -mt-5 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-90 text-white flex items-center justify-center shadow-lg transition-transform focus-visible:outline-2 focus-visible:outline-blue-400"
+          className="w-11 h-11 -mt-4 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-90 text-white flex items-center justify-center shadow-lg transition-transform focus-visible:outline-2 focus-visible:outline-blue-400 shrink-0"
           aria-label={language === 'id' ? 'Tambah Tugas' : 'Add Task'}
         >
           <PlusIcon size="md" strokeWidth={2.5} />
@@ -405,7 +435,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         <Link
           href="/tasks"
           onClick={() => safeNavigate('tasks')}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[11px] font-medium transition-transform active:scale-95 relative ${
+          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 relative ${
             isTasksActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
           aria-label="Tasks"
@@ -428,7 +458,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         <Link
           href="/insights"
           onClick={() => safeNavigate('insights')}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[11px] font-medium transition-transform active:scale-95 ${
+          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
             isInsightsActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
           aria-label="Insights"
@@ -436,6 +466,25 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
           <ActivityIcon size="sm" />
           <span className="mt-0.5">{language === 'id' ? 'Refleksi' : 'Insights'}</span>
           {isInsightsActive && (
+            <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
+          )}
+        </Link>
+
+        {/* Settings Tab (Direct Mobile PWA Access) */}
+        <Link
+          href="/settings"
+          onClick={() => safeNavigate('settings')}
+          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
+            isSettingsActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
+          }`}
+          aria-label="Settings"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span className="mt-0.5">{language === 'id' ? 'Setelan' : 'Settings'}</span>
+          {isSettingsActive && (
             <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
           )}
         </Link>

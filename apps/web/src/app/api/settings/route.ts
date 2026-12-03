@@ -30,7 +30,7 @@ export async function GET(request: Request) {
       );
     }
 
-    // 1. Try PostgreSQL first with safe timeout
+    // 1. Try PostgreSQL first with resilient timeout (5000ms for remote pooler)
     let dbUser: any = await safePrismaQuery(
       () =>
         prisma.user.findUnique({
@@ -38,20 +38,19 @@ export async function GET(request: Request) {
           include: { notificationPreference: true, categories: true },
         }),
       () => null,
-      350
+      5000
     );
 
-    // 2. Fall back to local store
-    if (!dbUser) {
-      const localUser = findLocalUserById(user.id);
-      if (localUser) {
-        const localCats = getCategoriesFromLocalDb(user.id);
-        dbUser = {
-          ...localUser,
-          categories: localCats,
-          notificationPreference: null,
-        };
-      }
+    const localUser = findLocalUserById(user.id);
+
+    // 2. Fall back to local store if DB unreachable
+    if (!dbUser && localUser) {
+      const localCats = getCategoriesFromLocalDb(user.id);
+      dbUser = {
+        ...localUser,
+        categories: localCats,
+        notificationPreference: null,
+      };
     }
 
     if (!dbUser) {
@@ -60,6 +59,21 @@ export async function GET(request: Request) {
 
     const start = dbUser.startWorkTime || dbUser.workHourStart || '09:00';
     const end = dbUser.endWorkTime || dbUser.workHourEnd || '17:00';
+    const quietStart =
+      dbUser.notificationPreference?.quietHoursStart ||
+      localUser?.quietHourStart ||
+      (dbUser as any).quietHourStart ||
+      '22:00';
+    const quietEnd =
+      dbUser.notificationPreference?.quietHoursEnd ||
+      localUser?.quietHourEnd ||
+      (dbUser as any).quietHourEnd ||
+      '07:00';
+    const resolvedWeekStart =
+      localUser?.weekStartDay ||
+      dbUser.weekStartDay ||
+      (user as any).weekStartDay ||
+      'monday';
 
     return NextResponse.json({
       success: true,
@@ -68,6 +82,8 @@ export async function GET(request: Request) {
         name: dbUser.name,
         username: dbUser.username || dbUser.name,
         email: dbUser.email,
+        avatarUrl: dbUser.avatarUrl || localUser?.avatarUrl || (user as any).avatarUrl || '',
+        provider: dbUser.provider || localUser?.provider || (user as any).provider || 'credentials',
         roleArchetype: dbUser.roleArchetype || 'General',
         occupancy: dbUser.occupancy || dbUser.roleArchetype || 'General',
         workingRhythm: dbUser.workingRhythm || 'Steady Pacer',
@@ -78,7 +94,10 @@ export async function GET(request: Request) {
         workHourEnd: end,
         dailyCapacityMinutes: dbUser.dailyCapacityMinutes || 480,
         restTimePerTask: dbUser.restTimePerTask ?? 10,
-        weekStartDay: dbUser.weekStartDay || (user as any).weekStartDay || 'monday',
+        quietHourStart: quietStart,
+        quietHourEnd: quietEnd,
+        quietHourEnabled: localUser?.quietHourEnabled ?? true,
+        weekStartDay: resolvedWeekStart,
         isOnboardingCompleted: Boolean(dbUser.isOnboardingCompleted),
       },
       preferences: dbUser.notificationPreference || {
@@ -86,8 +105,8 @@ export async function GET(request: Request) {
         capacityAlerts: true,
         rippleSuggestions: true,
         dailySummary: true,
-        quietHoursStart: '21:00',
-        quietHoursEnd: '07:00',
+        quietHoursStart: quietStart,
+        quietHoursEnd: quietEnd,
       },
       categories: dbUser.categories || getCategoriesFromLocalDb(user.id) || [],
     });
@@ -191,7 +210,7 @@ export async function PUT(request: Request) {
       localUser = createdRecord;
     }
 
-    // Update user profile in PostgreSQL with safe timeout
+    // Update user profile in PostgreSQL with resilient timeout (5000ms)
     const updatedUser: any = await safePrismaQuery(
       () =>
         prisma.user.update({
@@ -205,15 +224,15 @@ export async function PUT(request: Request) {
             ...(schedulingStyle && { schedulingStyle }),
             ...(startWorkTime && { startWorkTime, workHourStart: startWorkTime }),
             ...(endWorkTime && { endWorkTime, workHourEnd: endWorkTime }),
-            ...(dailyCapacityMinutes && { dailyCapacityMinutes: Number(dailyCapacityMinutes) }),
+            ...(dailyCapacityMinutes !== undefined && { dailyCapacityMinutes: Number(dailyCapacityMinutes) }),
             ...(restTimePerTask !== undefined && { restTimePerTask: Number(restTimePerTask) }),
           },
         }),
       () => null,
-      350
+      5000
     );
 
-    // Upsert notification preferences if provided with safe timeout
+    // Upsert notification preferences if provided with resilient timeout (5000ms)
     let updatedPreferences: any = null;
     if (preferences) {
       updatedPreferences = await safePrismaQuery(
@@ -234,25 +253,40 @@ export async function PUT(request: Request) {
               capacityAlerts: preferences.capacityAlerts ?? true,
               rippleSuggestions: preferences.rippleSuggestions ?? true,
               dailySummary: preferences.dailySummary ?? true,
-              quietHoursStart: preferences.quietHoursStart || '21:00',
+              quietHoursStart: preferences.quietHoursStart || '22:00',
               quietHoursEnd: preferences.quietHoursEnd || '07:00',
             },
           }),
         () => null,
-        350
+        5000
       );
     }
 
     const finalUser = updatedUser || localUser || user;
+    const resolvedQuietStart =
+      updatedPreferences?.quietHoursStart ||
+      body.quietHourStart ||
+      preferences?.quietHoursStart ||
+      localUser?.quietHourStart ||
+      '22:00';
+    const resolvedQuietEnd =
+      updatedPreferences?.quietHoursEnd ||
+      body.quietHourEnd ||
+      preferences?.quietHoursEnd ||
+      localUser?.quietHourEnd ||
+      '07:00';
 
     return NextResponse.json({
       success: true,
       message: 'Pengaturan berhasil diperbarui.',
+      persistedToDb: Boolean(updatedUser),
       user: {
         id: finalUser.id,
         name: finalUser.name,
         username: finalUser.username || finalUser.name,
         email: finalUser.email,
+        avatarUrl: finalUser.avatarUrl || localUser?.avatarUrl || (user as any).avatarUrl || '',
+        provider: finalUser.provider || localUser?.provider || (user as any).provider || 'credentials',
         roleArchetype: finalUser.roleArchetype,
         occupancy: finalUser.occupancy || finalUser.roleArchetype,
         workingRhythm: finalUser.workingRhythm,
@@ -262,11 +296,14 @@ export async function PUT(request: Request) {
         workHourStart: finalUser.startWorkTime || finalUser.workHourStart,
         workHourEnd: finalUser.endWorkTime || finalUser.workHourEnd,
         dailyCapacityMinutes: finalUser.dailyCapacityMinutes,
-        restTimePerTask: finalUser.restTimePerTask,
+        restTimePerTask: finalUser.restTimePerTask ?? 10,
+        quietHourStart: resolvedQuietStart,
+        quietHourEnd: resolvedQuietEnd,
+        quietHourEnabled: localUser?.quietHourEnabled ?? true,
         weekStartDay: localUser?.weekStartDay || weekStartDay || finalUser.weekStartDay || 'monday',
         isOnboardingCompleted: Boolean(finalUser.isOnboardingCompleted),
       },
-      preferences: updatedPreferences,
+      preferences: updatedPreferences || preferences || null,
     });
   } catch (error) {
     console.error('PUT /api/settings error:', error);

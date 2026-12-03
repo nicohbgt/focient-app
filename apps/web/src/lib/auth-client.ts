@@ -66,6 +66,20 @@ export const authClient = {
     window.dispatchEvent(new Event('focient:auth-changed'));
   },
 
+  /**
+   * Silently updates the cached user profile in localStorage without emitting
+   * a full auth-changed event (prevents resetting in-progress onboarding steps
+   * or racing with active form inputs during preference updates).
+   */
+  updateStoredUser(user: UserSession): void {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } catch {
+      // ignore storage quota errors
+    }
+  },
+
   clearSession(): void {
     if (typeof window === 'undefined') return;
     localStorage.removeItem(TOKEN_KEY);

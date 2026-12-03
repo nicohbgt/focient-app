@@ -40,7 +40,7 @@ export async function GET(request: Request) {
             orderBy: { scheduledStart: 'asc' },
             take: 200,
           }),
-          350
+          5000
         );
 
         if (tasks && tasks.length > 0) {
