@@ -20,31 +20,31 @@ export const Step2RhythmScreen: React.FC = () => {
     {
       id: 'Early Bird',
       titleEn: 'Early Bird',
-      titleId: 'Early Bird',
+      titleId: 'Ritme Pagi',
       badgeEn: '07:00 - 12:00',
       badgeId: '07:00 - 12:00',
       descEn: 'Most alert and focused in the morning.',
-      descId: 'Paling berenergi dan fokus di pagi hari.',
+      descId: 'Paling berenergi dan fokus pada pagi hari.',
       icon: <SunIcon size="sm" />,
     },
     {
       id: 'Steady Pacer',
       titleEn: 'Steady Pacer',
-      titleId: 'Steady Pacer',
+      titleId: 'Ritme Stabil',
       badgeEn: '09:00 - 15:00',
       badgeId: '09:00 - 15:00',
       descEn: 'Steady energy all day with regular short breaks.',
-      descId: 'Energi stabil sepanjang hari dengan jeda santai.',
+      descId: 'Energi stabil sepanjang hari dengan jeda istirahat teratur.',
       icon: <ActivityIcon size="sm" />,
     },
     {
       id: 'Night Owl',
       titleEn: 'Night Owl',
-      titleId: 'Night Owl',
+      titleId: 'Ritme Malam',
       badgeEn: '18:00 - 00:00',
       badgeId: '18:00 - 00:00',
       descEn: "Peak focus in late afternoon or evening when it's quiet.",
-      descId: 'Paling fokus di sore atau malam hari saat suasana lebih tenang.',
+      descId: 'Paling fokus pada sore hingga malam hari saat suasana lebih tenang.',
       icon: <MoonIcon size="sm" />,
     },
   ];
@@ -54,15 +54,15 @@ export const Step2RhythmScreen: React.FC = () => {
       id: 'Structured',
       titleEn: 'Structured',
       titleId: 'Terstruktur',
-      descEn: 'Prioritizes high-focus tasks early in your peak energy window in sequential time blocks. Rest buffer per task remains fully customizable by you.',
-      descId: 'Mengelompokkan tugas intensitas tinggi di awal jam energi puncak secara berurutan. Jeda istirahat per tugas tetap bebas kamu atur sepenuhnya.',
+      descEn: 'Groups high-focus tasks early in your peak energy window in sequential blocks. Rest buffers per task remain fully customizable.',
+      descId: 'Mengelompokkan tugas intensitas tinggi pada awal jam energi puncak secara berurutan. Jeda istirahat per tugas tetap bebas Anda atur.',
     },
     {
       id: 'Flexible',
       titleEn: 'Flexible',
       titleId: 'Fleksibel',
-      descEn: 'Distributes work evenly across the day, alternating high and low focus tasks. You retain complete freedom to set any rest buffer per task.',
-      descId: 'Menyebar beban secara seimbang dengan menyelingi tugas berat dan ringan sepanjang hari. Bebas tentukan jeda istirahat per tugas sesuai kenyamananmu.',
+      descEn: 'Distributes workload evenly across the day, alternating heavy and light tasks with complete freedom over rest buffers.',
+      descId: 'Menyebar beban secara seimbang dengan menyelingi tugas berat dan ringan sepanjang hari, sesuai kenyamanan jeda istirahat Anda.',
     },
   ];
 
@@ -70,8 +70,8 @@ export const Step2RhythmScreen: React.FC = () => {
     if (!selectedRhythm || !selectedStyle) {
       setError(
         language === 'id'
-          ? 'Pilih ritme energi dan gaya jadwalmu dulu ya'
-          : 'Please select both your energy rhythm and schedule style'
+          ? 'Silakan pilih ritme energi dan gaya penjadwalan Anda terlebih dahulu.'
+          : 'Please select both your energy rhythm and scheduling style first.'
       );
       return;
     }
@@ -101,11 +101,11 @@ export const Step2RhythmScreen: React.FC = () => {
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
         <h2 className="text-2xl font-bold text-slate-900 mb-1">
-          {language === 'id' ? 'Tentukan Ritme Kerjamu' : 'Choose Your Work Rhythm'}
+          {language === 'id' ? 'Tentukan Ritme Kerja Anda' : 'Choose Your Work Rhythm'}
         </h2>
         <p className="text-sm text-slate-500 mb-6">
           {language === 'id'
-            ? 'Kapan waktu terbaikmu untuk fokus dan bagaimana gaya kerjamu?'
+            ? 'Kapan waktu terbaik Anda untuk fokus dan bagaimana gaya penjadwalan yang Anda sukai?'
             : 'When do you focus best, and how do you prefer to plan your day?'}
         </p>
 
@@ -171,8 +171,8 @@ export const Step2RhythmScreen: React.FC = () => {
           {/* Rhythm Prioritization Note */}
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 leading-relaxed">
             {language === 'id'
-              ? 'Jam ritme energi berfungsi sebagai referensi jam fokus utama (tugas berat diprioritaskan di jam ini). Alokasi tugas kamu tetap mengikuti jam kerja aktif dan jam istirahat (quiet hours) yang kamu tentukan di langkah berikutnya.'
-              : 'Energy rhythm hours act as a peak-focus reference (heavy tasks are prioritized during this window). Your actual schedule remains strictly governed by your active work hours and quiet hours in the next step.'}
+              ? 'Jam ritme energi berfungsi sebagai acuan jam fokus utama (tugas intensitas tinggi diprioritaskan pada jam ini). Alokasi tugas Anda tetap mengikuti jam kerja aktif dan Jam Tenang yang Anda tentukan pada langkah berikutnya.'
+              : 'Energy rhythm hours act as a peak-focus reference (high-focus tasks are prioritized during this window). Your actual schedule remains governed by your active work hours and Quiet Hours in the next step.'}
           </div>
         </div>
 

@@ -84,7 +84,7 @@ export const WelcomeScreen: React.FC = () => {
           </div>
           <div className="text-sm font-semibold text-slate-800">
             {language === 'id'
-              ? 'Jaga batas kerja harian agar malammu bebas tugas'
+              ? 'Jaga batas kerja harian agar waktu istirahat Anda terlindungi'
               : 'Healthy daily work limits to protect your rest'}
           </div>
         </div>

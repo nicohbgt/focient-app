@@ -88,7 +88,7 @@ export const TaskListScreen: React.FC = () => {
       <div className="flex items-center justify-between bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
-            {language === 'id' ? 'Daftar Tugas' : 'Your Task List'}
+            {language === 'id' ? 'Daftar Tugas' : 'Task List'}
           </h2>
           <p className="text-xs text-slate-500">{activeSelectedDateTitle}</p>
         </div>
@@ -118,7 +118,7 @@ export const TaskListScreen: React.FC = () => {
             type="button"
             onClick={prevMonth}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-            title="Previous month"
+            title={language === 'id' ? 'Bulan sebelumnya' : 'Previous month'}
           >
             <ChevronLeftIcon size="sm" />
           </button>
@@ -127,7 +127,7 @@ export const TaskListScreen: React.FC = () => {
             type="button"
             onClick={nextMonth}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-            title="Next month"
+            title={language === 'id' ? 'Bulan berikutnya' : 'Next month'}
           >
             <ChevronRightIcon size="sm" />
           </button>
@@ -309,11 +309,11 @@ export const TaskListScreen: React.FC = () => {
                         <div className="flex items-center gap-3 text-xs text-slate-500 mt-2">
                           <span className="flex items-center gap-1 font-semibold text-slate-700 tabular-nums">
                             <ClockIcon size="xs" />
-                            {t.startHourDisplay} ({t.durationMinutes}m)
+                            {t.startHourDisplay} ({t.durationMinutes} {language === 'id' ? 'menit' : 'min'})
                           </span>
                           {t.restMinutes > 0 && (
                             <span className="text-teal-600 font-medium">
-                              +{t.restMinutes}m {language === 'id' ? 'jeda istirahat' : 'rest'}
+                              +{t.restMinutes} {language === 'id' ? 'menit jeda' : 'min rest'}
                             </span>
                           )}
                         </div>
@@ -327,8 +327,8 @@ export const TaskListScreen: React.FC = () => {
                       <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0" />
                       <span>
                         {language === 'id'
-                          ? `Istirahat ${t.restMinutes} menit setelah ${t.title}`
-                          : `Resting ${t.restMinutes}m after ${t.title}`}
+                          ? `Jeda istirahat ${t.restMinutes} menit setelah ${t.title}`
+                          : `${t.restMinutes}-min rest buffer after ${t.title}`}
                       </span>
                     </div>
                   )}

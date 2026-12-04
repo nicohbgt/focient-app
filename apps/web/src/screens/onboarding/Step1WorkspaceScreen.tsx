@@ -73,8 +73,8 @@ export const Step1WorkspaceScreen: React.FC = () => {
     if (!selectedOccupancy) {
       setError(
         language === 'id'
-          ? 'Pilih pekerjaanmu dulu ya'
-          : 'Please select your job first'
+          ? 'Silakan pilih pekerjaan atau peran Anda terlebih dahulu.'
+          : 'Please select your occupation or role first.'
       );
       return;
     }
@@ -104,12 +104,12 @@ export const Step1WorkspaceScreen: React.FC = () => {
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
         <h2 className="text-2xl font-bold text-slate-900 mb-1">
-          {language === 'id' ? 'Atur Ruang Kerjamu' : 'Set Up Your Workspace'}
+          {language === 'id' ? 'Atur Ruang Kerja Anda' : 'Set Up Your Workspace'}
         </h2>
         <p className="text-sm text-slate-500 mb-6">
           {language === 'id'
-            ? 'Pilih pekerjaan dan kategori fokus harian yang sesuai denganmu.'
-            : 'Choose your job and categories that fit your daily focus.'}
+            ? 'Pilih peran dan kategori fokus harian yang sesuai dengan aktivitas Anda.'
+            : 'Choose your role and categories that fit your daily focus.'}
         </p>
 
         {error && (

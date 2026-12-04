@@ -127,7 +127,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       icon: <LayoutDashboardIcon size="sm" />,
       active: isDashboardActive,
       badgeCount: 0,
-      onClick: () => safeNavigate('dashboard'),
+      onClick: (e) => safeNavigate('dashboard', e),
     },
     {
       id: 'plan',
@@ -136,7 +136,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       icon: <SparklesIcon size="sm" />,
       active: isTodayActive,
       badgeCount: badgeCounts.todayPlan + badgeCounts.reschedule,
-      onClick: () => safeNavigate('plan'),
+      onClick: (e) => safeNavigate('plan', e),
     },
     {
       id: 'tasks',
@@ -145,7 +145,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       icon: <CalendarIcon size="sm" />,
       active: isTasksActive,
       badgeCount: badgeCounts.tasks,
-      onClick: () => safeNavigate('tasks'),
+      onClick: (e) => safeNavigate('tasks', e),
     },
     {
       id: 'insights',
@@ -154,7 +154,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       icon: <ActivityIcon size="sm" />,
       active: isInsightsActive,
       badgeCount: badgeCounts.insights,
-      onClick: () => safeNavigate('insights'),
+      onClick: (e) => safeNavigate('insights', e),
     },
     {
       id: 'settings',
@@ -168,7 +168,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       ),
       active: isSettingsActive,
       badgeCount: 0,
-      onClick: () => safeNavigate('settings'),
+      onClick: (e) => safeNavigate('settings', e),
     },
   ];
 
@@ -235,7 +235,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
                 type="button"
                 onClick={openNotificationPanel}
                 className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative"
-                title={language === 'id' ? 'Pusat Pemberitahuan' : 'Notifications'}
+                title={language === 'id' ? 'Notifikasi' : 'Notifications'}
                 aria-label="Notifications"
               >
                 <BellIcon size="xs" />
@@ -259,7 +259,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
               {/* User Avatar & Settings Trigger */}
               <Link
                 href="/settings"
-                onClick={() => safeNavigate('settings')}
+                onClick={(e) => safeNavigate('settings', e)}
                 className="w-8 h-8 rounded-full bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold text-xs flex items-center justify-center border border-blue-200 transition-colors cursor-pointer overflow-hidden"
                 title={user?.name ? `${user.name} (${language === 'id' ? 'Buka Pengaturan' : 'Open Settings'})` : 'Settings'}
                 aria-label="Settings"
@@ -291,7 +291,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
             <Link
               href="/dashboard"
               className="flex items-center cursor-pointer py-1"
-              onClick={() => safeNavigate('dashboard')}
+              onClick={(e) => safeNavigate('dashboard', e)}
               aria-label="FoCient Dashboard"
             >
               <FoCientWordmark height={16} className="transition-opacity hover:opacity-85" />
@@ -313,7 +313,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
                 type="button"
                 onClick={openNotificationPanel}
                 className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative"
-                title={language === 'id' ? 'Pusat Pemberitahuan' : 'Notifications'}
+                title={language === 'id' ? 'Notifikasi' : 'Notifications'}
                 aria-label="Notifications"
               >
                 <BellIcon size="xs" />
@@ -327,7 +327,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
               {/* Dedicated Mobile PWA Settings Trigger */}
               <Link
                 href="/settings"
-                onClick={() => safeNavigate('settings')}
+                onClick={(e) => safeNavigate('settings', e)}
                 className={`p-1.5 rounded-lg transition-colors ${
                   isSettingsActive
                     ? 'bg-blue-50 text-blue-600'
@@ -345,7 +345,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
               {/* Avatar & Settings Trigger */}
               <Link
                 href="/settings"
-                onClick={() => safeNavigate('settings')}
+                onClick={(e) => safeNavigate('settings', e)}
                 className="w-7 h-7 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer transition-colors overflow-hidden"
                 title={language === 'id' ? 'Pengaturan Akun' : 'Account Settings'}
                 aria-label="Account Settings"
@@ -385,7 +385,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         {/* Dashboard Tab */}
         <Link
           href="/dashboard"
-          onClick={() => safeNavigate('dashboard')}
+          onClick={(e) => safeNavigate('dashboard', e)}
           className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
             isDashboardActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
@@ -401,7 +401,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         {/* Plan Tab */}
         <Link
           href="/today"
-          onClick={() => safeNavigate('plan')}
+          onClick={(e) => safeNavigate('plan', e)}
           className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 relative ${
             isTodayActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
@@ -434,7 +434,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         {/* Task List Tab */}
         <Link
           href="/tasks"
-          onClick={() => safeNavigate('tasks')}
+          onClick={(e) => safeNavigate('tasks', e)}
           className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 relative ${
             isTasksActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
@@ -457,7 +457,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         {/* Insights Tab */}
         <Link
           href="/insights"
-          onClick={() => safeNavigate('insights')}
+          onClick={(e) => safeNavigate('insights', e)}
           className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
             isInsightsActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
@@ -473,7 +473,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         {/* Settings Tab (Direct Mobile PWA Access) */}
         <Link
           href="/settings"
-          onClick={() => safeNavigate('settings')}
+          onClick={(e) => safeNavigate('settings', e)}
           className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
             isSettingsActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
           }`}
@@ -483,7 +483,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
           </svg>
-          <span className="mt-0.5">{language === 'id' ? 'Setelan' : 'Settings'}</span>
+          <span className="mt-0.5">{language === 'id' ? 'Pengaturan' : 'Settings'}</span>
           {isSettingsActive && (
             <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
           )}

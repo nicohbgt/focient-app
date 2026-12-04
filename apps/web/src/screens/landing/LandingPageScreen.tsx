@@ -393,7 +393,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
               <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.12]">
                 {language === 'id' ? (
                   <>
-                    Jadikan harimu <span className="text-blue-600">produktif</span> tanpa rasa bersalah.
+                    Jadikan hari Anda <span className="text-blue-600">produktif</span> tanpa rasa bersalah.
                   </>
                 ) : (
                   <>
@@ -405,7 +405,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
               {/* Subtitle Paragraph */}
               <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl mx-auto lg:mx-0">
                 {language === 'id'
-                  ? 'Bantu kamu fokus selesaikan satu per satu tugas tanpa panik. Atur jam kerja sesukamu, nikmati jeda istirahat otomatis, dan geser jadwal dengan santai kalau rencanamu berubah.'
+                  ? 'Membantu Anda menyelesaikan tugas satu per satu dengan tenang. Atur jam kerja sesuai kebutuhan, nikmati jeda istirahat otomatis, dan sesuaikan jadwal dengan fleksibel saat rencana berubah.'
                   : 'Focus on one task at a time without stress. Set your own hours, enjoy automatic rest breaks, and easily shift tasks when your plans change.'}
               </p>
 
@@ -545,13 +545,13 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
               {language === 'id' ? 'Kerja Lebih Tenang Tanpa Beban' : 'Work Calmly Without the Guilt'}
             </h2>
             <p className="text-sm sm:text-base font-semibold text-blue-600">
-              {language === 'id' ? 'Pendekatan baru agar fokus harianmu lebih seimbang' : 'A balanced approach to your daily focus'}
+              {language === 'id' ? 'Pendekatan baru agar fokus harian Anda lebih seimbang' : 'A balanced approach to your daily focus'}
             </p>
           </div>
 
           <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl mx-auto">
             {language === 'id'
-              ? 'Aplikasi to-do biasa sering bikin stres dengan daftar panjang dan tanda merah menakutkan saat ada tugas yang belum selesai. Di FoCient, kami tahu energimu ada batasnya. Di sini, kamu diajak kerja teratur, selalu ada jeda istirahat, dan geser jadwal itu hal wajar, bukan tanda kegagalan.'
+              ? 'Aplikasi daftar tugas biasa sering memicu stres lewat daftar panjang dan tanda merah saat ada agenda belum selesai. Di FoCient, kami memahami energi Anda memiliki batas. Anda diajak bekerja lebih teratur dengan jeda istirahat terjadwal, serta fleksibilitas menggeser jadwal tanpa rasa bersalah.'
               : 'Traditional to-do apps often stress you out with endless lists and alarming red marks. In FoCient, we understand that energy has limits. Work at a comfortable pace, take built-in breaks, and reschedule anytime without guilt.'}
           </p>
 
@@ -563,17 +563,17 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                 {language === 'id' ? 'Tanpa Tanda Merah' : 'Zero Red Badges'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {language === 'id' ? 'Bebas dari warna merah panik dan notifikasi yang bikin cemas.' : 'Zero panic red badges or accusatory copy.'}
+                {language === 'id' ? 'Bebas dari warna merah mencolok dan notifikasi yang memicu cemas.' : 'Zero panic red badges or accusatory copy.'}
               </p>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
               <span className="text-3xl font-extrabold text-purple-600 tabular-nums">10m</span>
               <h4 className="text-xs font-bold text-slate-900">
-                {language === 'id' ? 'Ada Waktu Santai' : 'Built-in Breaks'}
+                {language === 'id' ? 'Jeda Istirahat Terjaga' : 'Built-in Breaks'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {language === 'id' ? 'Otomatis ada jeda istirahat setelah setiap tugas beres.' : 'Scheduled automatically between focus blocks.'}
+                {language === 'id' ? 'Jeda istirahat disisipkan otomatis setelah setiap sesi tugas selesai.' : 'Scheduled automatically between focus blocks.'}
               </p>
             </div>
 
@@ -583,7 +583,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                 {language === 'id' ? 'Jadwal Fleksibel' : 'Flexible Schedule'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {language === 'id' ? 'Bisa geser tugas kapan saja kalau ada urusan mendadak.' : 'Reschedule anytime without stress.'}
+                {language === 'id' ? 'Geser jadwal tugas kapan saja ketika ada kebutuhan mendadak.' : 'Reschedule anytime without stress.'}
               </p>
             </div>
           </div>
@@ -604,7 +604,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
               {language === 'id'
-                ? 'Kenapa to-do list biasa sering bikin stres, dan bagaimana FoCient bikin kerjamu lebih tenang.'
+                ? 'Mengapa daftar tugas biasa sering memicu stres, dan bagaimana FoCient membuat ritme kerja Anda lebih tenang.'
                 : 'Why regular to-do lists leave you exhausted, and how FoCient helps you stay at ease.'}
             </p>
           </div>
@@ -663,16 +663,16 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                 </h3>
                 <p className="text-xs text-blue-800 leading-relaxed">
                   {language === 'id'
-                    ? 'Selesaikan pekerjaan satu per satu sesuai energimu tanpa rasa bersalah.'
+                    ? 'Selesaikan pekerjaan satu per satu sesuai energi Anda tanpa rasa bersalah.'
                     : 'Get things done comfortably with flexible, calm scheduling.'}
                 </p>
 
                 <div className="space-y-2.5 pt-1 text-xs">
                   {[
-                    language === 'id' ? 'Pengingat ramah warna oranye yang tidak bikin panik.' : 'Gentle amber reminders for adjustments without guilt.',
-                    language === 'id' ? 'Fokus ke 3 tugas utama tiap hari biar tidak pusing.' : 'Top 3 daily priorities so you always know what matters.',
-                    language === 'id' ? 'Atur jam kerja harian agar malammu bebas tugas.' : 'Custom daily work hours to protect your evening rest.',
-                    language === 'id' ? 'Jadwal otomatis menyesuaikan kalau ada agenda yang mundur.' : 'Automatically shifts tasks when schedules change.',
+                    language === 'id' ? 'Pengingat ramah berwarna oranye lembut yang tidak memicu panik.' : 'Gentle amber reminders for adjustments without guilt.',
+                    language === 'id' ? 'Fokus pada 3 tugas prioritas setiap hari agar tetap terarah.' : 'Top 3 daily priorities so you always know what matters.',
+                    language === 'id' ? 'Atur jam kerja harian agar waktu istirahat malam Anda terlindungi.' : 'Custom daily work hours to protect your evening rest.',
+                    language === 'id' ? 'Jadwal otomatis menyesuaikan saat ada agenda yang bergeser.' : 'Automatically shifts tasks when schedules change.',
                     language === 'id' ? 'Jeda istirahat otomatis setelah setiap sesi fokus.' : 'Automated 10–30 min breaks after every work session.',
                   ].map((item, idx) => (
                     <div key={idx} className="flex items-start gap-2.5 text-slate-800 font-medium leading-snug">
@@ -686,7 +686,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
               </div>
 
               <div className="p-3 rounded-xl bg-blue-100/70 border border-blue-200 text-[11px] text-blue-950 font-bold text-center">
-                {language === 'id' ? 'Hasil: Kerja beres, pikiran tenang, waktu istirahat aman.' : 'Outcome: Consistent output, calm mind, and protected rest.'}
+                {language === 'id' ? 'Hasil: Tugas tuntas, pikiran tenang, waktu istirahat terjaga.' : 'Outcome: Consistent output, calm mind, and protected rest.'}
               </div>
             </div>
           </div>
@@ -709,17 +709,17 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
                 {language === 'id'
-                  ? 'Lupakan kebiasaan buka banyak tab dan pindah-pindah kerjaan yang bikin kepala pusing. FoCient mengarahkan fokusmu ke satu tugas aktif di layar, lengkap dengan timer santai dan waktu istirahat.'
+                  ? 'Tinggalkan kebiasaan berpindah-pindah tugas yang menguras konsentrasi. FoCient mengarahkan perhatian Anda pada satu tugas aktif di layar, lengkap dengan pengatur waktu dan jeda istirahat.'
                   : 'Stop jumping between tasks and losing focus. FoCient spotlights just one task at a time, complete with a clean timer and automatic break times.'}
               </p>
               <div className="space-y-2.5 text-xs text-slate-700 font-semibold">
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-blue-600 shrink-0" />
-                  <span>{language === 'id' ? 'Satu tugas utama yang jadi fokus di layar' : 'One spotlighted task at a time'}</span>
+                  <span>{language === 'id' ? 'Satu tugas utama yang menjadi fokus di layar' : 'One spotlighted task at a time'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-blue-600 shrink-0" />
-                  <span>{language === 'id' ? 'Maksimal 3 tugas prioritas per hari biar tidak kewalahan' : 'Max 3 main priorities a day so you never feel overwhelmed'}</span>
+                  <span>{language === 'id' ? 'Maksimal 3 tugas prioritas per hari agar tetap terkelola' : 'Max 3 main priorities a day so you never feel overwhelmed'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-blue-600 shrink-0" />
@@ -832,7 +832,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                     </h4>
                     <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
                       {language === 'id'
-                        ? 'Jadwal "Review Tugas" dan "Diskusi Tim" bertabrakan. Yuk rapikan jadwalmu agar tetap santai tanpa rasa bersalah.'
+                        ? 'Jadwal "Review Tugas" dan "Diskusi Tim" bertabrakan. Anda dapat menyesuaikannya dengan tenang tanpa rasa bersalah.'
                         : 'Schedule overlap detected between "Task Review" and "Team Sync". Adjust now to stay calm and guilt-free.'}
                     </p>
                   </div>
@@ -904,22 +904,22 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
             <div className="lg:col-span-6 space-y-5">
               <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 {language === 'id'
-                  ? 'Ketahui Batas Beban Kerja Harianmu'
+                  ? 'Ketahui Batas Beban Kerja Harian Anda'
                   : 'Know Your Daily Workload Limit'}
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
                 {language === 'id'
-                  ? 'Kapasitas harianmu dihitung dari jam mulai dan selesai kerja yang kamu tentukan. Kalau tugasmu sudah mulai penuh, FoCient akan memberi tahu dengan warna ramah agar sisa tugas bisa dipindah ke hari esok.'
+                  ? 'Kapasitas harian Anda dihitung dari jam mulai dan selesai kerja yang Anda tentukan. Saat jadwal mulai padat, FoCient memberi peringatan lembut agar sisa tugas dapat dipindahkan ke hari esok.'
                   : 'Your daily capacity is based on your own working hours. If your day gets too packed, FoCient gives a gentle nod to move extra tasks to tomorrow.'}
               </p>
               <div className="space-y-2.5 text-xs text-slate-700 font-semibold">
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-teal-600 shrink-0" />
-                  <span>{language === 'id' ? 'Disesuaikan dengan jam mulai dan selesai kerjamu' : 'Matches the work start and end hours you choose'}</span>
+                  <span>{language === 'id' ? 'Disesuaikan dengan jam mulai dan selesai kerja Anda' : 'Matches the work start and end hours you choose'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-teal-600 shrink-0" />
-                  <span>{language === 'id' ? 'Warna berganti perlahan tanpa tanda merah yang bikin cemas' : 'Gentle color transitions without any stressful red badges'}</span>
+                  <span>{language === 'id' ? 'Perubahan warna halus tanpa tanda merah yang memicu cemas' : 'Gentle color transitions without any stressful red badges'}</span>
                 </div>
               </div>
             </div>
@@ -990,7 +990,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                   {simulatedPercent > 90 ? (
                     <>
                       <AlertTriangleIcon size="xs" className="text-amber-600 shrink-0" />
-                      <span>{language === 'id' ? 'Mulai padat: Sebaiknya geser tugas tambahan ke besok biar tidak capek.' : 'Getting full: Consider moving extra tasks to tomorrow.'}</span>
+                      <span>{language === 'id' ? 'Mulai padat: Pertimbangkan menggeser tugas tambahan ke esok hari agar energi tetap terjaga.' : 'Getting full: Consider moving extra tasks to tomorrow.'}</span>
                     </>
                   ) : (
                     <>
@@ -1012,22 +1012,22 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
             <div className="lg:col-span-6 lg:order-2 space-y-5">
               <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 {language === 'id'
-                  ? 'Kerja Sesuai Waktu Segarmu'
+                  ? 'Bekerja Selaras dengan Ritme Energi Anda'
                   : 'Work When You Are at Your Best'}
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
                 {language === 'id'
-                  ? 'Setiap orang punya jam paling produktif yang berbeda. Kerjakan tugas berat saat energimu sedang di puncak, dan simpan urusan ringan saat energi mulai turun.'
+                  ? 'Setiap orang memiliki jam paling produktif yang berbeda. Kerjakan tugas intensitas tinggi saat energi Anda di puncak, dan simpan tugas ringan saat energi mulai menurun.'
                   : 'Everyone has different peak hours. Do your toughest thinking when your energy is highest, and save easy chores for when you feel tired.'}
               </p>
               <div className="space-y-2.5 text-xs text-slate-700 font-semibold">
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-purple-600 shrink-0" />
-                  <span>{language === 'id' ? '3 pilihan ritme: Pagi (Early Bird), Siang (Steady Pacer), atau Malam (Night Owl)' : '3 rhythm choices: Early Bird, Steady Pacer, or Night Owl'}</span>
+                  <span>{language === 'id' ? '3 pilihan ritme: Ritme Pagi, Ritme Stabil, atau Ritme Malam' : '3 rhythm choices: Early Bird, Steady Pacer, or Night Owl'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-purple-600 shrink-0" />
-                  <span>{language === 'id' ? 'Jam mulai dan selesai kerja otomatis menyesuaikan pilihanmu' : 'Work start and end times automatically adjust to your pace'}</span>
+                  <span>{language === 'id' ? 'Penjadwalan otomatis menyesuaikan pilihan ritme Anda' : 'Work start and end times automatically adjust to your pace'}</span>
                 </div>
               </div>
             </div>
@@ -1109,12 +1109,12 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
             <div className="lg:col-span-6 space-y-5">
               <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 {language === 'id'
-                  ? 'Lihat Hasil Mingguanmu dengan Tenang'
+                  ? 'Tinjau Refleksi Mingguan Anda dengan Tenang'
                   : 'Check Your Weekly Progress Without Stress'}
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
                 {language === 'id'
-                  ? 'Tidak ada hitungan "streak" atau hukuman kalau kamu libur. FoCient memperlihatkan seberapa baik kamu menjaga waktu istirahat dan menjaga pikiran tetap segar sepanjang minggu.'
+                  ? 'Tidak ada hitungan "streak" atau hukuman ketika Anda beristirahat. FoCient menampilkan seberapa baik Anda menjaga keseimbangan kerja dan istirahat sepanjang pekan.'
                   : 'No toxic streaks or punishment for taking days off. FoCient shows how well you took care of rest breaks and kept your mind clear throughout the week.'}
               </p>
               <div className="space-y-2.5 text-xs text-slate-700 font-semibold">
@@ -1124,7 +1124,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-emerald-600 shrink-0" />
-                  <span>{language === 'id' ? 'Lihat total waktu istirahat yang berhasil kamu nikmati' : 'See your total restorative rest time protected'}</span>
+                  <span>{language === 'id' ? 'Lihat total waktu istirahat yang berhasil Anda jaga' : 'See your total restorative rest time protected'}</span>
                 </div>
               </div>
             </div>
@@ -1255,7 +1255,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                   </h4>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     {language === 'id'
-                      ? 'Tentukan jam mulai kerja, jam selesai, dan berapa lama kamu ingin istirahat di sela tugas.'
+                      ? 'Tentukan jam mulai kerja, jam selesai, dan durasi jeda istirahat yang Anda butuhkan di antara tugas.'
                       : 'Set your ideal work hours and choose how much rest buffer you need between tasks.'}
                   </p>
                 </div>
@@ -1272,7 +1272,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                   </h4>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     {language === 'id'
-                      ? 'Pilih 3 hal paling penting yang ingin kamu selesaikan hari ini. Tugas lainnya disimpan rapi di backlog.'
+                      ? 'Pilih 3 prioritas utama yang ingin Anda selesaikan hari ini. Tugas lainnya tersimpan rapi di backlog.'
                       : 'Pick only the 3 key priorities for today. Keep the rest safely tucked away in your calm backlog.'}
                   </p>
                 </div>
@@ -1285,11 +1285,11 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-slate-900">
-                    {language === 'id' ? 'Langkah 3: Jalani Santai & Sesuaikan Kapan Saja' : 'Step 3: Flow Smoothly & Adjust Anytime'}
+                    {language === 'id' ? 'Langkah 3: Jalani dengan Tenang & Sesuaikan Kapan Saja' : 'Step 3: Flow Smoothly & Adjust Anytime'}
                   </h4>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     {language === 'id'
-                      ? 'Kerjakan tugas satu per satu. Kalau rencanamu bergeser, tinggal sesuaikan jadwal dalam satu klik.'
+                      ? 'Kerjakan tugas satu per satu. Saat rencana bergeser, Anda dapat menyesuaikan jadwal dalam satu klik.'
                       : 'Execute in single-task flow. If your day shifts, easily adjust your schedule in one click.'}
                   </p>
                 </div>
@@ -1315,11 +1315,11 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                 </div>
                 <div className="space-y-2">
                   <h3 className="text-xl font-extrabold text-slate-900">
-                    {language === 'id' ? 'Kerja Beres, Pikiran Tenang' : 'Work Done, Mind at Ease'}
+                    {language === 'id' ? 'Tugas Tuntas, Pikiran Tenang' : 'Work Done, Mind at Ease'}
                   </h3>
                   <p className="text-xs text-slate-600 max-w-sm mx-auto leading-relaxed">
                     {language === 'id'
-                      ? 'Semua tugas penting hari ini beres tanpa lembur. Waktunya santai dan nikmati waktu luangmu.'
+                      ? 'Semua tugas penting hari ini tuntas tanpa lembur. Waktunya beristirahat dan menikmati waktu luang Anda.'
                       : 'All planned focus blocks completed without overwork. Time to enjoy your evening guilt-free.'}
                   </p>
                 </div>
@@ -1351,7 +1351,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
               </div>
               <p className="text-slate-400 text-xs leading-relaxed max-w-sm">
                 {language === 'id'
-                  ? 'FoCient adalah aplikasi pengatur fokus harian yang membantu kamu menyelesaikan pekerjaan dengan tenang, tanpa rasa panik, dan tanpa lembur berlebihan.'
+                  ? 'FoCient adalah aplikasi pengatur fokus harian yang membantu Anda menyelesaikan pekerjaan dengan tenang, tanpa rasa cemas, dan tanpa lembur berlebihan.'
                   : 'FoCient is a calm productivity system that helps you get work done smoothly, without anxiety or endless overwork.'}
               </p>
             </div>

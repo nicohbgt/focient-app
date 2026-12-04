@@ -1,6 +1,13 @@
 import { isTaskOnDate, normalizeToISODate, parseTime24ToMinutes } from './date-utils';
+import { getEnergyRhythmProfile } from './energy-scheduler';
 
 export const MAX_TOP_3_TASKS = 3;
+
+export interface Top3RhythmContext {
+  rhythm?: string | null;
+  workHourStart?: string | null;
+  workHourEnd?: string | null;
+}
 
 export const DEEP_FOCUS_KEYWORDS = [
   'deep focus',
@@ -110,18 +117,56 @@ export function compareTop3Precedence<T extends Top3CandidateTask>(a: T, b: T): 
 
 /**
  * Selects strictly at most 3 active (non-completed, non-backlog) Top-3 priority tasks
- * following FoCient Algoritma 4 deterministic precedence.
+ * following FoCient Algoritma 4 deterministic precedence, optionally tie-breaking by
+ * Daily Energy Rhythm peak-hour alignment when rhythmContext is supplied.
  */
-export function resolveTop3Tasks<T extends Top3CandidateTask>(tasks: T[]): T[] {
+export function resolveTop3Tasks<T extends Top3CandidateTask>(
+  tasks: T[],
+  rhythmContext?: Top3RhythmContext
+): T[] {
   const active = tasks.filter((t) => !t.isBacklog && t.status !== 'completed');
-  return [...active].sort(compareTop3Precedence).slice(0, MAX_TOP_3_TASKS);
+  if (!rhythmContext?.rhythm) {
+    return [...active].sort(compareTop3Precedence).slice(0, MAX_TOP_3_TASKS);
+  }
+
+  const profile = getEnergyRhythmProfile(
+    rhythmContext.rhythm,
+    rhythmContext.workHourStart,
+    rhythmContext.workHourEnd
+  );
+
+  return [...active]
+    .sort((a, b) => {
+      // Precedence 1..3 remain primary; peak-window alignment breaks ties before raw start time
+      const prioDiff = getPriorityWeight(b.priority) - getPriorityWeight(a.priority);
+      if (prioDiff !== 0) return prioDiff;
+
+      const aDeep = isDeepFocusTask(a) ? 1 : 0;
+      const bDeep = isDeepFocusTask(b) ? 1 : 0;
+      if (aDeep !== bDeep) return bDeep - aDeep;
+
+      const energyDiff = getEnergyWeight(b.energyLevel) - getEnergyWeight(a.energyLevel);
+      if (energyDiff !== 0) return energyDiff;
+
+      const aMin = parseTime24ToMinutes(a.startHourDisplay);
+      const bMin = parseTime24ToMinutes(b.startHourDisplay);
+      const aInPeak = aMin !== null && aMin >= profile.peakStartMin - 15 && aMin <= profile.peakEndMin ? 1 : 0;
+      const bInPeak = bMin !== null && bMin >= profile.peakStartMin - 15 && bMin <= profile.peakEndMin ? 1 : 0;
+      if (aInPeak !== bInPeak) return bInPeak - aInPeak;
+
+      return compareTop3Precedence(a, b);
+    })
+    .slice(0, MAX_TOP_3_TASKS);
 }
 
 /**
  * Returns the Set of task IDs (strictly size <= 3) that qualify for the Top 3 Focus badge.
  */
-export function selectTop3TaskIds<T extends Top3CandidateTask>(tasks: T[]): Set<string> {
-  return new Set(resolveTop3Tasks(tasks).map((t) => t.id));
+export function selectTop3TaskIds<T extends Top3CandidateTask>(
+  tasks: T[],
+  rhythmContext?: Top3RhythmContext
+): Set<string> {
+  return new Set(resolveTop3Tasks(tasks, rhythmContext).map((t) => t.id));
 }
 
 /**

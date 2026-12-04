@@ -14,6 +14,8 @@ import {
 } from '../../lib/date-utils';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
+import { InfoTooltip } from '../../components/primitive/InfoTooltip';
+import { getLocalizedFocusLabel } from '../../lib/energy-scheduler';
 
 export const AddTaskModal: React.FC = () => {
   const {
@@ -126,7 +128,7 @@ export const AddTaskModal: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError(language === 'id' ? 'Judul tugas tidak boleh kosong' : 'Task title cannot be empty');
+      setError(language === 'id' ? 'Nama tugas wajib diisi' : 'Task name is required');
       return;
     }
 
@@ -288,7 +290,7 @@ export const AddTaskModal: React.FC = () => {
               </h3>
               <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
                 {language === 'id'
-                  ? `Tugas "${taskToEdit?.title}" akan dihapus dari jadwalmu. Kamu tetap bisa menambahkannya lagi nanti jika dibutuhkan.`
+                  ? `Tugas "${taskToEdit?.title}" akan dihapus dari jadwal Anda. Anda tetap dapat menambahkannya kembali kapan saja.`
                   : `"${taskToEdit?.title}" will be removed from your schedule. You can always add it back later if needed.`}
               </p>
             </div>
@@ -317,10 +319,10 @@ export const AddTaskModal: React.FC = () => {
                 {taskToEdit
                   ? language === 'id'
                     ? 'Ubah Tugas'
-                    : 'Edit Your Task'
+                    : 'Edit Task'
                   : language === 'id'
                   ? 'Tambah Tugas Baru'
-                  : 'Add Your Task'}
+                  : 'Add New Task'}
               </h2>
               <button
                 type="button"
@@ -369,7 +371,7 @@ export const AddTaskModal: React.FC = () => {
                 setTitle(e.target.value);
                 setError(null);
               }}
-              placeholder={language === 'id' ? 'Tulis nama tugas di sini...' : 'Input in here!'}
+              placeholder={language === 'id' ? 'Tulis nama tugas di sini...' : 'Enter task name...'}
               autoFocus
               className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
             />
@@ -377,9 +379,20 @@ export const AddTaskModal: React.FC = () => {
 
           {/* Category Chips (Horizontally Scrollable) */}
           <div>
-            <label className="block font-semibold text-slate-700 mb-1.5">
-              {language === 'id' ? 'Kategori Tugas *' : 'Task Categories *'}
-            </label>
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <label className="block font-semibold text-slate-700">
+                {language === 'id' ? 'Kategori Tugas *' : 'Task Category *'}
+              </label>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang kategori tugas' : 'About task category'}
+                text={
+                  language === 'id'
+                    ? 'Setiap kategori membawa intensitas fokus bawaan. Saat Anda memilih kategori, intensitas tugas langsung terisi otomatis dan tetap dapat Anda ubah di bawah.'
+                    : 'Each category carries a default focus intensity. Picking a category prefills task intensity automatically, which you can still customize below.'
+                }
+              />
+            </div>
             <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
               {categories.map((cat) => {
                 const isSelected = selectedCategory === cat.name;
@@ -479,9 +492,34 @@ export const AddTaskModal: React.FC = () => {
 
           {/* Task Intensity: Low (Green), Medium (Blue), High (Red) */}
           <div>
-            <label className="block font-semibold text-slate-700 mb-1.5">
-              {language === 'id' ? 'Intensitas Tugas *' : 'Task Intensity *'}
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center gap-1.5">
+                <label className="block font-semibold text-slate-700">
+                  {language === 'id' ? 'Intensitas Tugas *' : 'Task Intensity *'}
+                </label>
+                <InfoTooltip
+                  align="left"
+                  label={language === 'id' ? 'Cara kerja sistem prioritas' : 'How prioritization works'}
+                  text={
+                    language === 'id'
+                      ? 'Intensitas menentukan prioritas tugas dan penempatannya di jadwal. Tinggi masuk kandidat 3 Prioritas Utama & jam puncak energi; Sedang diseimbangkan; Rendah ditempatkan di luar jam puncak.'
+                      : 'Intensity guides priority and time placement: High qualifies for Top 3 Focus & peak energy hours; Medium balances mid-day; Low stays outside peak hours.'
+                  }
+                />
+              </div>
+              {selectedCategory && (() => {
+                const chosenCat = categories.find((c) => c.name === selectedCategory);
+                if (!chosenCat) return null;
+                const defaultLabel = getLocalizedFocusLabel(resolveCategoryFocusType(chosenCat), language);
+                return (
+                  <span className="text-[11px] text-slate-500">
+                    {language === 'id'
+                      ? `Bawaan ${chosenCat.name}: ${defaultLabel}`
+                      : `${chosenCat.name} default: ${defaultLabel}`}
+                  </span>
+                );
+              })()}
+            </div>
             <div className="grid grid-cols-3 gap-2">
               {[
                 { type: 'Low' as FocusType, label: language === 'id' ? 'Rendah' : 'Low', active: 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20 shadow-xs' },
@@ -505,6 +543,21 @@ export const AddTaskModal: React.FC = () => {
                 );
               })}
             </div>
+            {focusType && (
+              <div className="mt-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
+                {focusType === 'High' || focusType === 'Deep Focus'
+                  ? (language === 'id'
+                      ? 'Dampak prioritas: Masuk kandidat 3 Prioritas Utama dan didahulukan pada jam puncak ritme energi Anda.'
+                      : 'Priority impact: Qualifies for Top 3 Focus and is prioritized into your peak energy window.')
+                  : focusType === 'Low' || focusType === 'Light'
+                  ? (language === 'id'
+                      ? 'Dampak prioritas: Ditempatkan di luar jam puncak agar energi fokus utama Anda tetap terjaga.'
+                      : 'Priority impact: Placed outside peak hours so your core focus energy stays protected.')
+                  : (language === 'id'
+                      ? 'Dampak prioritas: Dijadwalkan secara seimbang setelah tugas prioritas utama Anda.'
+                      : 'Priority impact: Scheduled evenly after your primary focus priorities.')}
+              </div>
+            )}
           </div>
 
           {/* Time Slot: Date & Start Hour */}
@@ -543,11 +596,11 @@ export const AddTaskModal: React.FC = () => {
                     className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline"
                     title={
                       language === 'id'
-                        ? 'Rekomendasikan jam otomatis sesuai ritme energimu'
-                        : 'Auto-suggest slot based on your energy rhythm'
+                        ? 'Rekomendasikan jam otomatis sesuai ritme energi Anda'
+                        : 'Auto-schedule slot based on your energy rhythm'
                     }
                   >
-                    {language === 'id' ? 'Auto-Atur Jam' : 'Auto-Suggest'}
+                    {language === 'id' ? 'Atur Otomatis' : 'Auto-Schedule'}
                   </button>
                 </div>
                 <TimePicker24
@@ -567,7 +620,7 @@ export const AddTaskModal: React.FC = () => {
             <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 text-xs text-blue-800 flex items-center gap-2 animate-fade-in">
               <span>
                 {language === 'id'
-                  ? 'Tugas Backlog: Tanggal dan jam mulai tidak diperlukan sekarang. Tugas tersimpan di antrean backlog Anda.'
+                  ? 'Antrean Tugas: Tanggal dan jam mulai tidak diperlukan sekarang. Tugas tersimpan rapi di antrean Anda.'
                   : 'Backlog Task: Start date and hour are not needed now. Task is saved to your backlog queue.'}
               </span>
             </div>
@@ -578,11 +631,11 @@ export const AddTaskModal: React.FC = () => {
             <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
               <div>
                 <span className="font-semibold text-slate-800 block">
-                  {language === 'id' ? 'Simpan ke Backlog' : 'Backlog Task'}
+                  {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save to Backlog'}
                 </span>
                 <span className="text-[11px] text-slate-500">
                   {language === 'id'
-                    ? 'Tugas belum dimasukkan ke jadwal aktif'
+                    ? 'Tugas disimpan tanpa jadwal tetap untuk diatur nanti'
                     : 'Save for later without fixed scheduling'}
                 </span>
               </div>
@@ -599,12 +652,12 @@ export const AddTaskModal: React.FC = () => {
               <label className="flex items-center justify-between cursor-pointer">
                 <div>
                   <span className="font-semibold text-slate-800 block text-xs">
-                    {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Need to Rest After Task'}
+                    {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Buffer After Task'}
                   </span>
                   <span className="text-[11px] text-slate-500">
                     {language === 'id'
-                      ? `Sistem menyisipkan jeda ${needRestAfter ? restDuration : 0}m pasca-tugas untuk memulihkan energi`
-                      : `System suggests a ${needRestAfter ? restDuration : 0}m buffer to sustain energy`}
+                      ? `Sistem menyisipkan jeda ${needRestAfter ? restDuration : 0} menit setelah tugas untuk memulihkan energi`
+                      : `System inserts a ${needRestAfter ? restDuration : 0}-min buffer after the task to sustain energy`}
                   </span>
                 </div>
                 <input
@@ -699,12 +752,12 @@ export const AddTaskModal: React.FC = () => {
               <label className="flex items-center justify-between cursor-pointer">
                 <div>
                   <span className="font-semibold text-slate-800 block">
-                    {language === 'id' ? 'Tugas Berulang (Repetitif)' : 'Recurring Task (Repetitive)'}
+                    {language === 'id' ? 'Tugas Berulang' : 'Recurring Task'}
                   </span>
                   <span className="text-[11px] text-slate-500 block">
                     {language === 'id'
-                      ? 'Otomatis diulang agar tidak perlu input berulang kali, meringankan beban kognitif'
-                      : 'Automatically repeats without manual re-entry to reduce cognitive fatigue'}
+                      ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisi ulang'
+                      : 'Repeats automatically on schedule to reduce cognitive load'}
                   </span>
                 </div>
                 <input

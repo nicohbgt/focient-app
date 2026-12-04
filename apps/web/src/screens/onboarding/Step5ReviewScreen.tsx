@@ -56,9 +56,9 @@ export const Step5ReviewScreen: React.FC = () => {
   const formatHoursMins = (mins: number) => {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
-    if (h === 0) return `${m}m`;
-    if (m === 0) return `${h}h`;
-    return `${h}h ${m}m`;
+    if (h === 0) return language === 'id' ? `${m} mnt` : `${m}m`;
+    if (m === 0) return language === 'id' ? `${h} jam` : `${h}h`;
+    return language === 'id' ? `${h}j ${m}m` : `${h}h ${m}m`;
   };
 
   return (
@@ -83,12 +83,12 @@ export const Step5ReviewScreen: React.FC = () => {
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
         <h2 className="text-2xl font-bold text-slate-900 mb-1">
-          {language === 'id' ? 'Ringkasan Rencana Kerjamu' : 'Review Your Daily Plan'}
+          {language === 'id' ? 'Ringkasan Rencana Kerja Anda' : 'Review Your Daily Plan'}
         </h2>
         <p className="text-sm text-slate-500 mb-6">
           {language === 'id'
-            ? 'Rencana harianmu sudah siap dan seimbang. Waktunya mulai harimu!'
-            : 'Your daily plan is set and balanced. Ready to get started!'}
+            ? 'Rencana harian Anda sudah siap dan seimbang. Mari mulai hari dengan tenang.'
+            : 'Your daily plan is ready and balanced. Let’s start the day calmly.'}
         </p>
 
         {/* Workload Capacity Meter Card */}

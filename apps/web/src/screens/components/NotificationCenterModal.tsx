@@ -112,11 +112,11 @@ export const NotificationCenterModal: React.FC = () => {
       const diffMs = Date.now() - new Date(isoString).getTime();
       const diffMins = Math.floor(diffMs / 60000);
       if (diffMins < 1) return language === 'id' ? 'Baru saja' : 'Just now';
-      if (diffMins < 60) return `${diffMins}m ${language === 'id' ? 'lalu' : 'ago'}`;
+      if (diffMins < 60) return language === 'id' ? `${diffMins} menit lalu` : `${diffMins}m ago`;
       const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `${diffHours}h ${language === 'id' ? 'lalu' : 'ago'}`;
+      if (diffHours < 24) return language === 'id' ? `${diffHours} jam lalu` : `${diffHours}h ago`;
       const diffDays = Math.floor(diffHours / 24);
-      return `${diffDays}d ${language === 'id' ? 'lalu' : 'ago'}`;
+      return language === 'id' ? `${diffDays} hari lalu` : `${diffDays}d ago`;
     } catch {
       return '';
     }
@@ -172,7 +172,7 @@ export const NotificationCenterModal: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-slate-900">
-                  {language === 'id' ? 'Pusat Pemberitahuan' : 'Notifications'}
+                  {language === 'id' ? 'Notifikasi' : 'Notifications'}
                 </h3>
                 {unreadNotificationCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-600 text-white tabular-nums">
@@ -191,7 +191,7 @@ export const NotificationCenterModal: React.FC = () => {
                 className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 px-2.5 py-1 rounded-lg hover:bg-blue-50 transition-colors"
                 title={language === 'id' ? 'Tandai semua telah dibaca' : 'Mark all as read'}
               >
-                {language === 'id' ? 'Tandai Dibaca' : 'Mark All Read'}
+                {language === 'id' ? 'Tandai Semua Dibaca' : 'Mark All Read'}
               </button>
             )}
             <button

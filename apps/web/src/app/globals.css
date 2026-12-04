@@ -19,16 +19,34 @@
 
   [data-theme="dark"],
   .dark {
-    --background: #0F172A; /* Clean System Slate-900: zero neon black */
-    --foreground: #F8FAFC; /* Clean Crisp Slate-50 */
-    --surface-card: #1E293B; /* System Slate-800 for card surfaces */
-    --surface-muted: #334155; /* System Slate-700 for input backgrounds */
-    --border-subtle: #334155; /* System Slate-700 for borders */
-    --text-muted: #94A3B8; /* System Slate-400 for secondary text */
-    --primary: #3B82F6; /* Calibrated System Blue */
-    --secondary: #14B8A6; /* Calm System Teal */
-    --accent: #8B5CF6; /* Calibrated Violet */
-    --warning: #F59E0B; /* Warm Amber */
+    --background: #0B1120; /* Matte Deep Slate Canvas: crisp, calm, zero neon */
+    --foreground: #E8EEF6; /* Crisp Soft Slate-100 ink */
+    --surface-card: #131C2E; /* Matte Elevated Slate Card */
+    --surface-muted: #1A253A; /* Subtle Nested Slate Surface */
+    --border-subtle: #26344C; /* Hairline Architectural Border */
+    --text-muted: #94A3B8; /* Calm Secondary Ink */
+    --primary: #3B82F6; /* Calibrated Cobalt Blue (no neon) */
+    --secondary: #14B8A6; /* Calm Teal */
+    --accent: #8B5CF6; /* Calibrated Soft Violet */
+    --warning: #D97706; /* Warm Muted Amber */
+
+    /* Design System Component Variables (Syncs NavBar, Preservation Dialog, Tooltips, Modals) */
+    --color-canvas: #0B1120;
+    --color-surface: #131C2E;
+    --color-surface-subtle: #1A253A;
+    --color-border: #26344C;
+    --color-text-main: #E8EEF6;
+    --color-text-muted: #94A3B8;
+    --color-primary-action-base: #3B82F6;
+    --color-primary-bg-subtle: rgba(37, 99, 235, 0.16);
+    --color-primary-border-subtle: #1E3A5F;
+    --color-secondary-bg-subtle: rgba(13, 148, 136, 0.15);
+    --color-secondary-border-subtle: #134E4A;
+    --color-secondary-text-bold: #5EEAD4;
+    --color-info-bg-subtle: rgba(2, 132, 199, 0.16);
+    --color-info-border-subtle: #1B4965;
+    --color-info-text-bold: #7DD3FC;
+    color-scheme: dark;
   }
 
   body {
@@ -105,4 +123,385 @@
 .overflow-x-auto input,
 .touch-pan-x input {
   cursor: text;
+}
+
+/* ==========================================================================
+   FOCIENT CALM DARK MODE — MATTE ARCHITECTURAL SLATE (ZERO NEON EFFECTS)
+   Strictly scoped to [data-theme="dark"] so Light Mode stays 100% untouched.
+   ========================================================================== */
+[data-theme="dark"] body,
+.dark body {
+  background-color: #0B1120;
+  color: #E8EEF6;
+}
+
+/* 1. Core Surfaces (Canvas, Cards, Nested Panels, Headers, Nav) */
+[data-theme="dark"] .bg-neutral-canvas,
+[data-theme="dark"] .bg-slate-50,
+[data-theme="dark"] .bg-\[\#F8FAFC\] {
+  background-color: #0B1120 !important;
+}
+
+[data-theme="dark"] .bg-white,
+[data-theme="dark"] .bg-white\/95,
+[data-theme="dark"] .bg-white\/90 {
+  background-color: #131C2E !important;
+}
+
+/* Nested subtle surfaces inside cards (e.g., bg-slate-50 inside bg-white) */
+[data-theme="dark"] .bg-white .bg-slate-50,
+[data-theme="dark"] .bg-white .bg-slate-50\/80,
+[data-theme="dark"] .bg-white .bg-slate-50\/70,
+[data-theme="dark"] .bg-white .bg-slate-50\/60,
+[data-theme="dark"] .bg-white .bg-slate-50\/50,
+[data-theme="dark"] .bg-white .bg-slate-50\/40 {
+  background-color: #182338 !important;
+}
+
+[data-theme="dark"] .bg-slate-100,
+[data-theme="dark"] .bg-slate-100\/80,
+[data-theme="dark"] .bg-slate-100\/60 {
+  background-color: #1D2940 !important;
+}
+
+[data-theme="dark"] .bg-slate-200,
+[data-theme="dark"] .bg-slate-200\/80 {
+  background-color: #273652 !important;
+}
+
+/* Hover surface transitions */
+[data-theme="dark"] .hover\:bg-slate-50:hover,
+[data-theme="dark"] .hover\:bg-slate-50\/50:hover,
+[data-theme="dark"] .hover\:bg-slate-100:hover,
+[data-theme="dark"] .hover\:bg-slate-100\/60:hover {
+  background-color: #1E2B44 !important;
+}
+
+/* 2. Borders (Crisp Matte Slate Hairlines — Zero Glow) */
+[data-theme="dark"] .border-slate-100 {
+  border-color: #1E2B42 !important;
+}
+
+[data-theme="dark"] .border-slate-200,
+[data-theme="dark"] .border-slate-200\/90,
+[data-theme="dark"] .border-slate-200\/80,
+[data-theme="dark"] .border-slate-200\/70,
+[data-theme="dark"] .border-slate-200\/60 {
+  border-color: #26344C !important;
+}
+
+[data-theme="dark"] .border-slate-300 {
+  border-color: #344663 !important;
+}
+
+[data-theme="dark"] .hover\:border-slate-300:hover {
+  border-color: #465B7D !important;
+}
+
+/* 3. Typography (Calm High-Contrast Matte Ink — Zero Harsh Pure White Glare) */
+[data-theme="dark"] .text-slate-900,
+[data-theme="dark"] .text-neutral-text {
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] .text-slate-800 {
+  color: #DCE4F0 !important;
+}
+
+[data-theme="dark"] .text-slate-700 {
+  color: #C3CFE0 !important;
+}
+
+[data-theme="dark"] .text-slate-600 {
+  color: #9FB0C7 !important;
+}
+
+[data-theme="dark"] .text-slate-500 {
+  color: #889AB3 !important;
+}
+
+[data-theme="dark"] .text-slate-400 {
+  color: #6B7E99 !important;
+}
+
+[data-theme="dark"] .hover\:text-slate-900:hover,
+[data-theme="dark"] .hover\:text-slate-800:hover {
+  color: #F1F5F9 !important;
+}
+
+/* 4. Semantic Tints (Matte, Muted, Zero Neon) */
+/* Blue / Primary Focus */
+[data-theme="dark"] .bg-blue-50,
+[data-theme="dark"] .bg-blue-50\/80,
+[data-theme="dark"] .bg-blue-50\/70,
+[data-theme="dark"] .bg-blue-50\/60,
+[data-theme="dark"] .bg-blue-50\/40,
+[data-theme="dark"] .bg-blue-50\/20 {
+  background-color: rgba(37, 99, 235, 0.14) !important;
+}
+
+[data-theme="dark"] .bg-blue-100,
+[data-theme="dark"] .bg-blue-100\/70,
+[data-theme="dark"] .bg-blue-100\/60 {
+  background-color: rgba(37, 99, 235, 0.22) !important;
+}
+
+[data-theme="dark"] .border-blue-100,
+[data-theme="dark"] .border-blue-200,
+[data-theme="dark"] .border-blue-200\/80 {
+  border-color: #244273 !important;
+}
+
+[data-theme="dark"] .text-blue-600,
+[data-theme="dark"] .text-blue-700,
+[data-theme="dark"] .text-blue-800,
+[data-theme="dark"] .text-blue-900,
+[data-theme="dark"] .text-blue-950 {
+  color: #93B8F8 !important;
+}
+
+/* Emerald / Calm Completion */
+[data-theme="dark"] .bg-emerald-50,
+[data-theme="dark"] .bg-emerald-50\/70,
+[data-theme="dark"] .bg-emerald-50\/40,
+[data-theme="dark"] .bg-\[\#F0FDF4\] {
+  background-color: rgba(16, 185, 129, 0.13) !important;
+}
+
+[data-theme="dark"] .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.20) !important;
+}
+
+[data-theme="dark"] .border-emerald-100,
+[data-theme="dark"] .border-emerald-200,
+[data-theme="dark"] .border-emerald-200\/80,
+[data-theme="dark"] .border-emerald-300,
+[data-theme="dark"] .border-\[\#A7F3D0\] {
+  border-color: #1D4D42 !important;
+}
+
+[data-theme="dark"] .text-emerald-600,
+[data-theme="dark"] .text-emerald-700,
+[data-theme="dark"] .text-emerald-800,
+[data-theme="dark"] .text-emerald-800\/80,
+[data-theme="dark"] .text-emerald-900,
+[data-theme="dark"] .text-\[\#065F46\],
+[data-theme="dark"] .text-\[\#047857\] {
+  color: #7AD9B3 !important;
+}
+
+/* Teal / Rest Buffer */
+[data-theme="dark"] .bg-teal-50,
+[data-theme="dark"] .bg-teal-50\/50 {
+  background-color: rgba(13, 148, 136, 0.14) !important;
+}
+
+[data-theme="dark"] .bg-teal-100,
+[data-theme="dark"] .bg-teal-100\/80 {
+  background-color: rgba(13, 148, 136, 0.22) !important;
+}
+
+[data-theme="dark"] .border-teal-200,
+[data-theme="dark"] .border-teal-200\/80,
+[data-theme="dark"] .border-teal-300 {
+  border-color: #1A4E4B !important;
+}
+
+[data-theme="dark"] .text-teal-600,
+[data-theme="dark"] .text-teal-700,
+[data-theme="dark"] .text-teal-800,
+[data-theme="dark"] .text-teal-900,
+[data-theme="dark"] .text-teal-950,
+[data-theme="dark"] .text-\[\#0D9488\] {
+  color: #6CD3C8 !important;
+}
+
+/* Amber / Guilt-Free Adaptive Warning */
+[data-theme="dark"] .bg-amber-50,
+[data-theme="dark"] .bg-amber-50\/80,
+[data-theme="dark"] .bg-amber-50\/70,
+[data-theme="dark"] .bg-amber-50\/60 {
+  background-color: rgba(217, 119, 6, 0.14) !important;
+}
+
+[data-theme="dark"] .bg-amber-100 {
+  background-color: rgba(217, 119, 6, 0.22) !important;
+}
+
+[data-theme="dark"] .border-amber-200,
+[data-theme="dark"] .border-amber-200\/70,
+[data-theme="dark"] .border-amber-300 {
+  border-color: #5C431C !important;
+}
+
+[data-theme="dark"] .text-amber-700,
+[data-theme="dark"] .text-amber-800,
+[data-theme="dark"] .text-amber-900 {
+  color: #EBC374 !important;
+}
+
+/* Sky / Medium Intensity */
+[data-theme="dark"] .bg-sky-50,
+[data-theme="dark"] .bg-sky-50\/40 {
+  background-color: rgba(2, 132, 199, 0.14) !important;
+}
+
+[data-theme="dark"] .border-sky-100,
+[data-theme="dark"] .border-sky-200,
+[data-theme="dark"] .border-sky-200\/80 {
+  border-color: #1F4866 !important;
+}
+
+[data-theme="dark"] .text-sky-600,
+[data-theme="dark"] .text-sky-700,
+[data-theme="dark"] .text-sky-800,
+[data-theme="dark"] .text-sky-800\/80,
+[data-theme="dark"] .text-sky-900 {
+  color: #7DC8F0 !important;
+}
+
+/* Red & Rose / High Intensity & Validation */
+[data-theme="dark"] .bg-red-50,
+[data-theme="dark"] .bg-rose-50,
+[data-theme="dark"] .bg-rose-50\/50,
+[data-theme="dark"] .bg-rose-50\/40 {
+  background-color: rgba(225, 29, 72, 0.14) !important;
+}
+
+[data-theme="dark"] .border-red-200,
+[data-theme="dark"] .border-rose-100,
+[data-theme="dark"] .border-rose-200,
+[data-theme="dark"] .border-rose-200\/80 {
+  border-color: #5E2635 !important;
+}
+
+[data-theme="dark"] .text-red-600,
+[data-theme="dark"] .text-red-700,
+[data-theme="dark"] .text-red-800,
+[data-theme="dark"] .text-rose-700,
+[data-theme="dark"] .text-rose-800,
+[data-theme="dark"] .text-rose-800\/80,
+[data-theme="dark"] .text-rose-900,
+[data-theme="dark"] .text-rose-950 {
+  color: #F098A8 !important;
+}
+
+/* Purple & Indigo */
+[data-theme="dark"] .bg-purple-50 {
+  background-color: rgba(124, 58, 237, 0.15) !important;
+}
+
+[data-theme="dark"] .bg-purple-100 {
+  background-color: rgba(124, 58, 237, 0.24) !important;
+}
+
+[data-theme="dark"] .border-purple-200 {
+  border-color: #3E2C66 !important;
+}
+
+[data-theme="dark"] .text-purple-600,
+[data-theme="dark"] .text-purple-700,
+[data-theme="dark"] .text-purple-800,
+[data-theme="dark"] .text-purple-900,
+[data-theme="dark"] .text-indigo-600,
+[data-theme="dark"] .text-violet-600 {
+  color: #BFA8F5 !important;
+}
+
+/* 5. Inputs, Selects & Dark Surface Contrast */
+[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background-color: #0E1626 !important;
+  border-color: #2E3F5C !important;
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] input:disabled,
+[data-theme="dark"] select:disabled {
+  background-color: #162033 !important;
+  color: #7D90AA !important;
+}
+
+/* 6. Solid Action Buttons Keep Crisp White Ink (Zero Neon Shadow) */
+[data-theme="dark"] .bg-blue-600,
+[data-theme="dark"] .bg-emerald-600,
+[data-theme="dark"] .bg-teal-600,
+[data-theme="dark"] .bg-red-600,
+[data-theme="dark"] .bg-purple-600,
+[data-theme="dark"] .bg-\[\#0D9488\] {
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] .bg-slate-900 {
+  background-color: #24334F !important;
+  color: #F1F5F9 !important;
+}
+
+/* 7. SideNavBar, Preservation Dialog & InfoTooltip Popover in Dark Mode */
+[data-theme="dark"] .focient-side-nav {
+  background-color: #101828 !important;
+  border-right-color: #24324A !important;
+}
+
+[data-theme="dark"] .focient-nav-item {
+  color: #9FB0C7 !important;
+}
+
+[data-theme="dark"] .focient-nav-item:hover {
+  background-color: #1A253B !important;
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] .focient-nav-item--active {
+  background-color: rgba(37, 99, 235, 0.16) !important;
+  color: #93B8F8 !important;
+  border-left-color: #3B82F6 !important;
+}
+
+[data-theme="dark"] .focient-nav-item-badge {
+  background-color: #22304A !important;
+  color: #CBD5E1 !important;
+}
+
+[data-theme="dark"] .focient-nav-item-badge--active {
+  background-color: #2563EB !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .focient-preservation-dialog {
+  background-color: #131C2E !important;
+  border-color: #2B3B57 !important;
+  box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.55) !important;
+}
+
+[data-theme="dark"] .focient-preservation-title {
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] .focient-preservation-badge {
+  background-color: #1D2940 !important;
+  color: #9FB0C7 !important;
+}
+
+[data-theme="dark"] .focient-preservation-body {
+  color: #9FB0C7 !important;
+}
+
+[data-theme="dark"] .focient-btn--secondary {
+  background-color: #1C2840 !important;
+  border-color: #334563 !important;
+  color: #E2E8F0 !important;
+}
+
+[data-theme="dark"] .focient-btn--secondary:hover {
+  background-color: #24334F !important;
+}
+
+[data-theme="dark"] .focient-info-popover {
+  background-color: #182338 !important;
+  border-color: #2F405E !important;
+  color: #DCE4F0 !important;
+  box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.45) !important;
 }

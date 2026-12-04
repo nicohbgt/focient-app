@@ -114,21 +114,21 @@ export const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
   }[] = [
     {
       type: 'Low',
-      title: language === 'id' ? 'Rendah (Low)' : 'Low',
+      title: language === 'id' ? 'Rendah' : 'Low',
       dotColor: '#16A34A', // Green
       activeClass: 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20 shadow-xs',
       hoverClass: 'hover:border-emerald-300 hover:bg-emerald-50/40 text-slate-700',
     },
     {
       type: 'Medium',
-      title: language === 'id' ? 'Sedang (Medium)' : 'Medium',
+      title: language === 'id' ? 'Sedang' : 'Medium',
       dotColor: '#0284C7', // Blue
       activeClass: 'border-sky-600 bg-sky-50 text-sky-900 ring-2 ring-sky-500/20 shadow-xs',
       hoverClass: 'hover:border-sky-300 hover:bg-sky-50/40 text-slate-700',
     },
     {
       type: 'High',
-      title: language === 'id' ? 'Tinggi (High)' : 'High',
+      title: language === 'id' ? 'Tinggi' : 'High',
       dotColor: '#DC2626', // Red
       activeClass: 'border-red-600 bg-red-50 text-red-900 ring-2 ring-red-500/20 shadow-xs',
       hoverClass: 'hover:border-red-300 hover:bg-red-50/40 text-slate-700',
@@ -175,7 +175,7 @@ export const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
                 setName(e.target.value);
                 setError(null);
               }}
-              placeholder={language === 'id' ? 'Contoh: Client Work' : 'e.g. Client Work'}
+              placeholder={language === 'id' ? 'Contoh: Riset, Pekerjaan Klien' : 'e.g. Research, Client Work'}
               autoFocus
               className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
             />

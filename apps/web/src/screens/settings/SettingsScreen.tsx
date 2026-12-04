@@ -5,6 +5,7 @@ import { useFocient, FocusType, resolveCategoryFocusType } from '../../state/foc
 import { TrashIcon } from '../../components/icons/index.js';
 import { calculateCapacityMinutes, WeekStartDay } from '../../lib/date-utils.js';
 import { TimePicker24 } from '../../components/primitive/TimePicker24.js';
+import { InfoTooltip } from '../../components/primitive/InfoTooltip.js';
 import { getAvatarInitial } from '../../lib/utils.js';
 import { supabase } from '../../lib/supabase.js';
 import { authClient } from '../../lib/auth-client.js';
@@ -38,12 +39,20 @@ export const SettingsScreen: React.FC = () => {
     weekStartDay,
     setWeekStartDay,
     setDraftContext,
+    themeMode,
+    setThemeMode,
+    themePreset,
+    setThemePreset,
   } = useFocient();
 
   // Active sub-navigation section inside settings
   const [activeSection, setActiveSection] = useState<
-    'profile' | 'rhythm' | 'categories' | 'notifications' | 'security'
+    'profile' | 'rhythm' | 'categories' | 'notifications' | 'appearance' | 'security'
   >('profile');
+
+  // Display Preferences (Color Mode & Future Theme Presets)
+  const [selectedThemeMode, setSelectedThemeMode] = useState<'light' | 'dark' | 'system'>(() => themeMode || 'light');
+  const [selectedThemePreset, setSelectedThemePreset] = useState<string>(() => themePreset || 'calm-default');
 
   // Form states initialized from user / settings
   const [name, setName] = useState(user?.name || '');
@@ -119,8 +128,8 @@ export const SettingsScreen: React.FC = () => {
       console.error('Failed to link Google account:', err);
       showToast(
         language === 'id'
-          ? 'Gagal menghubungkan dengan Google. Silakan coba lagi.'
-          : 'Failed to connect Google account. Please try again.',
+          ? 'Koneksi akun Google belum berhasil. Silakan coba lagi.'
+          : 'Could not connect your Google account. Please try again.',
         'warning'
       );
       setIsSyncingGoogle(false);
@@ -150,6 +159,8 @@ export const SettingsScreen: React.FC = () => {
     capacityAlerts,
     rippleSuggestions,
     dailySummary,
+    selectedThemeMode,
+    selectedThemePreset,
   });
 
   const lastSavedSnapshotRef = React.useRef<string | null>(null);
@@ -170,6 +181,8 @@ export const SettingsScreen: React.FC = () => {
       capacityAlerts,
       rippleSuggestions,
       dailySummary,
+      selectedThemeMode,
+      selectedThemePreset,
     });
   }, [
     name,
@@ -186,6 +199,8 @@ export const SettingsScreen: React.FC = () => {
     capacityAlerts,
     rippleSuggestions,
     dailySummary,
+    selectedThemeMode,
+    selectedThemePreset,
   ]);
 
   // Keep settingsStateRef in sync with React state
@@ -204,6 +219,8 @@ export const SettingsScreen: React.FC = () => {
     capacityAlerts,
     rippleSuggestions,
     dailySummary,
+    selectedThemeMode,
+    selectedThemePreset,
   };
 
   // Sync state ONLY on initial load or if authenticated user changes (prevents autosave store updates from reverting inputs)
@@ -225,6 +242,8 @@ export const SettingsScreen: React.FC = () => {
       const loadedCapAlerts = notificationPrefs?.capacityAlerts ?? true;
       const loadedRipple = notificationPrefs?.rippleSuggestions ?? true;
       const loadedSummary = notificationPrefs?.dailySummary ?? true;
+      const loadedThemeMode = themeMode || 'light';
+      const loadedThemePreset = themePreset || 'calm-default';
 
       setName(loadedName);
       setRoleArchetype(loadedRole);
@@ -241,6 +260,8 @@ export const SettingsScreen: React.FC = () => {
       setCapacityAlerts(loadedCapAlerts);
       setRippleSuggestions(loadedRipple);
       setDailySummary(loadedSummary);
+      setSelectedThemeMode(loadedThemeMode);
+      setSelectedThemePreset(loadedThemePreset);
 
       // Snapshot initialized to strictly match initial state: prevents any automatic PUT on page load!
       lastSavedSnapshotRef.current = JSON.stringify({
@@ -258,6 +279,8 @@ export const SettingsScreen: React.FC = () => {
         capacityAlerts: loadedCapAlerts,
         rippleSuggestions: loadedRipple,
         dailySummary: loadedSummary,
+        selectedThemeMode: loadedThemeMode,
+        selectedThemePreset: loadedThemePreset,
       });
 
       isLoadedRef.current = true;
@@ -307,6 +330,10 @@ export const SettingsScreen: React.FC = () => {
         return false;
       }
 
+      // Persist selected color mode & theme preset
+      setThemeMode(snap.selectedThemeMode);
+      setThemePreset(snap.selectedThemePreset);
+
       // Sync saved snapshot cleanly on success
       lastSavedSnapshotRef.current = JSON.stringify({
         name: snap.name,
@@ -323,6 +350,8 @@ export const SettingsScreen: React.FC = () => {
         capacityAlerts: snap.capacityAlerts,
         rippleSuggestions: snap.rippleSuggestions,
         dailySummary: snap.dailySummary,
+        selectedThemeMode: snap.selectedThemeMode,
+        selectedThemePreset: snap.selectedThemePreset,
       });
 
       setHasUnsavedChanges(false);
@@ -337,7 +366,7 @@ export const SettingsScreen: React.FC = () => {
     } finally {
       isSavingRef.current = false;
     }
-  }, [updateSettings]);
+  }, [updateSettings, setThemeMode, setThemePreset]);
 
   const handleDiscardChanges = useCallback(() => {
     if (!lastSavedSnapshotRef.current) return;
@@ -357,12 +386,18 @@ export const SettingsScreen: React.FC = () => {
       setCapacityAlerts(prev.capacityAlerts ?? true);
       setRippleSuggestions(prev.rippleSuggestions ?? true);
       setDailySummary(prev.dailySummary ?? true);
+      const prevTheme = (prev.selectedThemeMode || 'light') as 'light' | 'dark' | 'system';
+      const prevPreset = prev.selectedThemePreset || 'calm-default';
+      setSelectedThemeMode(prevTheme);
+      setSelectedThemePreset(prevPreset);
+      setThemeMode(prevTheme);
+      setThemePreset(prevPreset);
       setHasUnsavedChanges(false);
       setSaveStatus('idle');
     } catch {
       // ignore parse failure
     }
-  }, []);
+  }, [setThemeMode, setThemePreset]);
 
   // Track dirty/unsaved state strictly without automatically submitting changes
   useEffect(() => {
@@ -381,24 +416,24 @@ export const SettingsScreen: React.FC = () => {
     setSaveStatus((curr) => (curr === 'saved' ? 'idle' : curr));
   }, [getSettingsSnapshot]);
 
-  // Warn user via in-app ContextPreservationDialog if navigating away with unsaved settings
+  // Warn user via in-app ContextPreservationDialog (2 buttons: Batal Simpan / Simpan Perubahan) if leaving with unsaved settings
   useEffect(() => {
     setDraftContext({
       isDirty: hasUnsavedChanges,
       draftTitle: language === 'id' ? 'Pengaturan Ruang Kerja' : 'Workspace Settings',
-      onSaveDraft: () => {
-        void executeSave(true);
-      },
+      onSaveDraft: () => executeSave(true),
+      onDiscardDraft: handleDiscardChanges,
     });
     return () => {
       setDraftContext({
         isDirty: false,
         draftTitle: undefined,
         onSaveDraft: undefined,
+        onDiscardDraft: undefined,
         pendingNavTab: null,
       });
     };
-  }, [hasUnsavedChanges, language, executeSave, setDraftContext]);
+  }, [hasUnsavedChanges, language, executeSave, handleDiscardChanges, setDraftContext]);
 
   // Warn user if closing or reloading the browser tab while settings are unsaved
   useEffect(() => {
@@ -463,7 +498,7 @@ export const SettingsScreen: React.FC = () => {
       );
     } catch {
       showToast(
-        language === 'id' ? 'Gagal menambah kategori' : 'Failed to add category',
+        language === 'id' ? 'Kategori belum dapat ditambahkan.' : 'Could not add category.',
         'error'
       );
     } finally {
@@ -515,26 +550,26 @@ export const SettingsScreen: React.FC = () => {
     {
       id: 'Early Bird',
       titleEn: 'Early Bird',
-      titleId: 'Early Bird',
+      titleId: 'Ritme Pagi',
       badge: '07:00 - 12:00',
       descEn: 'Most alert and focused in the morning. Great for tackling high-priority tasks early.',
-      descId: 'Paling berenergi dan fokus di pagi hari. Cocok untuk menyelesaikan tugas utama.',
+      descId: 'Paling berenergi dan fokus pada pagi hari. Cocok untuk mendahulukan tugas prioritas utama.',
     },
     {
       id: 'Steady Pacer',
       titleEn: 'Steady Pacer',
-      titleId: 'Steady Pacer',
+      titleId: 'Ritme Stabil',
       badge: '09:00 - 15:00',
       descEn: 'Consistent energy throughout the workday with regular short pauses to stay fresh.',
-      descId: 'Energi stabil sepanjang jam kerja dengan jeda istirahat teratur agar tetap segar.',
+      descId: 'Energi stabil sepanjang jam kerja dengan jeda istirahat teratur agar konsentrasi tetap terjaga.',
     },
     {
       id: 'Night Owl',
       titleEn: 'Night Owl',
-      titleId: 'Night Owl',
+      titleId: 'Ritme Malam',
       badge: '18:00 - 00:00',
       descEn: 'Peak focus in late afternoon and evening when interruptions decline and things quiet down.',
-      descId: 'Paling fokus di sore atau malam hari saat suasana lebih hening dan minim gangguan.',
+      descId: 'Paling fokus pada sore hingga malam hari saat suasana lebih hening dan minim gangguan.',
     },
   ];
 
@@ -543,15 +578,15 @@ export const SettingsScreen: React.FC = () => {
       id: 'Structured',
       titleEn: 'Structured',
       titleId: 'Terstruktur',
-      descEn: 'Deep work first: high-focus tasks clustered early in peak hours. You maintain full freedom to set any rest buffer per task.',
-      descId: 'Fokus utama di awal: tugas penting dikelompokkan di awal jam puncak. Kamu bebas mengatur jeda istirahat per tugas tanpa batas.',
+      descEn: 'Deep work first: high-focus tasks are grouped early in your peak hours, with full freedom to set rest buffers per task.',
+      descId: 'Fokus utama di awal: tugas penting dikelompokkan pada awal jam puncak. Anda bebas mengatur jeda istirahat per tugas sesuai kebutuhan.',
     },
     {
       id: 'Flexible',
       titleEn: 'Flexible',
       titleId: 'Fleksibel',
-      descEn: 'Spaced pacing: balances heavy and light tasks across the day with complete control over your rest buffers.',
-      descId: 'Ritme mengalir: tugas berat dan ringan diselingi secara seimbang sepanjang hari dengan kontrol penuh atas durasi jeda istirahatmu.',
+      descEn: 'Spaced pacing: balances heavy and light tasks across the day with full control over your rest buffers.',
+      descId: 'Ritme mengalir: tugas berat dan ringan diselingi secara seimbang sepanjang hari dengan kendali penuh atas durasi jeda istirahat Anda.',
     },
   ];
 
@@ -598,7 +633,7 @@ export const SettingsScreen: React.FC = () => {
           )}
           {saveStatus === 'error' && (
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 animate-fade-in">
-              {language === 'id' ? 'Gagal sinkronisasi, coba simpan ulang' : 'Sync issue, please retry saving'}
+              {language === 'id' ? 'Belum tersinkronisasi, silakan simpan ulang' : 'Sync issue, please save again'}
             </span>
           )}
           {hasUnsavedChanges && saveStatus !== 'saving' && (
@@ -630,41 +665,6 @@ export const SettingsScreen: React.FC = () => {
           </button>
         </div>
       </div>
-
-      {/* Prominent Unsaved Changes Warning Banner */}
-      {hasUnsavedChanges && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in"
-        >
-          <p className="text-xs font-medium leading-relaxed">
-            {language === 'id'
-              ? 'Kamu memiliki perubahan pengaturan yang belum disimpan. Klik "Simpan Perubahan" agar pengaturan barumu diterapkan.'
-              : 'You have unsaved settings changes. Click "Save Changes" so your updates take effect.'}
-          </p>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleDiscardChanges}
-              disabled={saveStatus === 'saving'}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
-            >
-              {language === 'id' ? 'Batalkan' : 'Discard'}
-            </button>
-            <button
-              type="button"
-              onClick={() => executeSave(true)}
-              disabled={saveStatus === 'saving'}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition-all"
-            >
-              {saveStatus === 'saving'
-                ? (language === 'id' ? 'Menyimpan...' : 'Saving...')
-                : (language === 'id' ? 'Simpan Sekarang' : 'Save Now')}
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Main Settings Layout: Left Nav Tabs + Right Panel */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -720,6 +720,18 @@ export const SettingsScreen: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setActiveSection('appearance')}
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+              activeSection === 'appearance'
+                ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
+            }`}
+          >
+            {language === 'id' ? 'Referensi Tampilan' : 'Display Preferences'}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveSection('security')}
             className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'security'
@@ -742,8 +754,8 @@ export const SettingsScreen: React.FC = () => {
                 </h2>
                 <p className="text-xs text-slate-500">
                   {language === 'id'
-                    ? 'Atur nama dan peran kerjamu.'
-                    : 'Set up your name and work role.'}
+                    ? 'Atur nama dan peran kerja Anda.'
+                    : 'Manage your name and work role.'}
                 </p>
               </div>
 
@@ -783,7 +795,7 @@ export const SettingsScreen: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="prof-role">
-                    {language === 'id' ? 'Profesi / Peran' : 'Occupancy / Role'}
+                    {language === 'id' ? 'Profesi / Peran' : 'Occupation / Role'}
                   </label>
                   <select
                     id="prof-role"
@@ -827,7 +839,7 @@ export const SettingsScreen: React.FC = () => {
                           </div>
                           <p className="text-[11px] text-emerald-700 mt-0.5">
                             {language === 'id'
-                              ? 'Foto profil dan autentikasi tersinkronisasi otomatis dengan akun Google kamu.'
+                              ? 'Foto profil dan autentikasi tersinkronisasi otomatis dengan akun Google Anda.'
                               : 'Profile picture and authentication are automatically synced with your Google account.'}
                           </p>
                         </div>
@@ -899,9 +911,20 @@ export const SettingsScreen: React.FC = () => {
                 {/* Calculated Capacity from Schedule Window */}
                 <div>
                   <div className="flex justify-between items-center mb-1.5">
-                    <label className="text-xs font-semibold text-slate-700">
-                      {language === 'id' ? 'Kapasitas Kerja Harian Terhitung' : 'Calculated Daily Work Capacity'}
-                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <label className="text-xs font-semibold text-slate-700">
+                        {language === 'id' ? 'Kapasitas Kerja Harian Terhitung' : 'Calculated Daily Work Capacity'}
+                      </label>
+                      <InfoTooltip
+                        align="left"
+                        label={language === 'id' ? 'Tentang kapasitas kerja harian' : 'About daily work capacity'}
+                        text={
+                          language === 'id'
+                            ? 'Dihitung otomatis dari rentang jam mulai dan selesai kerja. Sistem penjadwalan menggunakan batas ini untuk mendahulukan tugas penting dan menyarankan pergeseran jika beban melebihi kapasitas.'
+                            : 'Calculated from your start and end work hours. The scheduler uses this window to prioritize key tasks and recommend deferring overflow.'
+                        }
+                      />
+                    </div>
                     <span className="text-xs font-extrabold text-blue-700 tabular-nums">
                       {(calculateCapacityMinutes(startWorkTime, endWorkTime) / 60).toFixed(1).replace('.0', '')} {language === 'id' ? 'Jam' : 'Hours'} ({calculateCapacityMinutes(startWorkTime, endWorkTime)} {language === 'id' ? 'menit' : 'mins'})
                     </span>
@@ -950,13 +973,24 @@ export const SettingsScreen: React.FC = () => {
                 {/* Quiet Hours (Jam Tenang) */}
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <div>
-                    <label className="text-xs font-semibold text-slate-800">
-                      {language === 'id' ? 'Jam Tenang (Quiet Hours)' : 'Quiet Hours'}
-                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <label className="text-xs font-semibold text-slate-800">
+                        {language === 'id' ? 'Jam Tenang' : 'Quiet Hours'}
+                      </label>
+                      <InfoTooltip
+                        align="left"
+                        label={language === 'id' ? 'Tentang Jam Tenang' : 'About Quiet Hours'}
+                        text={
+                          language === 'id'
+                            ? 'Melindungi jam istirahat Anda. Penjadwalan otomatis dan pengisian tugas akan menghindari rentang jam ini agar waktu pemulihan tetap terjaga.'
+                            : 'Protects your recovery window. Auto-scheduling and task creation avoid placing tasks inside this range.'
+                        }
+                      />
+                    </div>
                     <p className="text-[11px] text-slate-500">
                       {language === 'id'
-                        ? 'Rentang jam istirahat terkunci agar tidak ada tugas yang dapat ditambahkan.'
-                        : 'Locked rest window where no tasks can be scheduled to protect your rest.'}
+                        ? 'Rentang waktu istirahat yang dilindungi agar tidak ada tugas yang dijadwalkan.'
+                        : 'Protected rest window where no tasks can be scheduled.'}
                     </p>
                   </div>
 
@@ -990,9 +1024,20 @@ export const SettingsScreen: React.FC = () => {
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <div className="flex items-center justify-between">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-800">
-                        {language === 'id' ? 'Jeda Istirahat Otomatis Per Tugas' : 'Automatic Rest Buffer Per Task'}
-                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <label className="block text-xs font-semibold text-slate-800">
+                          {language === 'id' ? 'Jeda Istirahat Otomatis per Tugas' : 'Automatic Rest Buffer per Task'}
+                        </label>
+                        <InfoTooltip
+                          align="left"
+                          label={language === 'id' ? 'Tentang jeda istirahat otomatis' : 'About automatic rest buffer'}
+                          text={
+                            language === 'id'
+                              ? 'Durasi jeda bawaan yang otomatis disisipkan di antara tugas saat penjadwalan ulang untuk mencegah kelelahan mental.'
+                              : 'Default recovery gap inserted between tasks during scheduling and rebalancing to prevent fatigue.'
+                          }
+                        />
+                      </div>
                       <p className="text-[11px] text-slate-500">
                         {language === 'id'
                           ? 'Waktu jeda antar tugas untuk pemulihan kognitif dan mencegah kelelahan.'
@@ -1067,9 +1112,20 @@ export const SettingsScreen: React.FC = () => {
                 {/* Daily Energy Rhythm Archetype (Aligned with Step 2) */}
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-800">
-                      {language === 'id' ? 'Ritme Energi Harian' : 'Daily Energy Rhythm'}
-                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <label className="block text-xs font-semibold text-slate-800">
+                        {language === 'id' ? 'Ritme Energi Harian' : 'Daily Energy Rhythm'}
+                      </label>
+                      <InfoTooltip
+                        align="left"
+                        label={language === 'id' ? 'Tentang ritme energi harian' : 'About daily energy rhythm'}
+                        text={
+                          language === 'id'
+                            ? 'Menentukan jam puncak fokus Anda. Tugas intensitas tinggi didahulukan masuk ke jam puncak, sedangkan tugas ringan ditempatkan di luar jam puncak.'
+                            : 'Defines your peak focus window. High-intensity tasks are prioritized into peak hours while lighter tasks move outside peak hours.'
+                        }
+                      />
+                    </div>
                     <p className="text-[11px] text-slate-500">
                       {language === 'id'
                         ? 'Puncak fokus kognitif yang selaras dengan ritme biologis harian Anda.'
@@ -1120,9 +1176,20 @@ export const SettingsScreen: React.FC = () => {
                 {/* Scheduling Style (Aligned with Step 2) */}
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-800">
-                      {language === 'id' ? 'Gaya Penjadwalan' : 'Scheduling Style'}
-                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <label className="block text-xs font-semibold text-slate-800">
+                        {language === 'id' ? 'Gaya Penjadwalan' : 'Scheduling Style'}
+                      </label>
+                      <InfoTooltip
+                        align="left"
+                        label={language === 'id' ? 'Tentang gaya penjadwalan' : 'About scheduling style'}
+                        text={
+                          language === 'id'
+                            ? 'Terstruktur mengelompokkan tugas berat di awal jam puncak secara berurutan; Fleksibel menyelingi tugas berat dan ringan agar energi tidak cepat habis.'
+                            : 'Structured clusters heavy tasks sequentially at peak start; Flexible alternates heavy and light tasks for balanced pacing.'
+                        }
+                      />
+                    </div>
                     <p className="text-[11px] text-slate-500">
                       {language === 'id'
                         ? 'Pendekatan alokasi waktu kerja yang paling sesuai dengan preferensi Anda.'
@@ -1240,7 +1307,7 @@ export const SettingsScreen: React.FC = () => {
                   </h2>
                   <p className="text-xs text-slate-500">
                     {language === 'id'
-                      ? 'Kelola kategori tugas untuk merapikan aktivitas harianmu.'
+                      ? 'Kelola kategori tugas untuk menata aktivitas harian Anda.'
                       : 'Manage categories to organize your daily activities.'}
                   </p>
                 </div>
@@ -1262,8 +1329,8 @@ export const SettingsScreen: React.FC = () => {
                     onChange={(e) => setNewCatName(e.target.value)}
                     placeholder={
                       language === 'id'
-                        ? 'Nama Kategori (cth: Research, Client Review)'
-                        : 'Category Name (e.g. Research, Client Review)'
+                        ? 'Nama kategori (contoh: Riset, Tinjauan Klien)'
+                        : 'Category name (e.g. Research, Client Review)'
                     }
                     className="flex-1 w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                   />
@@ -1320,8 +1387,17 @@ export const SettingsScreen: React.FC = () => {
 
                 {/* Category Intensity Selection */}
                 <div className="space-y-1.5 pt-2 border-t border-slate-200">
-                  <div className="text-[11px] font-semibold text-slate-600">
-                    {language === 'id' ? 'Intensitas Fokus Kategori' : 'Category Focus Intensity'}
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <span>{language === 'id' ? 'Intensitas Fokus Kategori' : 'Category Focus Intensity'}</span>
+                    <InfoTooltip
+                      align="left"
+                      label={language === 'id' ? 'Tentang intensitas fokus kategori' : 'About category focus intensity'}
+                      text={
+                        language === 'id'
+                          ? 'Menjadi intensitas bawaan setiap kali Anda memilih kategori ini saat membuat tugas. Intensitas Tinggi otomatis masuk kandidat 3 Prioritas Utama dan jam puncak energi.'
+                          : 'Sets the default intensity when you pick this category for a new task. High intensity enters Top 3 priority and peak energy windows.'
+                      }
+                    />
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {[
@@ -1412,8 +1488,8 @@ export const SettingsScreen: React.FC = () => {
                 </h2>
                 <p className="text-xs text-slate-500">
                   {language === 'id'
-                    ? 'Atur pengingat agar kamu tetap fokus tanpa terganggu.'
-                    : 'Set up reminders to help you stay focused calmly.'}
+                    ? 'Atur pengingat agar Anda tetap fokus dengan tenang.'
+                    : 'Configure gentle reminders to help you stay focused calmly.'}
                 </p>
               </div>
 
@@ -1508,8 +1584,8 @@ export const SettingsScreen: React.FC = () => {
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {language === 'id'
-                        ? 'Pengingat ramah saat waktunya mulai tugas biar kamu fokus tenang satu per satu.'
-                        : 'Friendly nudge when it is time to start a task, so you can focus on one thing at a time.'}
+                        ? 'Pengingat lembut saat sesi tugas dimulai agar Anda dapat fokus satu per satu.'
+                        : 'Gentle reminder when it is time to start a task, helping you focus one step at a time.'}
                     </div>
                   </div>
                   <input
@@ -1527,8 +1603,8 @@ export const SettingsScreen: React.FC = () => {
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {language === 'id'
-                        ? 'Kasih tahu kamu kalau jadwal mulai terlalu padat, supaya bisa istirahat cukup.'
-                        : 'Heads-up when your day gets too packed, helping you protect your rest time.'}
+                        ? 'Memberi tahu Anda saat jadwal mulai padat agar waktu istirahat tetap terjaga.'
+                        : 'Notifies you when your schedule gets full, helping you protect your rest time.'}
                     </div>
                   </div>
                   <input
@@ -1542,12 +1618,12 @@ export const SettingsScreen: React.FC = () => {
                 <label className="flex items-start justify-between p-3 rounded-xl border border-slate-200 hover:bg-slate-50/50 cursor-pointer">
                   <div className="pr-4">
                     <div className="text-xs font-bold text-slate-800">
-                      {language === 'id' ? 'Saran Geser Jadwal Otomatis' : 'Smart Reschedule Suggestions'}
+                      {language === 'id' ? 'Saran Penyesuaian Jadwal Otomatis' : 'Smart Reschedule Suggestions'}
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {language === 'id'
-                        ? 'Bantu atur ulang sisa jadwal dengan rapi saat ada tugas yang mundur.'
-                        : 'Easily shift remaining tasks whenever schedules change, with zero hassle.'}
+                        ? 'Membantu menata ulang sisa jadwal dengan rapi saat terjadi perubahan waktu.'
+                        : 'Helps smoothly adjust remaining tasks whenever your schedule shifts.'}
                     </div>
                   </div>
                   <input
@@ -1561,12 +1637,12 @@ export const SettingsScreen: React.FC = () => {
                 <label className="flex items-start justify-between p-3 rounded-xl border border-slate-200 hover:bg-slate-50/50 cursor-pointer">
                   <div className="pr-4">
                     <div className="text-xs font-bold text-slate-800">
-                      {language === 'id' ? 'Rangkuman Santai Sore' : 'Daily Evening Recap'}
+                      {language === 'id' ? 'Rangkuman Harian Sore' : 'Daily Evening Recap'}
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {language === 'id'
-                        ? 'Ringkasan singkat hal-hal yang berhasil kamu selesaikan hari ini.'
-                        : 'A quick, calm overview of what you achieved today.'}
+                        ? 'Ringkasan singkat tugas yang telah Anda selesaikan hari ini.'
+                        : 'A brief, calm overview of what you completed today.'}
                     </div>
                   </div>
                   <input
@@ -1580,7 +1656,208 @@ export const SettingsScreen: React.FC = () => {
             </div>
           )}
 
-          {/* ---------------- SECTION 5: AKUN & KEAMANAN ---------------- */}
+          {/* ---------------- SECTION 5: REFERENSI TAMPILAN ---------------- */}
+          {activeSection === 'appearance' && (
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
+              <div className="border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-base font-bold text-slate-900">
+                    {language === 'id' ? 'Referensi Tampilan' : 'Display Preferences'}
+                  </h2>
+                  <InfoTooltip
+                    align="left"
+                    label={language === 'id' ? 'Tentang referensi tampilan' : 'About display preferences'}
+                    text={
+                      language === 'id'
+                        ? 'Atur mode warna dan tema antarmuka agar nyaman di mata sepanjang hari tanpa efek neon atau kontras berlebihan.'
+                        : 'Configure your color mode and interface theme for calm readability without harsh glare or neon effects.'
+                    }
+                  />
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {language === 'id'
+                    ? 'Sesuaikan mode terang, mode gelap, dan dasar tema tampilan ruang kerja Anda.'
+                    : 'Customize light mode, dark mode, and your workspace visual theme.'}
+                </p>
+              </div>
+
+              {/* Color Mode Selection */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-800">
+                    {language === 'id' ? 'Mode Warna' : 'Color Mode'}
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    {language === 'id'
+                      ? 'Seluruh mode warna dirancang bersih, tenang, dan bebas efek neon. Perubahan langsung dipratinjau sebelum Anda klik Simpan Perubahan.'
+                      : 'All color modes are clean, calm, and completely free of neon effects. Changes preview live until you click Save Changes.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[
+                    {
+                      id: 'light' as const,
+                      titleId: 'Mode Terang',
+                      titleEn: 'Light Mode',
+                      descId: 'Permukaan bersih dan cerah untuk keterbacaan optimal di siang hari.',
+                      descEn: 'Clean, bright surfaces for crisp daytime readability.',
+                      canvasBg: '#F8FAFC',
+                      cardBg: '#FFFFFF',
+                      border: '#CBD5E1',
+                      ink: '#0F172A',
+                      muted: '#94A3B8',
+                    },
+                    {
+                      id: 'dark' as const,
+                      titleId: 'Mode Gelap',
+                      titleEn: 'Dark Mode',
+                      descId: 'Abu-abu gelap matte yang tenang di mata tanpa silau maupun efek neon.',
+                      descEn: 'Calm matte slate surfaces for low-light focus with zero neon glare.',
+                      canvasBg: '#0B1120',
+                      cardBg: '#131C2E',
+                      border: '#26344C',
+                      ink: '#EEF2F7',
+                      muted: '#64748B',
+                    },
+                    {
+                      id: 'system' as const,
+                      titleId: 'Ikuti Sistem',
+                      titleEn: 'Match System',
+                      descId: 'Menyesuaikan otomatis dengan preferensi tampilan perangkat Anda.',
+                      descEn: 'Automatically adapts to your device operating system preference.',
+                      canvasBg: '#F8FAFC',
+                      cardBg: '#131C2E',
+                      border: '#64748B',
+                      ink: '#3B82F6',
+                      muted: '#94A3B8',
+                    },
+                  ].map((opt) => {
+                    const isSelected = selectedThemeMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedThemeMode(opt.id);
+                          settingsStateRef.current.selectedThemeMode = opt.id;
+                          setThemeMode(opt.id);
+                        }}
+                        className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-3 ${
+                          isSelected
+                            ? 'bg-blue-50/80 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                            : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        {/* Clean Minimalist Surface Swatch Preview */}
+                        <div
+                          className="w-full h-14 rounded-lg border p-2 flex flex-col justify-between overflow-hidden"
+                          style={{
+                            backgroundColor: opt.id === 'system' ? undefined : opt.canvasBg,
+                            background:
+                              opt.id === 'system'
+                                ? 'linear-gradient(135deg, #F8FAFC 50%, #0B1120 50%)'
+                                : opt.canvasBg,
+                            borderColor: opt.border,
+                          }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span
+                              className="h-2 w-10 rounded-sm"
+                              style={{ backgroundColor: opt.ink, opacity: 0.85 }}
+                            />
+                            <span
+                              className="h-2 w-4 rounded-sm"
+                              style={{ backgroundColor: '#2563EB' }}
+                            />
+                          </div>
+                          <div
+                            className="h-5 rounded border px-1.5 flex items-center gap-1.5"
+                            style={{ backgroundColor: opt.cardBg, borderColor: opt.border }}
+                          >
+                            <span className="h-1.5 w-8 rounded-sm" style={{ backgroundColor: opt.muted }} />
+                            <span className="h-1.5 w-5 rounded-sm" style={{ backgroundColor: '#0D9488' }} />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-bold text-slate-900">
+                              {language === 'id' ? opt.titleId : opt.titleEn}
+                            </span>
+                            {isSelected && (
+                              <span className="text-[10px] font-bold text-blue-700">
+                                {language === 'id' ? 'Dipilih' : 'Active'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 leading-relaxed">
+                            {language === 'id' ? opt.descId : opt.descEn}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Extensible Theme Presets Foundation */}
+              <div className="space-y-3 pt-4 border-t border-slate-100">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-800">
+                    {language === 'id' ? 'Tema Tampilan' : 'Visual Theme'}
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    {language === 'id'
+                      ? 'Ruang khusus untuk personalisasi tema warna FoCient sesuai preferensi Anda.'
+                      : 'Dedicated area for personalizing FoCient color themes to match your workspace preference.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedThemePreset('calm-default');
+                      settingsStateRef.current.selectedThemePreset = 'calm-default';
+                    }}
+                    className={`p-3.5 rounded-xl border text-left transition-all flex items-start justify-between ${
+                      selectedThemePreset === 'calm-default'
+                        ? 'bg-blue-50/80 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                        : 'bg-white hover:bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-slate-900 mb-0.5">
+                        {language === 'id' ? 'Tenang Standar (Bawaan)' : 'Calm Standard (Default)'}
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        {language === 'id'
+                          ? 'Palet biru kobalt dan abu-abu netral dengan keterbacaan tinggi tanpa distraksi.'
+                          : 'Balanced cobalt blue and matte slate palette tuned for distraction-free clarity.'}
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-bold text-blue-700 shrink-0 ml-2">
+                      {language === 'id' ? 'Aktif' : 'Active'}
+                    </span>
+                  </button>
+
+                  <div className="p-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col justify-center">
+                    <div className="text-xs font-semibold text-slate-700 mb-0.5">
+                      {language === 'id' ? 'Tema Tambahan (Segera Hadir)' : 'Additional Themes (Coming Soon)'}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      {language === 'id'
+                        ? 'Pilihan tema dekoratif tambahan yang tetap nyaman di mata akan tersedia di bagian ini.'
+                        : 'Additional calm visual themes tailored to your preference will be added here.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ---------------- SECTION 6: AKUN & BAHASA ---------------- */}
           {activeSection === 'security' && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
               <div className="border-b border-slate-100 pb-3">
@@ -1636,7 +1913,7 @@ export const SettingsScreen: React.FC = () => {
                         </div>
                         <p className="text-[11px] text-emerald-700 mt-0.5">
                           {language === 'id'
-                            ? 'Foto profil dan autentikasi tersinkronisasi otomatis dengan akun Google kamu.'
+                            ? 'Foto profil dan autentikasi tersinkronisasi otomatis dengan akun Google Anda.'
                             : 'Profile picture and authentication are automatically synced with your Google account.'}
                         </p>
                       </div>

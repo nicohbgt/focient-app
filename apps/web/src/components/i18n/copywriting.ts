@@ -334,11 +334,11 @@ export const idCopywriting: FoCientCopywriting = {
     commandPaletteSectionNavigation: 'Navigasi Cepat',
     commandPaletteSectionTasks: 'Tugas & Jadwal',
     commandPaletteSectionActions: 'Tindakan Sistem',
-    draftPreservationTitle: 'Draf Rencana Belum Tersimpan',
-    draftPreservationMessage: 'Perubahan rencana belum diterapkan. Ingin simpan sebagai draf sebelum berpindah?',
-    draftPreservationSave: 'Simpan Draf & Pindah',
-    draftPreservationDiscard: 'Abaikan & Pindah',
-    draftPreservationCancel: 'Batal / Tetap di Sini',
+    draftPreservationTitle: 'Perubahan Belum Tersimpan',
+    draftPreservationMessage: 'Anda memiliki perubahan yang belum disimpan. Simpan perubahan sebelum meninggalkan halaman ini?',
+    draftPreservationSave: 'Simpan Perubahan',
+    draftPreservationDiscard: 'Batal Simpan',
+    draftPreservationCancel: 'Tetap di Sini',
   },
 
   cards: {
@@ -556,11 +556,11 @@ export const enCopywriting: FoCientCopywriting = {
     commandPaletteSectionNavigation: 'Quick Navigation',
     commandPaletteSectionTasks: 'Tasks & Schedule',
     commandPaletteSectionActions: 'System Actions',
-    draftPreservationTitle: 'Unsaved Plan Draft',
-    draftPreservationMessage: 'Schedule changes not applied. Save as draft before leaving?',
-    draftPreservationSave: 'Save Draft & Navigate',
-    draftPreservationDiscard: 'Discard & Navigate',
-    draftPreservationCancel: 'Cancel & Stay',
+    draftPreservationTitle: 'Unsaved Changes',
+    draftPreservationMessage: 'You have unsaved changes. Would you like to save your changes before leaving this page?',
+    draftPreservationSave: 'Save Changes',
+    draftPreservationDiscard: 'Discard Changes',
+    draftPreservationCancel: 'Stay Here',
   },
 
   cards: {

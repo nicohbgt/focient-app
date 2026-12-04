@@ -3,9 +3,13 @@
 import React, { useState, useMemo } from 'react';
 import { useFocient, BacklogTaskItem, MobileTask } from '../../state/focient-store';
 import { isTaskOnDate, formatCurrentDate, normalizeToISODate, getWeekRangeBadge, getWeekDayDate, parseTime24ToMinutes } from '../../lib/date-utils';
-import { generateEnergyAlignedSchedule } from '../../lib/energy-scheduler';
+import {
+  generateEnergyAlignedSchedule,
+  getLocalizedRhythmLabel,
+} from '../../lib/energy-scheduler';
 import { resolveTop3Tasks, selectTop3TaskIds } from '../../lib/top3-priority';
 import { CheckIcon } from '../../components/icons';
+import { InfoTooltip } from '../../components/primitive/InfoTooltip';
 
 export const TodayPlanScreen: React.FC = () => {
   const {
@@ -38,25 +42,38 @@ export const TodayPlanScreen: React.FC = () => {
   const [showAutoSchedulePreview, setShowAutoSchedulePreview] = useState(false);
 
   const formatMinutes = (mins: number) => {
-    if (!mins || mins <= 0) return '0m';
+    if (!mins || mins <= 0) return language === 'id' ? '0 mnt' : '0m';
     const h = Math.floor(mins / 60);
     const m = mins % 60;
-    if (h === 0) return `${m}m`;
-    if (m === 0) return `${h}h`;
-    return `${h}h ${m}m`;
+    if (h === 0) return language === 'id' ? `${m} mnt` : `${m}m`;
+    if (m === 0) return language === 'id' ? `${h} jam` : `${h}h`;
+    return language === 'id' ? `${h}j ${m}m` : `${h}h ${m}m`;
   };
 
   const today = new Date();
   const rawTodayTasks = tasks.filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t));
 
+  const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
+  const activeRhythmLabel = getLocalizedRhythmLabel(activeRhythm, language);
+  const activeStyle = user?.schedulingStyle || selectedStyle || 'Structured';
+  const activeWorkStart = user?.workHourStart || user?.startWorkTime || startHour || '09:00';
+  const activeWorkEnd = user?.workHourEnd || user?.endWorkTime || endHour || '17:00';
+  const activeQuietStart = quietHourStart || user?.quietHourStart || '22:00';
+  const activeQuietEnd = quietHourEnd || user?.quietHourEnd || '07:00';
+  const configuredRest = restMinutesPerTask || user?.restTimePerTask || 10;
+
   // Canonical Top-3 Priority Resolution (FoCient Algoritma 4): strictly max 3 active Top-3 tasks
-  const resolvedTop3 = useMemo(() => resolveTop3Tasks(rawTodayTasks), [rawTodayTasks]);
+  const top3Context = useMemo(
+    () => ({ rhythm: activeRhythm, workHourStart: activeWorkStart, workHourEnd: activeWorkEnd }),
+    [activeRhythm, activeWorkStart, activeWorkEnd]
+  );
+  const resolvedTop3 = useMemo(() => resolveTop3Tasks(rawTodayTasks, top3Context), [rawTodayTasks, top3Context]);
   const top3RankMap = useMemo(() => {
     const map = new Map<string, number>();
     resolvedTop3.forEach((task, index) => map.set(task.id, index + 1));
     return map;
   }, [resolvedTop3]);
-  const top3TaskIds = useMemo(() => selectTop3TaskIds(rawTodayTasks), [rawTodayTasks]);
+  const top3TaskIds = useMemo(() => selectTop3TaskIds(rawTodayTasks, top3Context), [rawTodayTasks, top3Context]);
 
   const todayTasks = [...rawTodayTasks].sort((a, b) => {
     // 1. Completed tasks always settle below active tasks
@@ -77,12 +94,6 @@ export const TodayPlanScreen: React.FC = () => {
   });
   const allTasksCompleted = todayTasks.length > 0 && todayTasks.every((t) => t.status === 'completed');
   const activeTasksCount = todayTasks.filter((t) => t.status !== 'completed').length;
-
-  const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
-  const activeStyle = user?.schedulingStyle || selectedStyle || 'Structured';
-  const activeWorkStart = user?.workHourStart || user?.startWorkTime || startHour || '09:00';
-  const activeWorkEnd = user?.workHourEnd || user?.endWorkTime || endHour || '17:00';
-  const configuredRest = restMinutesPerTask || user?.restTimePerTask || 10;
 
   const energyAnalysis = useMemo(
     () =>
@@ -197,10 +208,10 @@ export const TodayPlanScreen: React.FC = () => {
       <div className="flex items-center justify-between bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
-            {language === 'id' ? 'Rencana Hari Ini' : 'Your Planning'}
+            {language === 'id' ? 'Rencana Hari Ini' : "Today's Plan"}
           </h2>
           <p className="text-xs text-slate-500">
-            {language === 'id' ? 'Optimalisasi kapasitas & keseimbangan beban kerja' : 'Capacity optimization & workload balance'}
+            {language === 'id' ? 'Optimalisasi kapasitas dan keseimbangan beban kerja harian Anda.' : 'Optimize your daily capacity and workload balance.'}
           </p>
         </div>
       </div>
@@ -215,8 +226,8 @@ export const TodayPlanScreen: React.FC = () => {
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
               {language === 'id'
-                ? 'Belum ada agenda terencana. Tambahkan aktivitas pertamamu untuk memulai fokus.'
-                : 'No scheduled agenda yet. Add your first activity to start your focus.'}
+                ? 'Belum ada agenda terencana. Tambahkan aktivitas pertama Anda untuk memulai fokus.'
+                : 'No scheduled agenda yet. Add your first activity to begin focusing.'}
             </p>
           </div>
           <button
@@ -249,6 +260,15 @@ export const TodayPlanScreen: React.FC = () => {
               <h3 className="text-sm font-bold text-slate-900">
                 {language === 'id' ? 'Rencana Fokus Hari Ini' : "Today's Focus Tasks"}
               </h3>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang rencana fokus hari ini' : "About today's focus tasks"}
+                text={
+                  language === 'id'
+                    ? 'Sistem secara otomatis memilih maksimal 3 Prioritas Utama berdasarkan intensitas fokus, kategori inti, keselarasan ritme energi, dan durasi. Tugas lainnya tetap tampil rapi di bawahnya.'
+                    : 'Automatically selects at most 3 Top 3 Focus tasks based on focus intensity, core category, energy rhythm alignment, and duration.'
+                }
+              />
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
                 {activeTasksCount} {language === 'id' ? 'Aktif' : 'Active'}
               </span>
@@ -297,7 +317,7 @@ export const TodayPlanScreen: React.FC = () => {
                       <div className="flex items-center gap-2">
                         {isTop3 && (
                           <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200 tabular-nums">
-                            #{top3Rank} Top 3 Focus
+                            #{top3Rank} {language === 'id' ? 'Prioritas Utama' : 'Top 3 Focus'}
                           </span>
                         )}
                         <span
@@ -325,11 +345,15 @@ export const TodayPlanScreen: React.FC = () => {
                           <span>{task.categoryName}</span>
                         </span>
                         <span>•</span>
-                        <span className="tabular-nums font-semibold">{task.durationMinutes}m</span>
+                        <span className="tabular-nums font-semibold">
+                          {task.durationMinutes} {language === 'id' ? 'menit' : 'min'}
+                        </span>
                         {task.focusType === 'Deep Focus' && (
                           <>
                             <span>•</span>
-                            <span className="text-indigo-600 font-semibold">Deep Focus</span>
+                            <span className="text-indigo-600 font-semibold">
+                              {language === 'id' ? 'Fokus Mendalam' : 'Deep Focus'}
+                            </span>
                           </>
                         )}
                       </div>
@@ -347,9 +371,20 @@ export const TodayPlanScreen: React.FC = () => {
         <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                {language === 'id' ? 'Alokasi per Kategori' : 'Category Allocation'}
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-sm font-bold text-slate-900">
+                  {language === 'id' ? 'Alokasi per Kategori' : 'Category Allocation'}
+                </h3>
+                <InfoTooltip
+                  align="left"
+                  label={language === 'id' ? 'Tentang alokasi per kategori' : 'About category allocation'}
+                  text={
+                    language === 'id'
+                      ? 'Menunjukkan pembagian waktu kerja hari ini berdasarkan tiap kategori tugas agar keseimbangan fokus Anda mudah dipantau.'
+                      : 'Shows how your planned focus time today is distributed across each task category.'
+                  }
+                />
+              </div>
               <p className="text-xs text-slate-500">
                 {language === 'id'
                   ? 'Waktu fokus berdasarkan kategori tugas'
@@ -395,9 +430,20 @@ export const TodayPlanScreen: React.FC = () => {
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-5">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              {language === 'id' ? 'Distribusi Beban Kerja Mingguan' : 'Weekly Workload Distribution'}
-            </h3>
+            <div className="flex items-center gap-1.5">
+              <h3 className="text-sm font-bold text-slate-900">
+                {language === 'id' ? 'Distribusi Beban Kerja Mingguan' : 'Weekly Workload Distribution'}
+              </h3>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang distribusi beban kerja mingguan' : 'About weekly workload distribution'}
+                text={
+                  language === 'id'
+                    ? 'Memantau persentase beban kerja selama 7 hari terhadap jam kerja harian Anda. Hari yang berwarna amber menandakan beban mulai padat.'
+                    : 'Tracks your 7-day workload percentage against daily work hours. Amber bars indicate days approaching full capacity.'
+                }
+              />
+            </div>
             <p className="text-xs text-slate-500 mt-0.5">
               {language === 'id' ? 'Pantauan kapasitas 7 hari' : '7-day capacity monitoring'}
             </p>
@@ -478,11 +524,20 @@ export const TodayPlanScreen: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 {language === 'id'
-                  ? 'Mesin Penjadwalan Ritme Energi & Rescheduling'
-                  : 'Energy Rhythm Auto-Scheduler & Rebalancer'}
+                  ? 'Penjadwalan Ritme Energi & Penyesuaian'
+                  : 'Energy Rhythm Auto-Scheduler'}
               </h3>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Cara kerja penjadwalan ritme energi' : 'How energy rhythm scheduling works'}
+                text={
+                  language === 'id'
+                    ? 'Menata urutan tugas berdasarkan Ritme Energi, Gaya Penjadwalan, Jam Kerja, dan Jam Tenang Anda. Tugas intensitas tinggi didahulukan di jam puncak; tugas ringan ditempatkan di luar jam puncak atau disarankan digeser jika melewati batas jam kerja.'
+                    : 'Arranges tasks using your Energy Rhythm, Scheduling Style, Work Hours, and Quiet Hours. High-focus tasks take peak hours while overflow lighter tasks are flagged for deferral.'
+                }
+              />
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-                {energyAnalysis.rhythmProfile.rhythm} ({energyAnalysis.rhythmProfile.peakLabel})
+                {activeRhythmLabel} ({energyAnalysis.rhythmProfile.peakLabel})
               </span>
               <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                 {energyAnalysis.schedulingStyle === 'Flexible'
@@ -493,6 +548,28 @@ export const TodayPlanScreen: React.FC = () => {
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
               {energyAnalysis.summary}
             </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-slate-500 tabular-nums">
+              <span>
+                {language === 'id' ? 'Jam Kerja:' : 'Work Hours:'}{' '}
+                <strong className="text-slate-700">{activeWorkStart} - {activeWorkEnd}</strong>
+              </span>
+              <span>•</span>
+              <span>
+                {language === 'id' ? 'Jam Tenang:' : 'Quiet Hours:'}{' '}
+                <strong className="text-slate-700">
+                  {quietHourEnabled
+                    ? `${activeQuietStart} - ${activeQuietEnd}`
+                    : (language === 'id' ? 'Nonaktif' : 'Off')}
+                </strong>
+              </span>
+              <span>•</span>
+              <span>
+                {language === 'id' ? 'Jeda Bawaan:' : 'Rest Buffer:'}{' '}
+                <strong className="text-slate-700">
+                  {configuredRest} {language === 'id' ? 'menit' : 'min'}
+                </strong>
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0 self-start sm:self-center">
@@ -543,7 +620,26 @@ export const TodayPlanScreen: React.FC = () => {
                     />
                     <span className="font-bold text-slate-900 truncate">{prop.title}</span>
                     <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">
-                      {prop.focusType}
+                      {prop.focusType === 'High' || prop.focusType === 'Deep Focus'
+                        ? (language === 'id' ? 'Tinggi' : 'High')
+                        : prop.focusType === 'Low' || prop.focusType === 'Light'
+                        ? (language === 'id' ? 'Rendah' : 'Low')
+                        : (language === 'id' ? 'Sedang' : 'Medium')}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                        prop.priorityAction === 'prioritized'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                          : prop.priorityAction === 'deferred'
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {prop.priorityAction === 'prioritized'
+                        ? (language === 'id' ? 'Didahulukan' : 'Prioritized')
+                        : prop.priorityAction === 'deferred'
+                        ? (language === 'id' ? 'Dikesampingkan' : 'Suggested to Defer')
+                        : (language === 'id' ? 'Diseimbangkan' : 'Balanced')}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-snug">{prop.reason}</p>
@@ -591,8 +687,8 @@ export const TodayPlanScreen: React.FC = () => {
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all"
               >
                 {language === 'id'
-                  ? `Generate & Terapkan Jadwal Otomatis (${energyAnalysis.changedProposals.length} Tugas)`
-                  : `Auto-Generate & Apply Schedule (${energyAnalysis.changedProposals.length} Tasks)`}
+                  ? `Terapkan Jadwal Otomatis (${energyAnalysis.changedProposals.length} Tugas)`
+                  : `Apply Auto-Schedule (${energyAnalysis.changedProposals.length} Tasks)`}
               </button>
             </div>
           </div>
@@ -622,14 +718,14 @@ export const TodayPlanScreen: React.FC = () => {
                 onClick={keepCurrentSchedule}
                 className="px-3.5 py-2 rounded-xl text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
               >
-                {language === 'id' ? 'Pertahankan Jadwal' : 'Keep The Schedule'}
+                {language === 'id' ? 'Pertahankan Jadwal' : 'Keep Current Schedule'}
               </button>
               <button
                 type="button"
                 onClick={rescheduleOverloadedTasks}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all"
               >
-                {language === 'id' ? 'Seimbangkan Jadwal' : 'Reschedule Task'}
+                {language === 'id' ? 'Seimbangkan Jadwal' : 'Rebalance Schedule'}
               </button>
             </div>
           </div>
@@ -639,9 +735,20 @@ export const TodayPlanScreen: React.FC = () => {
       {/* Section 4: Backlog Scheduler Card */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">
-            {language === 'id' ? 'Tugas Dalam Backlog' : 'Backlog Scheduler'} ({backlogTasks.length})
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-sm font-bold text-slate-900">
+              {language === 'id' ? 'Antrean Tugas' : 'Backlog Tasks'} ({backlogTasks.length})
+            </h3>
+            <InfoTooltip
+              align="left"
+              label={language === 'id' ? 'Tentang antrean tugas' : 'About backlog tasks'}
+              text={
+                language === 'id'
+                  ? 'Menyimpan tugas yang belum memiliki jadwal tetap. Klik Atur Otomatis agar sistem memilihkan jam terbaik sesuai ritme energi Anda, atau Jadwalkan untuk menentukan waktu sendiri.'
+                  : 'Stores unscheduled tasks for later. Click Auto-Schedule to place them in your best rhythm slot, or Set Time to pick manually.'
+              }
+            />
+          </div>
           <span className="text-xs text-slate-400">
             {language === 'id' ? 'Belum dijadwalkan' : 'Not yet scheduled'}
           </span>
@@ -649,7 +756,7 @@ export const TodayPlanScreen: React.FC = () => {
 
         {backlogTasks.length === 0 ? (
           <div className="p-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl">
-            {language === 'id' ? 'Backlog kosong.' : 'No backlog tasks.'}
+            {language === 'id' ? 'Belum ada tugas di antrean.' : 'No backlog tasks yet.'}
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -668,9 +775,17 @@ export const TodayPlanScreen: React.FC = () => {
                     <div className="text-[11px] text-slate-500 flex items-center gap-2">
                       <span>{b.categoryName}</span>
                       <span>•</span>
-                      <span className="tabular-nums font-semibold">{b.durationMinutes}m</span>
+                      <span className="tabular-nums font-semibold">
+                        {b.durationMinutes} {language === 'id' ? 'menit' : 'min'}
+                      </span>
                       <span>•</span>
-                      <span className="text-indigo-600 font-medium">{b.focusType}</span>
+                      <span className="text-indigo-600 font-medium">
+                        {b.focusType === 'High' || b.focusType === 'Deep Focus'
+                          ? (language === 'id' ? 'Tinggi' : 'High')
+                          : b.focusType === 'Low' || b.focusType === 'Light'
+                          ? (language === 'id' ? 'Rendah' : 'Low')
+                          : (language === 'id' ? 'Sedang' : 'Medium')}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -682,18 +797,18 @@ export const TodayPlanScreen: React.FC = () => {
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-xs transition-colors"
                     title={
                       language === 'id'
-                        ? `Jadwalkan otomatis ke slot optimal ritme ${activeRhythm}`
-                        : `Auto-schedule into your optimal ${activeRhythm} slot`
+                        ? `Jadwalkan otomatis ke slot optimal ${activeRhythmLabel}`
+                        : `Auto-schedule into your optimal ${activeRhythmLabel} slot`
                     }
                   >
-                    {language === 'id' ? 'Auto' : 'Auto'}
+                    {language === 'id' ? 'Atur Otomatis' : 'Auto-Schedule'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleScheduleBacklogManual(b)}
                     className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-xs transition-colors"
                   >
-                    {language === 'id' ? 'Atur Waktu' : 'Set Schedule'}
+                    {language === 'id' ? 'Jadwalkan' : 'Set Time'}
                   </button>
                 </div>
               </div>

@@ -84,10 +84,10 @@ export const RegisterScreen: React.FC = () => {
       if (ok) {
         router.push('/onboarding');
       } else {
-        setError(language === 'id' ? 'Gagal mendaftar. Silakan coba kembali.' : 'Registration failed. Please try again.');
+        setError(language === 'id' ? 'Pendaftaran belum berhasil. Silakan coba lagi.' : 'Could not complete registration. Please try again.');
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : (language === 'id' ? 'Gagal mendaftar. Silakan coba lagi' : 'Failed to register. Please try again');
+      const message = err instanceof Error ? err.message : (language === 'id' ? 'Pendaftaran belum berhasil. Silakan coba lagi.' : 'Could not complete registration. Please try again.');
       setError(message);
     } finally {
       setIsLoading(false);
@@ -115,7 +115,7 @@ export const RegisterScreen: React.FC = () => {
           </h1>
           <p className="text-sm text-slate-500 font-normal leading-relaxed">
             {language === 'id'
-              ? 'Daftar akun untuk simpan dan sinkronkan fokus harianmu.'
+              ? 'Buat akun untuk menyimpan dan menyinkronkan fokus harian Anda.'
               : 'Sign up to keep your daily focus in sync across devices.'}
           </p>
         </div>
@@ -152,7 +152,7 @@ export const RegisterScreen: React.FC = () => {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Alex Pratama"
+              placeholder={language === 'id' ? 'Contoh: Alex Pratama' : 'e.g. Alex Pratama'}
               required
               autoComplete="name"
               className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
@@ -185,7 +185,7 @@ export const RegisterScreen: React.FC = () => {
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
+                placeholder={language === 'id' ? 'Minimal 6 karakter' : 'At least 6 characters'}
                 required
                 autoComplete="new-password"
                 className="w-full h-11 px-3.5 pr-10 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
@@ -218,7 +218,7 @@ export const RegisterScreen: React.FC = () => {
         <p className="text-center text-xs text-slate-500 leading-relaxed mt-4">
           {language === 'id' ? (
             <>
-              Dengan mendaftar, kamu menyetujui{' '}
+              Dengan mendaftar, Anda menyetujui{' '}
               <button
                 type="button"
                 onClick={() => setIsTermsOpen(true)}

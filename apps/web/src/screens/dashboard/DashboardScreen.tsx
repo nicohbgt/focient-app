@@ -18,10 +18,15 @@ import {
   normalizeToISODate,
   parseTime24ToMinutes,
 } from '../../lib/date-utils';
-import { generateEnergyAlignedSchedule } from '../../lib/energy-scheduler';
+import {
+  generateEnergyAlignedSchedule,
+  getLocalizedRhythmLabel,
+  getLocalizedFocusLabel,
+} from '../../lib/energy-scheduler';
 import { resolveTop3Tasks } from '../../lib/top3-priority';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
+import { InfoTooltip } from '../../components/primitive/InfoTooltip';
 import { getAvatarInitial } from '../../lib/utils';
 
 export const DashboardScreen: React.FC = () => {
@@ -109,6 +114,7 @@ export const DashboardScreen: React.FC = () => {
   const activeWorkStart = user?.workHourStart || user?.startWorkTime || startHour || '09:00';
   const activeWorkEnd = user?.workHourEnd || user?.endWorkTime || endHour || '17:00';
   const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
+  const activeRhythmLabel = getLocalizedRhythmLabel(activeRhythm, language);
   const activeStyle = user?.schedulingStyle || selectedStyle || 'Structured';
 
   const capacityMinutes = calculateCapacityMinutes(activeWorkStart, activeWorkEnd);
@@ -170,7 +176,11 @@ export const DashboardScreen: React.FC = () => {
   const isOverloaded = workloadPercent > 90;
   const hasCollision = overlappingTasks !== null;
   const shouldShowReschedule =
-    (isOverloaded || hasCollision || energyAnalysis.misalignedHighFocusCount > 0) &&
+    (isOverloaded ||
+      hasCollision ||
+      energyAnalysis.quietHoursConflictCount > 0 ||
+      energyAnalysis.outsideWorkHoursCount > 0 ||
+      energyAnalysis.misalignedHighFocusCount > 0) &&
     !rescheduleAlertResolved &&
     !rescheduleAlertDismissed;
 
@@ -200,7 +210,11 @@ export const DashboardScreen: React.FC = () => {
     barColor = 'bg-amber-600';
   }
 
-  const top3Tasks = resolveTop3Tasks(todayTasks);
+  const top3Tasks = resolveTop3Tasks(todayTasks, {
+    rhythm: activeRhythm,
+    workHourStart: activeWorkStart,
+    workHourEnd: activeWorkEnd,
+  });
   const highCount = todayTasks.filter((t) => t.priority === 'top3' || t.energyLevel === 'high').length;
   const mediumCount = todayTasks.filter((t) => t.priority === 'normal' || t.energyLevel === 'medium').length;
   const lowCount = todayTasks.filter((t) => t.priority === 'low' || t.energyLevel === 'low').length;
@@ -291,8 +305,8 @@ export const DashboardScreen: React.FC = () => {
         setQuickSuggestedTime(autoSlot);
         setQuickError(
           language === 'id'
-            ? `Jadwal bentrok dengan "${conflict.title}" (${conflict.startHourDisplay}). Saran jam bebas bentrok sesuai ritme ${activeRhythm}: ${autoSlot}.`
-            : `Schedule overlaps with "${conflict.title}" (${conflict.startHourDisplay}). Suggested ${activeRhythm} slot: ${autoSlot}.`
+            ? `Jadwal bentrok dengan "${conflict.title}" (${conflict.startHourDisplay}). Saran jam bebas bentrok sesuai ${activeRhythmLabel}: ${autoSlot}.`
+            : `Schedule overlaps with "${conflict.title}" (${conflict.startHourDisplay}). Suggested ${activeRhythmLabel} slot: ${autoSlot}.`
         );
         return;
       }
@@ -359,7 +373,7 @@ export const DashboardScreen: React.FC = () => {
             type="button"
             onClick={openNotificationPanel}
             className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative"
-            title={language === 'id' ? 'Pusat Pemberitahuan' : 'Notifications'}
+            title={language === 'id' ? 'Notifikasi' : 'Notifications'}
           >
             <BellIcon size="sm" />
             {unreadNotificationCount > 0 ? (
@@ -381,9 +395,20 @@ export const DashboardScreen: React.FC = () => {
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <span className="text-xs font-semibold text-slate-500 block mb-0.5">
-              {language === 'id' ? 'Beban Kerja Hari Ini' : 'Today Workload'}
-            </span>
+            <div className="flex items-center gap-1.5 mb-0.5">
+              <span className="text-xs font-semibold text-slate-500">
+                {language === 'id' ? 'Beban Kerja Hari Ini' : "Today's Workload"}
+              </span>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang beban kerja hari ini' : "About today's workload"}
+                text={
+                  language === 'id'
+                    ? 'Menghitung persentase total durasi tugas aktif hari ini terhadap batas jam kerja Anda. Jika melebihi 90%, sistem menyarankan penyesuaian agar Anda tidak kelelahan.'
+                    : 'Measures your active task duration against your daily work hours. Above 90%, FoCient suggests gentle adjustments to prevent overload.'
+                }
+              />
+            </div>
             <div className="text-2xl font-extrabold text-slate-900 tabular-nums">
               {workloadPercent}%
             </div>
@@ -422,20 +447,24 @@ export const DashboardScreen: React.FC = () => {
             <h3 className="text-sm font-bold text-amber-900">
               {hasCollision
                 ? (language === 'id' ? 'Ada Jadwal yang Bertabrakan' : 'Schedule Overlap Detected')
+                : energyAnalysis.quietHoursConflictCount > 0
+                ? (language === 'id' ? 'Ada Tugas Masuk ke Jam Tenang' : 'Task Overlaps Quiet Hours')
+                : energyAnalysis.outsideWorkHoursCount > 0
+                ? (language === 'id' ? 'Ada Tugas di Luar Jam Kerja' : 'Task Outside Work Hours')
                 : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
-                ? (language === 'id' ? `Jadwal Belum Selaras dengan Ritme ${activeRhythm}` : `Schedule Out of Sync with ${activeRhythm}`)
+                ? (language === 'id' ? `Jadwal Belum Selaras dengan ${activeRhythmLabel}` : `Schedule Out of Sync with ${activeRhythmLabel}`)
                 : (language === 'id' ? 'Beban Hari Ini Cukup Padat' : 'Today Is Getting Full')}
             </h3>
             <p className="text-xs text-amber-800 mt-1 leading-relaxed">
               {hasCollision && overlappingTasks
                 ? (language === 'id'
-                    ? `Jadwal "${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) dan "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) bertabrakan. Yuk rapikan otomatis sesuai ritme ${activeRhythm}.`
-                    : `"${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) and "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) overlap. Auto-align your schedule with your ${activeRhythm} rhythm.`)
-                : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
+                    ? `Jadwal "${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) dan "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) bertabrakan. Anda dapat menatanya otomatis sesuai ${activeRhythmLabel}.`
+                    : `"${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) and "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) overlap. Auto-align your schedule with your ${activeRhythmLabel} rhythm.`)
+                : (energyAnalysis.quietHoursConflictCount > 0 || energyAnalysis.outsideWorkHoursCount > 0 || (energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded))
                 ? energyAnalysis.summary
                 : (language === 'id'
-                    ? `Beban kerja hari ini sudah ${workloadPercent}% dari kapasitasmu. Kamu bisa geser sebagian tugas ke besok tanpa beban.`
-                    : `Today's schedule has reached ${workloadPercent}% capacity. Consider moving a few tasks to tomorrow.`)}
+                    ? `Beban kerja hari ini sudah mencapai ${workloadPercent}% kapasitas Anda. Anda dapat menggeser sebagian tugas ke esok hari dengan tenang.`
+                    : `Today's schedule has reached ${workloadPercent}% of your capacity. Consider shifting a few tasks to tomorrow.`)}
             </p>
           </div>
 
@@ -453,7 +482,7 @@ export const DashboardScreen: React.FC = () => {
                 onClick={() => applyAutoSchedule(energyAnalysis.proposals)}
                 className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition-all"
               >
-                {language === 'id' ? 'Auto-Rapikan Sekarang' : 'Auto-Optimize Now'}
+                {language === 'id' ? 'Rapikan Otomatis' : 'Auto-Align Now'}
               </button>
             )}
             <button
@@ -461,7 +490,7 @@ export const DashboardScreen: React.FC = () => {
               onClick={() => safeNavigate('plan')}
               className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all"
             >
-              {language === 'id' ? 'Lihat Jadwal' : 'Check Schedule'}
+              {language === 'id' ? 'Lihat Jadwal' : 'View Schedule'}
             </button>
           </div>
         </div>
@@ -470,9 +499,20 @@ export const DashboardScreen: React.FC = () => {
       {/* Card 3: Top 3 Priority Tasks */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">
-            {language === 'id' ? 'Fokus Utama Hari Ini (Top 3)' : 'Today Priority Focus (Top 3)'}
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-sm font-bold text-slate-900">
+              {language === 'id' ? '3 Prioritas Utama Hari Ini' : "Today's Top 3 Focus"}
+            </h3>
+            <InfoTooltip
+              align="left"
+              label={language === 'id' ? 'Cara kerja 3 Prioritas Utama' : 'How Top 3 Focus works'}
+              text={
+                language === 'id'
+                  ? 'Menampilkan maksimal 3 tugas paling berdampak hari ini. Diurutkan otomatis berdasarkan intensitas fokus, kategori inti, keselarasan jam puncak, dan durasi agar fokus Anda tetap tajam.'
+                  : 'Highlights at most 3 highest-impact active tasks today, ranked by focus intensity, core category, peak-hour fit, and duration.'
+              }
+            />
+          </div>
 
           <button
             type="button"
@@ -486,7 +526,7 @@ export const DashboardScreen: React.FC = () => {
 
         {top3Tasks.length === 0 ? (
           <div className="p-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl">
-            {language === 'id' ? 'Belum ada tugas Top 3 hari ini.' : 'No active Top 3 tasks for today.'}
+            {language === 'id' ? 'Belum ada tugas prioritas utama hari ini.' : 'No active Top 3 tasks for today.'}
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -534,7 +574,11 @@ export const DashboardScreen: React.FC = () => {
                           {t.categoryName}
                         </span>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-50 text-rose-700">
-                          {t.focusType}
+                          {t.focusType === 'High' || t.focusType === 'Deep Focus'
+                            ? (language === 'id' ? 'Tinggi' : 'High')
+                            : t.focusType === 'Low' || t.focusType === 'Light'
+                            ? (language === 'id' ? 'Rendah' : 'Low')
+                            : (language === 'id' ? 'Sedang' : 'Medium')}
                         </span>
                         {t.isRecurring && (
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">
@@ -560,11 +604,11 @@ export const DashboardScreen: React.FC = () => {
                       {showDetailedTop3 && (
                         <div className="flex items-center gap-3 text-xs text-slate-500 mt-2">
                           <span className="tabular-nums font-medium">
-                            {t.startHourDisplay} ({t.durationMinutes}m)
+                            {t.startHourDisplay} ({t.durationMinutes} {language === 'id' ? 'menit' : 'min'})
                           </span>
                           {t.restMinutes > 0 && (
                             <span className="text-teal-600 font-medium">
-                              +{t.restMinutes}m {language === 'id' ? 'jeda istirahat' : 'rest'}
+                              +{t.restMinutes} {language === 'id' ? 'menit jeda' : 'min rest'}
                             </span>
                           )}
                         </div>
@@ -581,9 +625,20 @@ export const DashboardScreen: React.FC = () => {
       {/* Section 4: Today Timeline */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">
-            {language === 'id' ? 'Lini Masa Hari Ini' : 'Today Timeline'}
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-sm font-bold text-slate-900">
+              {language === 'id' ? 'Linimasa Hari Ini' : "Today's Timeline"}
+            </h3>
+            <InfoTooltip
+              align="left"
+              label={language === 'id' ? 'Tentang linimasa hari ini' : "About today's timeline"}
+              text={
+                language === 'id'
+                  ? 'Urutan jadwal tugas aktif Anda hari ini berdasarkan jam mulai beserta jeda istirahat di antaranya. Klik tugas untuk melihat detail atau mengubahnya.'
+                  : 'Chronological view of your scheduled tasks today with rest buffers in between. Click any task to view or edit details.'
+              }
+            />
+          </div>
           <button
             type="button"
             onClick={() => safeNavigate('tasks')}
@@ -614,7 +669,9 @@ export const DashboardScreen: React.FC = () => {
                     <div className="text-[11px] text-slate-500 flex items-center gap-2">
                       <span>{t.categoryName}</span>
                       <span>•</span>
-                      <span className="tabular-nums font-semibold">{t.durationMinutes} min</span>
+                      <span className="tabular-nums font-semibold">
+                        {t.durationMinutes} {language === 'id' ? 'menit' : 'min'}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -624,7 +681,7 @@ export const DashboardScreen: React.FC = () => {
                   <div className="flex items-center gap-3 pl-14 text-[11px] text-teal-700 font-semibold py-0.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
                     <span>
-                      {t.restMinutes} {language === 'id' ? 'Menit Jeda Istirahat' : 'Min Rest Buffer'}
+                      {t.restMinutes} {language === 'id' ? 'menit jeda istirahat' : 'min rest buffer'}
                     </span>
                   </div>
                 )}
@@ -639,9 +696,20 @@ export const DashboardScreen: React.FC = () => {
     <div className="lg:col-span-5 xl:col-span-4 space-y-6">
         {/* Card 5: Quick Add Task */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
-          <h3 className="text-sm font-bold text-slate-900">
-            {language === 'id' ? 'Tambah Cepat Tugas Hari Ini' : 'Quick Add Task to Today'}
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-sm font-bold text-slate-900">
+              {language === 'id' ? 'Tambah Cepat Tugas' : 'Quick Add Task'}
+            </h3>
+            <InfoTooltip
+              align="left"
+              label={language === 'id' ? 'Tentang tambah cepat tugas' : 'About quick add task'}
+              text={
+                language === 'id'
+                  ? 'Catat tugas baru langsung ke linimasa. Kategori yang dipilih otomatis membawa intensitas fokus bawaannya untuk menentukan prioritas dan rekomendasi jam.'
+                  : 'Add a task directly to your timeline. The chosen category provides its default focus intensity to guide priority and time suggestions.'
+              }
+            />
+          </div>
 
           <form onSubmit={handleQuickAdd} className="space-y-3.5">
             {quickError && (
@@ -713,6 +781,32 @@ export const DashboardScreen: React.FC = () => {
                   );
                 })}
               </div>
+              {quickCategory && (() => {
+                const chosenCat = userCategories.find((c) => c.name === quickCategory);
+                const catFocus = chosenCat?.focusType || 'Medium';
+                const focusLabel = getLocalizedFocusLabel(catFocus, language);
+                const isHigh = catFocus === 'High' || catFocus === 'Deep Focus';
+                const isLow = catFocus === 'Low' || catFocus === 'Light';
+                return (
+                  <p className="text-[11px] text-slate-500 mt-1.5 leading-snug">
+                    {language === 'id'
+                      ? `Intensitas bawaan kategori: ${focusLabel} — ${
+                          isHigh
+                            ? 'masuk kandidat 3 Prioritas Utama & jam puncak.'
+                            : isLow
+                            ? 'ditempatkan di luar jam puncak agar fokus inti terjaga.'
+                            : 'dijadwalkan seimbang setelah prioritas utama.'
+                        }`
+                      : `Category default intensity: ${focusLabel} — ${
+                          isHigh
+                            ? 'eligible for Top 3 Focus & peak energy hours.'
+                            : isLow
+                            ? 'placed outside peak hours to protect core focus.'
+                            : 'scheduled evenly after core priorities.'
+                        }`}
+                  </p>
+                );
+              })()}
             </div>
 
             {/* Duration selection: horizontally scrollable pills */}
@@ -748,7 +842,7 @@ export const DashboardScreen: React.FC = () => {
             <div className="grid grid-cols-2 gap-3 pt-0.5">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 mb-1" htmlFor="quick-date">
-                  {language === 'id' ? 'Tanggal (Hari Ini) *' : 'Date (Today) *'}
+                  {language === 'id' ? 'Tanggal *' : 'Date *'}
                 </label>
                 <DatePickerField
                   id="quick-date"
@@ -780,11 +874,11 @@ export const DashboardScreen: React.FC = () => {
                     className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline"
                     title={
                       language === 'id'
-                        ? `Isi jam otomatis sesuai ritme ${activeRhythm}`
-                        : `Auto-fill slot matching ${activeRhythm} rhythm`
+                        ? `Isi jam otomatis sesuai ${activeRhythmLabel}`
+                        : `Auto-fill slot matching ${activeRhythmLabel} rhythm`
                     }
                   >
-                    {language === 'id' ? 'Auto' : 'Auto'}
+                    {language === 'id' ? 'Atur Otomatis' : 'Auto-Schedule'}
                   </button>
                 </div>
                 <TimePicker24
@@ -809,8 +903,8 @@ export const DashboardScreen: React.FC = () => {
                 </span>
                 <span className="text-[11px] text-slate-500">
                   {language === 'id'
-                    ? `Sistem menyisipkan jeda ${configuredRestMinutes}m untuk memulihkan energi`
-                    : `System suggests a ${configuredRestMinutes}m buffer to sustain energy`}
+                    ? `Sistem menyisipkan jeda ${configuredRestMinutes} menit untuk memulihkan energi`
+                    : `System inserts a ${configuredRestMinutes}-min buffer to sustain energy`}
                 </span>
               </div>
               <input
@@ -826,12 +920,12 @@ export const DashboardScreen: React.FC = () => {
               <label className="flex items-center justify-between cursor-pointer">
                 <div>
                   <span className="text-xs font-semibold text-slate-800 block">
-                    {language === 'id' ? 'Tugas Berulang (Repetitif)' : 'Recurring Task (Repetitive)'}
+                    {language === 'id' ? 'Tugas Berulang' : 'Recurring Task'}
                   </span>
                   <span className="text-[11px] text-slate-500 block">
                     {language === 'id'
-                      ? 'Otomatis diulang setiap jadwal untuk menghemat waktu input'
-                      : 'Automatically repeats to reduce friction and save time'}
+                      ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisi ulang'
+                      : 'Repeats automatically on schedule to save input effort'}
                   </span>
                 </div>
                 <input
@@ -883,11 +977,22 @@ export const DashboardScreen: React.FC = () => {
         {/* Card 6: Cognitive Energy & Recovery Buffer Status */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">
-              {language === 'id' ? 'Ritme Energi Kognitif' : 'Cognitive Energy Rhythm'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-500">
+                {language === 'id' ? 'Ritme Energi Kognitif' : 'Cognitive Energy Rhythm'}
+              </span>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang ritme energi kognitif' : 'About cognitive energy rhythm'}
+                text={
+                  language === 'id'
+                    ? 'Ringkasan pengaturan ritme fokus, rentang jam kerja, dan jeda istirahat Anda. Skor keselarasan mengukur kecocokan jadwal hari ini terhadap jam puncak energi Anda.'
+                    : 'Summary of your focus rhythm, work window, and rest buffer. Alignment score tracks how well today’s tasks match your peak energy hours.'
+                }
+              />
+            </div>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-              {user?.workingRhythm || selectedRhythm || 'Steady Pacer'}
+              {activeRhythmLabel}
             </span>
           </div>
 
@@ -898,7 +1003,7 @@ export const DashboardScreen: React.FC = () => {
                 <span className="font-semibold">{language === 'id' ? 'Jeda Istirahat Otomatis' : 'Auto Rest Buffer'}</span>
               </div>
               <span className="font-bold text-slate-900 tabular-nums">
-                {configuredRestMinutes} min / task
+                {configuredRestMinutes} {language === 'id' ? 'menit / tugas' : 'min / task'}
               </span>
             </div>
 

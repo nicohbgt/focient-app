@@ -16,6 +16,7 @@ import {
   getWeekRangeBadge,
   isTaskOnDate,
 } from '../../lib/date-utils';
+import { InfoTooltip } from '../../components/primitive/InfoTooltip';
 
 const formatCardDuration = (minutes: number, lang: 'id' | 'en') => {
   const m = Math.max(0, Math.round(minutes));
@@ -186,12 +187,12 @@ export const InsightsScreen: React.FC = () => {
           </h2>
           <p className="text-xs text-slate-500">
             {language === 'id'
-              ? 'Lihat perkembangan dan ritme kerjamu dengan santai.'
-              : 'Take a relaxed look at your focus and rest rhythm.'}
+              ? 'Tinjau perkembangan fokus dan ritme kerja Anda dengan tenang.'
+              : 'Review your focus progress and work rhythm calmly.'}
           </p>
         </div>
 
-        {/* Range Switcher: Minggu Lalu / Minggu Ini */}
+        {/* Range Switcher: Pekan Lalu / Pekan Ini */}
         <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
           <button
             type="button"
@@ -202,7 +203,7 @@ export const InsightsScreen: React.FC = () => {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {language === 'id' ? 'Minggu Lalu' : 'Last Week'}
+            {language === 'id' ? 'Pekan Lalu' : 'Last Week'}
           </button>
           <button
             type="button"
@@ -213,7 +214,7 @@ export const InsightsScreen: React.FC = () => {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {language === 'id' ? 'Minggu Ini' : 'This Week'}
+            {language === 'id' ? 'Pekan Ini' : 'This Week'}
           </button>
         </div>
       </div>
@@ -223,9 +224,20 @@ export const InsightsScreen: React.FC = () => {
         {/* Card 1: Focus Hours */}
         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold uppercase tracking-wider">
-              {language === 'id' ? 'Waktu Fokus' : 'Focus Hours'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider">
+                {language === 'id' ? 'Waktu Fokus' : 'Focus Hours'}
+              </span>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang waktu fokus' : 'About focus hours'}
+                text={
+                  language === 'id'
+                    ? 'Total durasi tugas yang Anda alokasikan sepanjang pekan terpilih.'
+                    : 'Total planned task duration across the selected week.'
+                }
+              />
+            </div>
             <ClockIcon size="xs" />
           </div>
           <div className="flex items-baseline gap-1.5">
@@ -242,9 +254,20 @@ export const InsightsScreen: React.FC = () => {
         {/* Card 2: Rest Buffers */}
         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold uppercase tracking-wider">
-              {language === 'id' ? 'Jeda Istirahat' : 'Rest Buffers'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider">
+                {language === 'id' ? 'Jeda Istirahat' : 'Rest Buffers'}
+              </span>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang jeda istirahat' : 'About rest buffers'}
+                text={
+                  language === 'id'
+                    ? 'Akumulasi waktu jeda pemulihan di antara tugas agar stamina fokus tetap terjaga.'
+                    : 'Total recovery breaks scheduled between tasks to sustain cognitive energy.'
+                }
+              />
+            </div>
             <ClockIcon size="xs" />
           </div>
           <div className="flex items-baseline gap-1.5">
@@ -296,7 +319,7 @@ export const InsightsScreen: React.FC = () => {
             )}
           </div>
           <p className="text-[11px] text-violet-600 font-semibold">
-            {language === 'id' ? 'Waktu hemat dari atur jadwal' : 'Saved from reschedules'}
+            {language === 'id' ? 'Estimasi waktu yang dihemat' : 'Saved via adaptive scheduling'}
           </p>
         </div>
       </div>
@@ -307,13 +330,24 @@ export const InsightsScreen: React.FC = () => {
           <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {language === 'id' ? 'Distribusi Beban Kerja Harian' : 'Daily Workload Distribution'}
-                </h3>
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {language === 'id' ? 'Distribusi Beban Kerja Harian' : 'Daily Workload Distribution'}
+                  </h3>
+                  <InfoTooltip
+                    align="left"
+                    label={language === 'id' ? 'Tentang distribusi beban kerja harian' : 'About daily workload distribution'}
+                    text={
+                      language === 'id'
+                        ? 'Menunjukkan persentase beban tugas tiap hari dibanding batas jam kerja Anda. Arahkan kursor pada batang grafik untuk melihat detail durasi.'
+                        : 'Shows daily task load percentage against your work hour limit. Hover over any bar for exact duration details.'
+                    }
+                  />
+                </div>
                 <p className="text-xs text-slate-500">
                   {language === 'id'
-                    ? 'Beban kerja harian dibanding batas jam kerjamu'
-                    : 'Daily workload compared to your target hours'}
+                    ? 'Perbandingan beban kerja harian terhadap batas jam kerja Anda.'
+                    : 'Daily workload compared to your target work hours.'}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -377,9 +411,20 @@ export const InsightsScreen: React.FC = () => {
           <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {language === 'id' ? 'Distribusi Intensitas Tugas' : 'Task Intensity Breakdown'}
-                </h3>
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {language === 'id' ? 'Distribusi Intensitas Tugas' : 'Task Intensity Breakdown'}
+                  </h3>
+                  <InfoTooltip
+                    align="left"
+                    label={language === 'id' ? 'Tentang distribusi intensitas tugas' : 'About task intensity breakdown'}
+                    text={
+                      language === 'id'
+                        ? 'Proporsi tugas berdasarkan intensitas fokus (Rendah, Sedang, Tinggi) untuk membantu menjaga keseimbangan beban mental Anda.'
+                        : 'Breakdown of tasks by focus intensity (Low, Medium, High) to help keep your cognitive load balanced.'
+                    }
+                  />
+                </div>
                 <p className="text-xs text-slate-500">
                   {language === 'id'
                     ? 'Komposisi beban fokus dari seluruh aktivitas.'
@@ -417,7 +462,7 @@ export const InsightsScreen: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                    <span>{language === 'id' ? 'Fokus Ringan' : 'Low Focus'}</span>
+                    <span>{language === 'id' ? 'Fokus Rendah' : 'Low Focus'}</span>
                   </span>
                   <span className="text-lg font-black text-emerald-900 tabular-nums">{lowPct}%</span>
                 </div>

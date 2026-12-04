@@ -1,7 +1,6 @@
 import React from 'react';
-import { useFoCientI18n } from '../i18n/I18nContext.js';
+import { dictionaries } from '../i18n/copywriting.js';
 import { useFocient } from '../../state/focient-store.js';
-import { SparklesIcon } from '../icons/index.js';
 
 export interface ContextPreservationDialogProps {
   isOpen?: boolean;
@@ -18,15 +17,15 @@ export const ContextPreservationDialog: React.FC<ContextPreservationDialogProps>
   onDiscard: propOnDiscard,
   onCancel: propOnCancel,
 }) => {
-  const { copywriting } = useFoCientI18n();
   const store = useFocient();
+  const copywriting = dictionaries[store.language] || dictionaries.id;
 
   const isOpen = propIsOpen !== undefined ? propIsOpen : store.isPreservationDialogOpen;
   const draftTitle = propDraftTitle || store.draftContext.draftTitle;
 
-  const handleSave = propOnSave || (() => store.confirmPendingNavigation('save'));
-  const handleDiscard = propOnDiscard || (() => store.confirmPendingNavigation('discard'));
-  const handleCancel = propOnCancel || (() => store.confirmPendingNavigation('cancel'));
+  const handleSave = propOnSave || (() => void store.confirmPendingNavigation('save'));
+  const handleDiscard = propOnDiscard || (() => void store.confirmPendingNavigation('discard'));
+  const handleCancel = propOnCancel || (() => void store.confirmPendingNavigation('cancel'));
 
   if (!isOpen) return null;
 
@@ -44,9 +43,6 @@ export const ContextPreservationDialog: React.FC<ContextPreservationDialogProps>
         onClick={(e) => e.stopPropagation()}
       >
         <div className="focient-preservation-header">
-          <div className="focient-preservation-icon">
-            <SparklesIcon size="sm" />
-          </div>
           <div>
             <h3 id="preservation-dialog-title" className="focient-preservation-title">
               {copywriting.navigation.draftPreservationTitle}
@@ -64,13 +60,6 @@ export const ContextPreservationDialog: React.FC<ContextPreservationDialogProps>
         </p>
 
         <div className="focient-preservation-actions">
-          <button
-            type="button"
-            className="focient-btn focient-btn--ghost focient-btn--sm"
-            onClick={handleCancel}
-          >
-            {copywriting.navigation.draftPreservationCancel}
-          </button>
           <button
             type="button"
             className="focient-btn focient-btn--secondary focient-btn--sm"

@@ -30,7 +30,7 @@ export const LoginScreen: React.FC = () => {
       return;
     }
     if (!password) {
-      setError(language === 'id' ? 'Masukkan kata sandi kamu' : 'Please enter your password');
+      setError(language === 'id' ? 'Masukkan kata sandi Anda' : 'Please enter your password');
       return;
     }
 
@@ -76,7 +76,7 @@ export const LoginScreen: React.FC = () => {
           </h1>
           <p className="text-sm text-slate-500 font-normal leading-relaxed">
             {language === 'id'
-              ? 'Masuk untuk kelola fokus dan jadwal harianmu.'
+              ? 'Masuk untuk mengelola fokus dan jadwal harian Anda.'
               : 'Log in to manage your daily focus and schedule.'}
           </p>
         </div>

@@ -6,6 +6,41 @@ import {
 export type EnergyRhythmType = 'Early Bird' | 'Steady Pacer' | 'Night Owl';
 export type SchedulingStyleType = 'Structured' | 'Flexible';
 
+/**
+ * Pure localized display label for Daily Energy Rhythm.
+ * Keeps canonical DB identifiers ('Early Bird' | 'Steady Pacer' | 'Night Owl')
+ * while preventing English leakage when UI language is Indonesian.
+ */
+export function getLocalizedRhythmLabel(
+  rhythm?: string | null,
+  language: 'id' | 'en' = 'id'
+): string {
+  const norm = normalizeRhythm(rhythm);
+  if (language === 'id') {
+    if (norm === 'Early Bird') return 'Ritme Pagi';
+    if (norm === 'Night Owl') return 'Ritme Malam';
+    return 'Ritme Stabil';
+  }
+  return norm;
+}
+
+/**
+ * Pure localized display label for Task / Category Focus Intensity.
+ */
+export function getLocalizedFocusLabel(
+  focusType?: string | null,
+  language: 'id' | 'en' = 'id'
+): string {
+  const norm = (focusType || 'Medium').toLowerCase();
+  if (norm === 'high' || norm === 'deep focus') {
+    return language === 'id' ? 'Tinggi' : 'High';
+  }
+  if (norm === 'low' || norm === 'light') {
+    return language === 'id' ? 'Rendah' : 'Low';
+  }
+  return language === 'id' ? 'Sedang' : 'Medium';
+}
+
 export interface SchedulableTaskInput {
   id: string;
   title: string;
@@ -58,7 +93,15 @@ export interface AutoScheduleProposalItem {
   proposedStart: string;
   proposedEnd: string;
   changed: boolean;
-  reasonType: 'collision' | 'energy_alignment' | 'quiet_hours' | 'backlog_placement' | 'optimal';
+  priorityAction: 'prioritized' | 'balanced' | 'deferred';
+  reasonType:
+    | 'collision'
+    | 'energy_alignment'
+    | 'quiet_hours'
+    | 'outside_work_hours'
+    | 'style_pacing'
+    | 'backlog_placement'
+    | 'optimal';
   reason: string;
 }
 
@@ -70,6 +113,9 @@ export interface EnergyScheduleAnalysis {
   collisionCount: number;
   misalignedHighFocusCount: number;
   quietHoursConflictCount: number;
+  outsideWorkHoursCount: number;
+  styleMismatchCount: number;
+  deferredCount: number;
   needsOptimization: boolean;
   proposals: AutoScheduleProposalItem[];
   changedProposals: AutoScheduleProposalItem[];
@@ -269,13 +315,27 @@ export function computeEnergyAlignmentScore(
   collisionCount: number;
   misalignedHighFocusCount: number;
   quietHoursConflictCount: number;
+  outsideWorkHoursCount: number;
+  styleMismatchCount: number;
 } {
   const active = tasks.filter((t) => !t.isBacklog && t.status !== 'completed');
   if (active.length === 0) {
-    return { score: 100, collisionCount: 0, misalignedHighFocusCount: 0, quietHoursConflictCount: 0 };
+    return {
+      score: 100,
+      collisionCount: 0,
+      misalignedHighFocusCount: 0,
+      quietHoursConflictCount: 0,
+      outsideWorkHoursCount: 0,
+      styleMismatchCount: 0,
+    };
   }
 
   const profile = getEnergyRhythmProfile(options.rhythm, options.workHourStart, options.workHourEnd);
+  const style = normalizeSchedulingStyle(options.schedulingStyle);
+  const workStart = parseTime24ToMinutes(options.workHourStart) ?? 9 * 60;
+  const rawWorkEnd = parseTime24ToMinutes(options.workHourEnd) ?? 17 * 60;
+  const workEnd = rawWorkEnd > workStart ? rawWorkEnd : Math.min(23 * 60 + 45, workStart + 480);
+
   const parsed = active
     .map((t) => {
       const startMin = parseTime24ToMinutes(t.startHourDisplay);
@@ -292,7 +352,9 @@ export function computeEnergyAlignmentScore(
   let collisionCount = 0;
   let misalignedHighFocusCount = 0;
   let quietHoursConflictCount = 0;
-  let invalidTimeCount = active.length - parsed.length;
+  let outsideWorkHoursCount = 0;
+  let styleMismatchCount = 0;
+  const invalidTimeCount = active.length - parsed.length;
 
   for (let i = 0; i < parsed.length; i++) {
     const cur = parsed[i];
@@ -303,6 +365,20 @@ export function computeEnergyAlignmentScore(
       if (next.startMin < cur.startMin + cur.duration) {
         collisionCount++;
       }
+      // Flexible style check: back-to-back High-focus tasks when low/medium tasks exist
+      if (
+        style === 'Flexible' &&
+        isHighFocusTask(cur.task) &&
+        isHighFocusTask(next.task) &&
+        parsed.some((p) => !isHighFocusTask(p.task))
+      ) {
+        styleMismatchCount++;
+      }
+    }
+
+    // Check Work Hours boundaries (startHour .. endHour)
+    if (cur.startMin < workStart || cur.startMin + cur.duration > workEnd) {
+      outsideWorkHoursCount++;
     }
 
     // Check Quiet Hours violation
@@ -329,17 +405,32 @@ export function computeEnergyAlignmentScore(
       if (!inPeak) {
         misalignedHighFocusCount++;
       }
+    } else if (style === 'Structured' && isLowFocusTask(cur.task)) {
+      // Structured style check: low-focus task occupying peak window while high-focus tasks exist
+      const inPeak = cur.startMin >= profile.peakStartMin && cur.startMin < profile.peakEndMin;
+      if (inPeak && parsed.some((p) => isHighFocusTask(p.task))) {
+        styleMismatchCount++;
+      }
     }
   }
 
-  let penalty =
+  const penalty =
     collisionCount * 28 +
     quietHoursConflictCount * 25 +
     misalignedHighFocusCount * 18 +
+    outsideWorkHoursCount * 16 +
+    styleMismatchCount * 10 +
     invalidTimeCount * 25;
 
   const score = Math.max(15, Math.min(100, 100 - penalty));
-  return { score, collisionCount, misalignedHighFocusCount, quietHoursConflictCount };
+  return {
+    score,
+    collisionCount,
+    misalignedHighFocusCount,
+    quietHoursConflictCount,
+    outsideWorkHoursCount,
+    styleMismatchCount,
+  };
 }
 
 /**
@@ -353,6 +444,7 @@ export function generateEnergyAlignedSchedule(
 ): EnergyScheduleAnalysis {
   const lang = options.language || 'id';
   const profile = getEnergyRhythmProfile(options.rhythm, options.workHourStart, options.workHourEnd);
+  const localizedRhythm = getLocalizedRhythmLabel(profile.rhythm, lang);
   const style = normalizeSchedulingStyle(options.schedulingStyle);
   const defaultRest = options.defaultRestMinutes ?? 10;
 
@@ -372,6 +464,9 @@ export function generateEnergyAlignedSchedule(
       collisionCount: 0,
       misalignedHighFocusCount: 0,
       quietHoursConflictCount: 0,
+      outsideWorkHoursCount: 0,
+      styleMismatchCount: 0,
+      deferredCount: 0,
       needsOptimization: false,
       proposals: [],
       changedProposals: [],
@@ -446,15 +541,19 @@ export function generateEnergyAlignedSchedule(
     const duration = Math.max(5, task.durationMinutes || 25);
     const rest = task.needRestAfter === false ? 0 : (task.restMinutes ?? defaultRest);
 
-    // Preferred search ranges per tier and Daily Energy Rhythm
+    // Preferred search ranges per tier, Daily Energy Rhythm, Scheduling Style, and Work Hours
     const ranges: Array<[number, number]> = [];
     if (tier === 'high') {
-      // High focus tasks strictly prefer Peak Energy Window first
+      // High focus tasks strictly prefer Peak Energy Window inside Work Hours first
       ranges.push([profile.peakStartMin, profile.peakEndMin]);
       ranges.push([workStart, workEnd]);
       ranges.push([Math.max(6 * 60, workStart - 60), 23 * 60 + 45]);
     } else if (tier === 'medium') {
-      if (profile.rhythm === 'Night Owl') {
+      if (style === 'Flexible') {
+        // Flexible interleaves medium tasks right after peak high blocks within work hours
+        ranges.push([profile.peakStartMin, workEnd]);
+        ranges.push([workStart, workEnd]);
+      } else if (profile.rhythm === 'Night Owl') {
         ranges.push([workStart, profile.peakStartMin]);
         ranges.push([profile.peakStartMin, workEnd]);
       } else {
@@ -464,7 +563,10 @@ export function generateEnergyAlignedSchedule(
       ranges.push([Math.max(6 * 60, workStart), 23 * 60 + 45]);
     } else {
       // Low intensity tasks go outside peak hours first so peak energy stays protected
-      if (profile.rhythm === 'Early Bird') {
+      if (style === 'Flexible') {
+        ranges.push([profile.peakStartMin, workEnd]);
+        ranges.push([workStart, workEnd]);
+      } else if (profile.rhythm === 'Early Bird') {
         ranges.push([profile.peakEndMin, workEnd]);
         ranges.push([workStart, workEnd]);
       } else if (profile.rhythm === 'Night Owl') {
@@ -511,18 +613,30 @@ export function generateEnergyAlignedSchedule(
     const proposedStart = formatMinutesToTime24(chosenStart);
     const proposedEnd = formatMinutesToTime24(chosenStart + duration);
     const changed = prevMin === null || prevMin === undefined || prevMin !== chosenStart;
+    const exceedsWorkWindow = chosenStart < workStart || chosenStart + duration > workEnd;
+
+    const priorityAction: AutoScheduleProposalItem['priorityAction'] =
+      exceedsWorkWindow && tier !== 'high'
+        ? 'deferred'
+        : tier === 'high'
+        ? 'prioritized'
+        : 'balanced';
 
     let reasonType: AutoScheduleProposalItem['reasonType'] = 'optimal';
     let reason =
       lang === 'id'
-        ? `Sudah selaras dengan ritme ${profile.rhythm}`
-        : `Already aligned with your ${profile.rhythm} rhythm`;
+        ? `Sudah selaras dengan ${localizedRhythm}`
+        : `Already aligned with your ${localizedRhythm} rhythm`;
 
     if (changed) {
       const collided = hadCollision(task);
       const quietViolated =
         Boolean(options.quietHourEnabled && options.quietHourStart && options.quietHourEnd && prevMin !== null && prevMin !== undefined) &&
         isTimeOverlappingQuietHours(prevFormatted, duration, options.quietHourStart, options.quietHourEnd, true);
+      const wasOutsideWorkHours =
+        prevMin !== null &&
+        prevMin !== undefined &&
+        (prevMin < workStart || prevMin + duration > workEnd);
 
       if (quietViolated) {
         reasonType = 'quiet_hours';
@@ -530,24 +644,36 @@ export function generateEnergyAlignedSchedule(
           lang === 'id'
             ? `Dipindah keluar dari Jam Tenang (${options.quietHourStart} - ${options.quietHourEnd}) ke ${proposedStart}`
             : `Moved out of Quiet Hours (${options.quietHourStart} - ${options.quietHourEnd}) to ${proposedStart}`;
+      } else if (exceedsWorkWindow && priorityAction === 'deferred') {
+        reasonType = 'outside_work_hours';
+        reason =
+          lang === 'id'
+            ? `Melebihi batas jam kerja (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}); disarankan dikesampingkan ke esok hari`
+            : `Exceeds daily work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}); recommended to defer to tomorrow`;
+      } else if (wasOutsideWorkHours && !exceedsWorkWindow) {
+        reasonType = 'outside_work_hours';
+        reason =
+          lang === 'id'
+            ? `Ditarik masuk ke rentang jam kerja aktif (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}) pada ${proposedStart}`
+            : `Moved inside active work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}) at ${proposedStart}`;
       } else if (collided) {
         reasonType = 'collision';
         reason =
           lang === 'id'
-            ? `Digeser ke ${proposedStart} agar bebas tabrakan dengan jeda istirahat ${rest}m`
-            : `Shifted to ${proposedStart} to resolve overlap and keep a ${rest}m recovery buffer`;
+            ? `Digeser ke ${proposedStart} agar tidak bertabrakan, dengan jeda istirahat ${rest} menit`
+            : `Shifted to ${proposedStart} to resolve overlap with a ${rest}-min recovery buffer`;
       } else if (tier === 'high') {
         reasonType = 'energy_alignment';
         reason =
           lang === 'id'
-            ? `Diprioritaskan ke jam puncak ${profile.rhythm} (${profile.peakLabel}) untuk fokus tinggi`
-            : `Prioritized into your ${profile.rhythm} peak window (${profile.peakLabel}) for deep focus`;
+            ? `Didahulukan ke jam puncak ${localizedRhythm} (${profile.peakLabel}) untuk fokus tinggi`
+            : `Prioritized into your ${localizedRhythm} peak window (${profile.peakLabel}) for high focus`;
       } else {
-        reasonType = 'energy_alignment';
+        reasonType = style === 'Flexible' ? 'style_pacing' : 'energy_alignment';
         reason =
           lang === 'id'
-            ? `Diatur ke slot ${proposedStart} (${style === 'Flexible' ? 'ritme fleksibel' : 'di luar jam puncak'}) untuk menjaga energi`
-            : `Placed at ${proposedStart} (${style === 'Flexible' ? 'flexible pacing' : 'outside peak window'}) to protect peak focus`;
+            ? `Ditempatkan pada ${proposedStart} (${style === 'Flexible' ? 'selingan gaya Fleksibel' : 'di luar jam puncak'}) agar energi fokus utama tetap terjaga`
+            : `Placed at ${proposedStart} (${style === 'Flexible' ? 'Flexible pacing' : 'outside peak window'}) to protect primary focus energy`;
       }
     }
 
@@ -563,6 +689,7 @@ export function generateEnergyAlignedSchedule(
       proposedStart,
       proposedEnd,
       changed,
+      priorityAction,
       reasonType,
       reason,
     });
@@ -578,33 +705,46 @@ export function generateEnergyAlignedSchedule(
 
   const projectedStats = computeEnergyAlignmentScore(simulatedTasks, options);
   const changedProposals = proposals.filter((p) => p.changed);
+  const deferredCount = proposals.filter((p) => p.priorityAction === 'deferred').length;
   const needsOptimization =
     currentStats.collisionCount > 0 ||
     currentStats.quietHoursConflictCount > 0 ||
+    currentStats.outsideWorkHoursCount > 0 ||
     currentStats.misalignedHighFocusCount > 0 ||
+    currentStats.styleMismatchCount > 0 ||
     (changedProposals.length > 0 && projectedStats.score > currentStats.score);
 
   let summary = '';
   if (currentStats.collisionCount > 0) {
     summary =
       lang === 'id'
-        ? `Ditemukan ${currentStats.collisionCount} tabrakan jadwal. Mesin ${profile.rhythm} siap merapikan ${changedProposals.length} tugas secara otomatis.`
-        : `Detected ${currentStats.collisionCount} schedule overlap(s). Your ${profile.rhythm} engine can automatically rebalance ${changedProposals.length} task(s).`;
+        ? `Ditemukan ${currentStats.collisionCount} jadwal yang bertabrakan. Sistem ${localizedRhythm} siap menata ulang ${changedProposals.length} tugas secara otomatis.`
+        : `Detected ${currentStats.collisionCount} schedule overlap(s). Your ${localizedRhythm} engine can automatically rebalance ${changedProposals.length} task(s).`;
+  } else if (currentStats.quietHoursConflictCount > 0) {
+    summary =
+      lang === 'id'
+        ? `${currentStats.quietHoursConflictCount} tugas masuk ke Jam Tenang (${options.quietHourStart} - ${options.quietHourEnd}). Terapkan penjadwalan otomatis untuk melindungi waktu istirahat Anda.`
+        : `${currentStats.quietHoursConflictCount} task(s) overlap with Quiet Hours (${options.quietHourStart} - ${options.quietHourEnd}). Apply auto-schedule to protect your rest window.`;
+  } else if (currentStats.outsideWorkHoursCount > 0) {
+    summary =
+      lang === 'id'
+        ? `${currentStats.outsideWorkHoursCount} tugas berada di luar jam kerja (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Optimalkan agar prioritas utama tetap tertangani dalam batas kerja sehat.`
+        : `${currentStats.outsideWorkHoursCount} task(s) fall outside your work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Optimize to keep key priorities inside healthy boundaries.`;
   } else if (currentStats.misalignedHighFocusCount > 0) {
     summary =
       lang === 'id'
-        ? `${currentStats.misalignedHighFocusCount} tugas fokus tinggi berada di luar jam puncak ${profile.rhythm} (${profile.peakLabel}). Optimalkan untuk skor keselarasan ${projectedStats.score}%.`
-        : `${currentStats.misalignedHighFocusCount} high-focus task(s) fall outside your ${profile.rhythm} peak window (${profile.peakLabel}). Optimize to reach ${projectedStats.score}% alignment.`;
+        ? `${currentStats.misalignedHighFocusCount} tugas fokus tinggi berada di luar jam puncak ${localizedRhythm} (${profile.peakLabel}). Optimalkan untuk mencapai keselarasan ${projectedStats.score}%.`
+        : `${currentStats.misalignedHighFocusCount} high-focus task(s) fall outside your ${localizedRhythm} peak window (${profile.peakLabel}). Optimize to reach ${projectedStats.score}% alignment.`;
   } else if (changedProposals.length > 0) {
     summary =
       lang === 'id'
-        ? `Jadwal dapat dirapikan lebih selaras dengan gaya ${style === 'Flexible' ? 'Fleksibel' : 'Terstruktur'} dan ritme ${profile.rhythm}.`
-        : `Schedule can be tuned closer to your ${style} style and ${profile.rhythm} rhythm.`;
+        ? `Jadwal dapat ditata lebih selaras dengan gaya ${style === 'Flexible' ? 'Fleksibel' : 'Terstruktur'} dan ${localizedRhythm}.`
+        : `Schedule can be tuned closer to your ${style} style and ${localizedRhythm} rhythm.`;
   } else {
     summary =
       lang === 'id'
-        ? `Jadwal hari ini sudah selaras penuh (${currentStats.score}%) dengan ritme ${profile.rhythm}.`
-        : `Today's schedule is fully aligned (${currentStats.score}%) with your ${profile.rhythm} rhythm.`;
+        ? `Jadwal hari ini sudah selaras penuh (${currentStats.score}%) dengan ${localizedRhythm} dan batas kerja Anda.`
+        : `Today's schedule is fully aligned (${currentStats.score}%) with your ${localizedRhythm} rhythm and work boundaries.`;
   }
 
   return {
@@ -615,6 +755,9 @@ export function generateEnergyAlignedSchedule(
     collisionCount: currentStats.collisionCount,
     misalignedHighFocusCount: currentStats.misalignedHighFocusCount,
     quietHoursConflictCount: currentStats.quietHoursConflictCount,
+    outsideWorkHoursCount: currentStats.outsideWorkHoursCount,
+    styleMismatchCount: currentStats.styleMismatchCount,
+    deferredCount,
     needsOptimization,
     proposals,
     changedProposals,

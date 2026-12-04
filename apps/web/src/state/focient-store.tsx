@@ -728,15 +728,45 @@ interface FocientContextType {
   draftContext: {
     isDirty: boolean;
     draftTitle?: string;
-    onSaveDraft?: () => void;
+    onSaveDraft?: () => Promise<boolean> | void;
+    onDiscardDraft?: () => void;
     pendingNavTab?: ActiveNavTab | null;
   };
-  setDraftContext: (ctx: { isDirty: boolean; draftTitle?: string; onSaveDraft?: () => void; pendingNavTab?: ActiveNavTab | null } | ((prev: { isDirty: boolean; draftTitle?: string; onSaveDraft?: () => void; pendingNavTab?: ActiveNavTab | null }) => { isDirty: boolean; draftTitle?: string; onSaveDraft?: () => void; pendingNavTab?: ActiveNavTab | null })) => void;
+  setDraftContext: (
+    ctx:
+      | {
+          isDirty: boolean;
+          draftTitle?: string;
+          onSaveDraft?: () => Promise<boolean> | void;
+          onDiscardDraft?: () => void;
+          pendingNavTab?: ActiveNavTab | null;
+        }
+      | ((prev: {
+          isDirty: boolean;
+          draftTitle?: string;
+          onSaveDraft?: () => Promise<boolean> | void;
+          onDiscardDraft?: () => void;
+          pendingNavTab?: ActiveNavTab | null;
+        }) => {
+          isDirty: boolean;
+          draftTitle?: string;
+          onSaveDraft?: () => Promise<boolean> | void;
+          onDiscardDraft?: () => void;
+          pendingNavTab?: ActiveNavTab | null;
+        })
+  ) => void;
   isPreservationDialogOpen: boolean;
   setIsPreservationDialogOpen: (open: boolean) => void;
-  safeNavigate: (tab: ActiveNavTab) => void;
+  safeNavigate: (tab: ActiveNavTab, event?: { preventDefault: () => void }) => void;
   registerRouteNavigator: (fn: ((path: string) => void) | null) => void;
-  confirmPendingNavigation: (action: 'save' | 'discard' | 'cancel') => void;
+  confirmPendingNavigation: (action: 'save' | 'discard' | 'cancel') => Promise<void>;
+
+  // Display Preferences & Theme Engine (Zero-Neon Calm Light / Dark / System)
+  themeMode: 'light' | 'dark' | 'system';
+  resolvedTheme: 'light' | 'dark';
+  themePreset: string;
+  setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
+  setThemePreset: (preset: string) => void;
 
   // Real-Time Data & Database Sync
   dbSyncStatus: 'connected' | 'syncing' | 'offline';
@@ -4574,16 +4604,73 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     };
   }, [tasks, selectedCalendarDay, backlogTasks.length, rebalanceProposal, rescheduleAlertResolved, rescheduleAlertDismissed, weeklyWorkloads, unreadNotificationCount]);
 
+  // Display Preferences & Theme Engine (Zero-Neon Calm Light / Dark / System)
+  const [themeMode, setThemeModeState] = useState<'light' | 'dark' | 'system'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('focient-theme');
+      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+    }
+    return 'light';
+  });
+  const [themePreset, setThemePresetState] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('focient-theme-preset') || 'calm-default';
+    }
+    return 'calm-default';
+  });
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
+
+  const applyThemeToDom = useCallback((mode: 'light' | 'dark' | 'system') => {
+    if (typeof window === 'undefined') return;
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const effective: 'light' | 'dark' = mode === 'dark' || (mode === 'system' && prefersDark) ? 'dark' : 'light';
+    const root = document.documentElement;
+    if (effective === 'dark') {
+      root.setAttribute('data-theme', 'dark');
+      root.classList.add('dark');
+    } else {
+      root.removeAttribute('data-theme');
+      root.classList.remove('dark');
+    }
+    setResolvedTheme(effective);
+  }, []);
+
+  useEffect(() => {
+    applyThemeToDom(themeMode);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('focient-theme', themeMode);
+      if (themeMode === 'system' && window.matchMedia) {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const listener = () => applyThemeToDom('system');
+        mq.addEventListener?.('change', listener);
+        return () => mq.removeEventListener?.('change', listener);
+      }
+    }
+  }, [themeMode, applyThemeToDom]);
+
+  const setThemeMode = useCallback((mode: 'light' | 'dark' | 'system') => {
+    setThemeModeState(mode);
+  }, []);
+
+  const setThemePreset = useCallback((preset: string) => {
+    setThemePresetState(preset);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('focient-theme-preset', preset);
+    }
+  }, []);
+
   // Context Preservation & Safe Navigation
   const [draftContext, setDraftContext] = useState<{
     isDirty: boolean;
     draftTitle?: string;
-    onSaveDraft?: () => void;
+    onSaveDraft?: () => Promise<boolean> | void;
+    onDiscardDraft?: () => void;
     pendingNavTab?: ActiveNavTab | null;
   }>({
     isDirty: false,
     draftTitle: undefined,
     onSaveDraft: undefined,
+    onDiscardDraft: undefined,
     pendingNavTab: null,
   });
 
@@ -4618,8 +4705,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const safeNavigate = useCallback(
-    (tab: ActiveNavTab) => {
+    (tab: ActiveNavTab, event?: { preventDefault: () => void }) => {
       if (draftContext.isDirty) {
+        event?.preventDefault();
         setDraftContext((prev) => ({ ...prev, pendingNavTab: tab }));
         setIsPreservationDialogOpen(true);
       } else {
@@ -4631,32 +4719,46 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   );
 
   const confirmPendingNavigation = useCallback(
-    (action: 'save' | 'discard' | 'cancel') => {
+    async (action: 'save' | 'discard' | 'cancel') => {
       if (action === 'save') {
+        const targetTab = draftContext.pendingNavTab;
         if (draftContext.onSaveDraft) {
-          draftContext.onSaveDraft();
+          await draftContext.onSaveDraft();
+        } else {
+          showToast(
+            language === 'id' ? 'Perubahan berhasil disimpan.' : 'Changes saved successfully.',
+            'success'
+          );
         }
-        showToast(
-          language === 'id' ? 'Draf berhasil disimpan dengan aman' : 'Draft safely saved',
-          'success'
-        );
-        if (draftContext.pendingNavTab) {
-          setActiveNavTab(draftContext.pendingNavTab);
-          navigateToTabRoute(draftContext.pendingNavTab);
-        }
-        setDraftContext({ isDirty: false, draftTitle: undefined, onSaveDraft: undefined, pendingNavTab: null });
+        setDraftContext({
+          isDirty: false,
+          draftTitle: undefined,
+          onSaveDraft: undefined,
+          onDiscardDraft: undefined,
+          pendingNavTab: null,
+        });
         setIsPreservationDialogOpen(false);
+        if (targetTab) {
+          setActiveNavTab(targetTab);
+          navigateToTabRoute(targetTab);
+        }
       } else if (action === 'discard') {
-        showToast(
-          language === 'id' ? 'Perubahan draf dibatalkan' : 'Draft changes discarded',
-          'info'
-        );
-        if (draftContext.pendingNavTab) {
-          setActiveNavTab(draftContext.pendingNavTab);
-          navigateToTabRoute(draftContext.pendingNavTab);
+        const targetTab = draftContext.pendingNavTab;
+        if (draftContext.onDiscardDraft) {
+          draftContext.onDiscardDraft();
         }
-        setDraftContext({ isDirty: false, draftTitle: undefined, onSaveDraft: undefined, pendingNavTab: null });
+        setDraftContext({
+          isDirty: false,
+          draftTitle: undefined,
+          onSaveDraft: undefined,
+          onDiscardDraft: undefined,
+          pendingNavTab: null,
+        });
         setIsPreservationDialogOpen(false);
+        if (targetTab) {
+          setActiveNavTab(targetTab);
+          navigateToTabRoute(targetTab);
+        }
       } else {
         setDraftContext((prev) => ({ ...prev, pendingNavTab: null }));
         setIsPreservationDialogOpen(false);
@@ -4827,6 +4929,13 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         safeNavigate,
         registerRouteNavigator,
         confirmPendingNavigation,
+
+        // Display Preferences & Theme Engine
+        themeMode,
+        resolvedTheme,
+        themePreset,
+        setThemeMode,
+        setThemePreset,
 
         // Real-Time Data & Database Sync
         dbSyncStatus,

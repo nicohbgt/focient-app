@@ -191,7 +191,7 @@ export interface SideNavItem {
   badgeCount?: number;
   shortcutHint?: string;
   href?: string;
-  onClick?: () => void;
+  onClick?: (e?: React.MouseEvent) => void;
 }
 
 export interface SideNavBarProps {

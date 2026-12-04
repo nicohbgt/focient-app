@@ -225,4 +225,32 @@ Berdasarkan hasil pengujian langsung pada branch `staging`, dilakukan perbaikan 
 | `npm run build` | Lulus | Build produksi Next.js 16 + Server TypeScript + Prisma Client sukses tanpa error |
 | `npm run smoke` | Lulus | Verifikasi artefak build, guardrail bebas rasa bersalah, dan boot server `/health` (`status: UP`) lolos |
 
+---
+
+## Revisi 3 (3 Desember 2026 — Refactoring UX Writing, Konsistensi Bahasa & Penghapusan Banner Redundan)
+
+### 1. Penghapusan Kartu Peringatan Redundan di Pengaturan
+- **Bagian yang Diubah:** `apps/web/src/screens/settings/SettingsScreen.tsx`
+- **Perubahan:**
+  - Menghapus kartu/banner amber di bawah header *Pengaturan Ruang Kerja* (`"Kamu memiliki perubahan pengaturan yang belum disimpan..."` + tombol `Batalkan` & `Simpan Sekarang`) karena redundan dengan header *Pengaturan Ruang Kerja* yang sudah menampilkan badge amber `Perubahan belum disimpan`, tombol `Batalkan`, dan tombol utama `Simpan Perubahan`.
+  - Perlindungan navigasi lintas halaman (`ContextPreservationDialog` via `setDraftContext`) dan peringatan tutup/muat ulang tab (`beforeunload`) tetap aktif penuh.
+
+### 2. Standarisasi UX Writing, Tata Bahasa & Konsistensi Istilah Lintas Aplikasi
+- **Prinsip Utama yang Diterapkan:**
+  1. **Sapaan Tunggal Konsisten (`Anda`):** Menyeragamkan seluruh sapaan Bahasa Indonesia dari campuran informal (`kamu`, `-mu`, `biar`, `kasih tahu`, `yuk`, `dulu ya`, `bikin`) menjadi **`Anda`** yang hangat, tenang, sopan, dan profesional di seluruh alur aplikasi (Landing Page, Autentikasi, Onboarding 1–5, Beranda, Rencana Hari Ini, Daftar Tugas, Modal Tugas, Refleksi, Penyesuaian Jadwal, Notifikasi, dan Pengaturan).
+  2. **Penghapusan Bahasa Campur (*Gado-Gado*) & Penyesuaian KBBI/PUEBI:**
+     - `Lini Masa Hari Ini` -> `Linimasa Hari Ini` (KBBI baku, selaras dengan kamus i18n).
+     - `Setelan` (bottom nav mobile) -> `Pengaturan` (seragam dengan sidebar dan header).
+     - `Pusat Pemberitahuan` -> `Notifikasi` (seragam dengan tab Pengaturan & header panel).
+     - `Generate & Terapkan Jadwal Otomatis` -> `Terapkan Jadwal Otomatis`; `Auto` -> `Otomatis`; `Auto-Rapikan Sekarang` -> `Rapikan Otomatis`; `Auto-Atur Jam` -> `Atur Jam Otomatis`.
+     - Satuan waktu terlokalisasi penuh: `min / task` -> `menit / tugas` (ID), `h` / `d lalu` -> `jam lalu` / `hari lalu` (ID), `10m Buffer` / `None` -> `10 menit` / `Tidak ada` (ID), serta badge intensitas `High`/`Medium`/`Low` di Beranda dan Rencana Hari Ini diterjemahkan konsisten ke `Tinggi`/`Sedang`/`Rendah`.
+     - Menghapus pleonasme `Tugas Berulang (Repetitif)` -> `Tugas Berulang` dan `Jam Tenang (Quiet Hours)` -> `Jam Tenang`.
+  3. **Perbaikan Tata Bahasa Inggris & Konteks Dialog:**
+     - Memperbaiki typo `Occupancy / Role` -> `Occupation / Role` di Pengaturan.
+     - Memperbaiki frasa kaku: `Input in here!` -> `Enter task name...`, `Keep The Schedule` -> `Keep Current Schedule`, `Your Planning` -> `Today's Plan`, `Today Workload` -> `Today's Workload`, `Need to Rest After Task` -> `Rest Buffer After Task`.
+     - Menyesuaikan teks `ContextPreservationDialog` pada `apps/web/src/components/i18n/copywriting.ts` agar bersifat netral konteks (`Perubahan Belum Tersimpan` / `Unsaved Changes`) sehingga tepat saat dipicu baik dari Pengaturan maupun Rencana.
+  4. **Bahasa Empatik Bebas Rasa Bersalah (*Guilt-Free*):**
+     - Mengganti istilah bernuansa hukuman/teknis (`Gagal sinkronisasi`, `Gagal menambah kategori`, `buffer istirahat tanpa penalti`, `Algoritma Ripple Shift`) menjadi bahasa yang tenang dan suportif (`Belum tersinkronisasi, silakan simpan ulang`, `Kategori belum dapat ditambahkan`, `jeda istirahat tanpa rasa bersalah`, `Sistem penyesuaian adaptif`).
+
+
 

@@ -117,7 +117,7 @@ export const TaskDetailModal: React.FC = () => {
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editTitle.trim()) {
-      setEditError(language === 'id' ? 'Nama tugas tidak boleh kosong' : 'Task title cannot be empty');
+      setEditError(language === 'id' ? 'Nama tugas wajib diisi' : 'Task name is required');
       return;
     }
     if (!editCategory) {
@@ -184,7 +184,7 @@ export const TaskDetailModal: React.FC = () => {
               </h3>
               <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
                 {language === 'id'
-                  ? `Tugas "${task.title}" akan dihapus dari jadwalmu. Kamu tetap bisa menambahkannya lagi nanti jika dibutuhkan.`
+                  ? `Tugas "${task.title}" akan dihapus dari jadwal Anda. Anda tetap dapat menambahkannya kembali kapan saja.`
                   : `"${task.title}" will be removed from your schedule. You can always add it back later if needed.`}
               </p>
             </div>
@@ -211,7 +211,7 @@ export const TaskDetailModal: React.FC = () => {
           <>
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-lg font-bold text-slate-900">
-                {language === 'id' ? 'Ubah Tugas' : 'Edit Your Task'}
+                {language === 'id' ? 'Ubah Tugas' : 'Edit Task'}
               </h2>
               <button
                 type="button"
@@ -414,7 +414,7 @@ export const TaskDetailModal: React.FC = () => {
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>
                     <span className="font-semibold text-slate-800 block">
-                      {language === 'id' ? 'Tugas Dalam Backlog' : 'Backlog Task'}
+                      {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save to Backlog'}
                     </span>
                     <span className="text-[11px] text-slate-500">
                       {language === 'id' ? 'Simpan untuk nanti tanpa jadwal pasti' : 'Save for later without fixed scheduling'}
@@ -434,10 +434,10 @@ export const TaskDetailModal: React.FC = () => {
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>
                     <span className="font-semibold text-slate-800 block">
-                      {language === 'id' ? 'Butuh Istirahat Setelah Tugas' : 'Need to Rest After Task'}
+                      {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Buffer After Task'}
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      {language === 'id' ? 'Beri jeda istirahat setelah tugas untuk pulihkan energi' : 'System suggests a buffer to sustain energy'}
+                      {language === 'id' ? 'Sisipkan jeda istirahat setelah tugas untuk memulihkan energi' : 'Insert a rest buffer after the task to sustain energy'}
                     </span>
                   </div>
                   <input
@@ -479,10 +479,10 @@ export const TaskDetailModal: React.FC = () => {
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>
                     <span className="font-semibold text-slate-800 block">
-                      {language === 'id' ? 'Tugas Berulang (Repetitif)' : 'Recurring Task (Repetitive)'}
+                      {language === 'id' ? 'Tugas Berulang' : 'Recurring Task'}
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      {language === 'id' ? 'Ulangi tugas secara otomatis tanpa perlu input manual' : 'Automatically repeats without manual re-entry to reduce cognitive fatigue'}
+                      {language === 'id' ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisi ulang' : 'Repeats automatically on schedule to reduce cognitive load'}
                     </span>
                   </div>
                   <input
@@ -560,7 +560,7 @@ export const TaskDetailModal: React.FC = () => {
                 </span>
                 {task.priority === 'top3' && (
                   <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                    Top 3
+                    {language === 'id' ? 'Prioritas Utama' : 'Top 3'}
                   </span>
                 )}
                 {task.isRecurring && (
@@ -651,7 +651,9 @@ export const TaskDetailModal: React.FC = () => {
                     {language === 'id' ? 'Jeda Istirahat' : 'Rest Buffer'}
                   </span>
                   <div className="font-semibold text-teal-700 tabular-nums">
-                    {task.restMinutes > 0 ? `${task.restMinutes}m Buffer` : 'None'}
+                    {task.restMinutes > 0
+                      ? `${task.restMinutes} ${language === 'id' ? 'menit' : 'min'}`
+                      : (language === 'id' ? 'Tidak ada' : 'None')}
                   </div>
                 </div>
 
@@ -659,7 +661,7 @@ export const TaskDetailModal: React.FC = () => {
                   <div className="col-span-2 pt-2 border-t border-slate-200/80 flex items-center justify-between text-purple-900">
                     <div className="flex items-center gap-1.5 font-semibold">
                       <RepeatIcon size="xs" className="text-purple-600" />
-                      <span>{language === 'id' ? 'Jadwal Repetitif' : 'Repetitive Schedule'}</span>
+                      <span>{language === 'id' ? 'Jadwal Berulang' : 'Recurring Schedule'}</span>
                     </div>
                     <span className="font-bold text-[11px]">
                       {task.recurrencePattern === 'daily'
@@ -677,8 +679,8 @@ export const TaskDetailModal: React.FC = () => {
               {/* Natural schedule explanation */}
               <div className="p-3 rounded-xl bg-slate-50 text-xs text-slate-600 border border-slate-200 leading-relaxed">
                 {language === 'id'
-                  ? 'Jadwal tugas ini fleksibel dan bisa kamu atur ulang kapan saja sesuai kebutuhanmu.'
-                  : 'You can adjust or reschedule this task anytime whenever you need.'}
+                  ? 'Jadwal tugas ini fleksibel dan dapat Anda sesuaikan kapan saja.'
+                  : 'This task schedule is flexible and can be adjusted anytime you need.'}
               </div>
             </div>
 

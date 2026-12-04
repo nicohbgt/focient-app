@@ -175,7 +175,9 @@ export const OtpScreen: React.FC = () => {
         </h1>
         <p className="text-xs text-slate-500 mb-6 max-w-xs mx-auto leading-relaxed">
           {language === 'id' ? 'Masukkan 6 digit kode yang dikirimkan ke ' : 'Enter the 6-digit code sent to '}
-          <span className="font-semibold text-slate-800 break-all">{otpEmail || 'email Anda'}</span>
+          <span className="font-semibold text-slate-800 break-all">
+            {otpEmail || (language === 'id' ? 'email Anda' : 'your email')}
+          </span>
         </p>
 
         {/* Development / Sandbox Testing Banner */}

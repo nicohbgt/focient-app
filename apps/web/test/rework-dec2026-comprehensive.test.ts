@@ -10,6 +10,8 @@ import {
 import {
   generateEnergyAlignedSchedule,
   getEnergyRhythmProfile,
+  getLocalizedRhythmLabel,
+  getLocalizedFocusLabel,
   suggestOptimalSlotForTask,
   type SchedulableTaskInput,
 } from '../src/lib/energy-scheduler.ts';
@@ -437,5 +439,137 @@ describe('FoCient Dec 2026 Rework Comprehensive Verification Suite', () => {
     assert.equal(dashCode.includes('AlertTriangleIcon'), false, 'DashboardScreen must not render decorative AlertTriangleIcon');
     assert.equal(settingsCode.includes('TargetIcon'), false, 'SettingsScreen must not render decorative tab icons');
     assert.equal(settingsCode.includes('SunIcon'), false, 'SettingsScreen must not render decorative rhythm icons');
+  });
+
+  it('9. UX Writing consistency, unified Anda pronoun, localized labels, and removal of redundant Settings banner card', () => {
+    const settingsCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/settings/SettingsScreen.tsx', import.meta.url)), 'utf8');
+    const dashCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/dashboard/DashboardScreen.tsx', import.meta.url)), 'utf8');
+    const planCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/plan/TodayPlanScreen.tsx', import.meta.url)), 'utf8');
+    const addModalCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/tasks/AddTaskModal.tsx', import.meta.url)), 'utf8');
+    const shellCode = fs.readFileSync(fileURLToPath(new URL('../src/screens/components/MainAppShell.tsx', import.meta.url)), 'utf8');
+
+    // Redundant amber unsaved-changes card below Settings header must be removed
+    assert.equal(settingsCode.includes('Simpan Sekarang'), false, 'Redundant Settings amber banner CTA "Simpan Sekarang" must be removed');
+    assert.equal(settingsCode.includes('Save Now'), false, 'Redundant Settings amber banner CTA "Save Now" must be removed');
+    assert.ok(settingsCode.includes('Perubahan belum disimpan'), 'Header badge "Perubahan belum disimpan" must remain');
+    assert.ok(settingsCode.includes('Simpan Perubahan'), 'Header CTA "Simpan Perubahan" must remain');
+
+    // Unified UX writing checks (consistent Anda, no colloquialisms, no English typos, no mixed-language labels)
+    assert.equal(settingsCode.includes('Occupancy / Role'), false, 'Typo "Occupancy / Role" must be fixed to "Occupation / Role"');
+    assert.ok(settingsCode.includes('Occupation / Role'), 'Settings must use "Occupation / Role"');
+    assert.equal(dashCode.includes('Lini Masa Hari Ini'), false, 'Dashboard must use KBBI "Linimasa Hari Ini"');
+    assert.ok(dashCode.includes('Linimasa Hari Ini'), 'Dashboard must use "Linimasa Hari Ini"');
+    assert.equal(planCode.includes('Generate & Terapkan'), false, 'TodayPlan must not mix English "Generate" into Indonesian CTA');
+    assert.equal(planCode.includes('Keep The Schedule'), false, 'TodayPlan must use natural English "Keep Current Schedule"');
+    assert.equal(addModalCode.includes('Input in here!'), false, 'AddTaskModal must use professional placeholder');
+    assert.equal(shellCode.includes("'Setelan'"), false, 'Mobile nav must consistently use "Pengaturan" instead of "Setelan"');
+
+    // Consistent Anda pronoun (zero leftover "kamu" / "kerjamu" / "jadwalmu") across refactored screens
+    for (const [label, src] of [
+      ['SettingsScreen', settingsCode],
+      ['DashboardScreen', dashCode],
+      ['TodayPlanScreen', planCode],
+      ['AddTaskModal', addModalCode],
+    ] as const) {
+      assert.equal(/\bkamu\b|kerjamu|jadwalmu|harianmu/i.test(src), false, `${label} must consistently use "Anda" instead of "kamu/-mu"`);
+    }
+  });
+
+  it('10. Clean 2-button unsaved alert, pure ID localization, strengthened scheduling rules, InfoTooltip, and Zero-Neon Dark Mode', () => {
+    // A. Pure Indonesian rhythm & intensity labels (zero English leakage)
+    assert.equal(getLocalizedRhythmLabel('Early Bird', 'id'), 'Ritme Pagi');
+    assert.equal(getLocalizedRhythmLabel('Steady Pacer', 'id'), 'Ritme Stabil');
+    assert.equal(getLocalizedRhythmLabel('Night Owl', 'id'), 'Ritme Malam');
+    assert.equal(getLocalizedRhythmLabel('Early Bird', 'en'), 'Early Bird');
+    assert.equal(getLocalizedFocusLabel('High', 'id'), 'Tinggi');
+    assert.equal(getLocalizedFocusLabel('Medium', 'id'), 'Sedang');
+    assert.equal(getLocalizedFocusLabel('Low', 'id'), 'Rendah');
+
+    // B. Strengthened scheduling engine detects outside work hours, Quiet Hours, and prioritizes vs defers overflow
+    const outOfHoursResult = generateEnergyAlignedSchedule(
+      [
+        {
+          id: 't-peak',
+          title: 'Rancangan Arsitektur',
+          durationMinutes: 60,
+          priority: 'top3',
+          energyLevel: 'high',
+          status: 'todo',
+          categoryName: 'Fokus',
+          categoryColor: '#2563EB',
+          restMinutes: 10,
+          dateDisplay: '2026-12-04',
+          startHourDisplay: '06:00', // Outside 09:00-17:00 work hours!
+          focusType: 'High',
+          needRestAfter: true,
+        },
+        {
+          id: 't-quiet',
+          title: 'Balas Email Rutin',
+          durationMinutes: 30,
+          priority: 'low',
+          energyLevel: 'low',
+          status: 'todo',
+          categoryName: 'Administrasi',
+          categoryColor: '#64748B',
+          restMinutes: 10,
+          dateDisplay: '2026-12-04',
+          startHourDisplay: '12:15', // Inside 12:00-13:00 Quiet Hours!
+          focusType: 'Low',
+          needRestAfter: true,
+        },
+      ],
+      {
+        rhythm: 'Early Bird',
+        schedulingStyle: 'Structured',
+        workHourStart: '09:00',
+        workHourEnd: '17:00',
+        quietHourStart: '12:00',
+        quietHourEnd: '13:00',
+        quietHourEnabled: true,
+        defaultRestMinutes: 10,
+        language: 'id',
+      }
+    );
+
+    assert.ok(outOfHoursResult.outsideWorkHoursCount >= 1, 'Must detect task scheduled before workHourStart');
+    assert.ok(outOfHoursResult.quietHoursConflictCount >= 1, 'Must detect task overlapping Quiet Hours');
+    assert.equal(outOfHoursResult.summary.includes('Early Bird'), false, 'Indonesian summary must NOT leak English "Early Bird"');
+    assert.ok(
+      outOfHoursResult.proposals.some((p) => p.priorityAction === 'prioritized'),
+      'High focus task must be tagged as prioritized'
+    );
+
+    // C. ContextPreservationDialog: zero decorative icons & strictly 2 action buttons (Batal Simpan / Simpan Perubahan)
+    const dialogCode = fs.readFileSync(
+      fileURLToPath(new URL('../src/components/organism/ContextPreservationDialog.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.equal(dialogCode.includes('SparklesIcon'), false, 'Unsaved alert must NOT render decorative SparklesIcon');
+    assert.equal(dialogCode.includes('focient-preservation-icon'), false, 'Unsaved alert must NOT render decorative icon badge');
+    const buttonCount = (dialogCode.match(/<button/g) || []).length;
+    assert.equal(buttonCount, 2, `Unsaved alert must present strictly 2 choices (Batal Simpan & Simpan Perubahan), found ${buttonCount}`);
+
+    // D. Settings Display Preferences ("Referensi Tampilan") + Zero-Neon Dark Mode + InfoTooltip
+    const settingsCode = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/settings/SettingsScreen.tsx', import.meta.url)),
+      'utf8'
+    );
+    const addModalCode = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/tasks/AddTaskModal.tsx', import.meta.url)),
+      'utf8'
+    );
+    const globalsCss = fs.readFileSync(
+      fileURLToPath(new URL('../src/app/globals.css', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(settingsCode.includes('Referensi Tampilan'), 'Settings must include dedicated "Referensi Tampilan" tab');
+    assert.ok(settingsCode.includes("activeSection === 'appearance'"), 'Settings must render appearance section panel');
+    assert.ok(settingsCode.includes('Mode Gelap'), 'Display Preferences must provide Dark Mode option');
+    assert.ok(settingsCode.includes('InfoTooltip'), 'Settings must include concise InfoTooltip helpers');
+    assert.ok(addModalCode.includes('Atur Otomatis'), 'AddTaskModal must use "Atur Otomatis" instead of "Auto-Atur Jam"');
+    assert.equal(addModalCode.includes('Auto-Atur Jam'), false, 'Obsolete "Auto-Atur Jam" must be removed');
+    assert.ok(addModalCode.includes('Dampak prioritas:'), 'AddTaskModal must clearly explain priority impact to user');
+    assert.ok(globalsCss.includes('[data-theme="dark"] .bg-white'), 'globals.css must calibrate zero-neon dark mode surfaces');
   });
 });

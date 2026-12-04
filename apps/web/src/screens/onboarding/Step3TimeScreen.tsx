@@ -117,12 +117,12 @@ export const Step3TimeScreen: React.FC = () => {
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
         <h2 className="text-2xl font-bold text-slate-900 mb-1">
-          {language === 'id' ? 'Atur Waktu Kerjamu' : 'Set Your Work Time'}
+          {language === 'id' ? 'Atur Waktu Kerja Anda' : 'Set Your Work Hours'}
         </h2>
         <p className="text-sm text-slate-500 mb-6">
           {language === 'id'
-            ? 'Tentukan jam mulai kerja, jam selesai, dan waktu istirahat.'
-            : 'Set your work hours and break time.'}
+            ? 'Tentukan jam mulai kerja, jam selesai, dan jeda istirahat Anda.'
+            : 'Configure your daily work hours and rest breaks.'}
         </p>
 
         {error && (
@@ -196,8 +196,8 @@ export const Step3TimeScreen: React.FC = () => {
 
             <p className="text-[10px] text-slate-400 italic">
               {language === 'id'
-                ? '*Work Availability hanya berlaku untuk tugas dalam konteks pekerjaan Anda.'
-                : '*Work Availability strictly applies to tasks within your configured job context.'}
+                ? '*Jam kerja harian menjadi acuan batas kapasitas tugas pada ruang kerja Anda.'
+                : '*Daily work hours serve as the capacity baseline for your workspace tasks.'}
             </p>
           </div>
 
@@ -208,13 +208,13 @@ export const Step3TimeScreen: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-slate-700 shrink-0" />
                   <label className="text-xs font-bold text-slate-900">
-                    {language === 'id' ? 'Jam Tenang Malam' : 'Quiet Hours'}
+                    {language === 'id' ? 'Jam Tenang' : 'Quiet Hours'}
                   </label>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   {language === 'id'
-                    ? 'Waktu istirahat malam agar tidak ada tugas yang dijadwalkan.'
-                    : 'Set aside resting hours so no tasks are scheduled.'}
+                    ? 'Rentang waktu istirahat yang dilindungi agar tidak ada tugas yang dijadwalkan.'
+                    : 'Protected rest window where no tasks can be scheduled.'}
                 </p>
               </div>
 

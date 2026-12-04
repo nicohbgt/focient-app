@@ -28,21 +28,47 @@ export const FoCientWordmark: React.FC<FoCientWordmarkProps> = ({
 }) => {
   const pixelHeight = typeof height === 'number' ? `${height}px` : height;
   const pixelWidth = typeof width === 'number' ? `${width}px` : width;
-  const imageSrc = light
-    ? '/brand/focient-wordmark-light.png'
-    : '/brand/focient-wordmark.png';
+
+  if (light) {
+    return (
+      <img
+        src="/brand/focient-wordmark-light.png"
+        alt={ariaLabel}
+        style={{
+          height: pixelHeight,
+          width: pixelWidth ?? 'auto',
+          objectFit: 'contain',
+        }}
+        className={`inline-block shrink-0 select-none align-middle ${className}`}
+        loading="eager"
+      />
+    );
+  }
 
   return (
-    <img
-      src={imageSrc}
-      alt={ariaLabel}
-      style={{
-        height: pixelHeight,
-        width: pixelWidth ?? 'auto',
-        objectFit: 'contain',
-      }}
-      className={`inline-block shrink-0 select-none align-middle ${className}`}
-      loading="eager"
-    />
+    <>
+      <img
+        src="/brand/focient-wordmark.png"
+        alt={ariaLabel}
+        style={{
+          height: pixelHeight,
+          width: pixelWidth ?? 'auto',
+          objectFit: 'contain',
+        }}
+        className={`inline-block dark:hidden shrink-0 select-none align-middle ${className}`}
+        loading="eager"
+      />
+      <img
+        src="/brand/focient-wordmark-light.png"
+        alt={ariaLabel}
+        style={{
+          height: pixelHeight,
+          width: pixelWidth ?? 'auto',
+          objectFit: 'contain',
+        }}
+        className={`hidden dark:inline-block shrink-0 select-none align-middle ${className}`}
+        loading="eager"
+      />
+    </>
   );
 };

@@ -76,7 +76,7 @@ export const ResetPasswordScreen: React.FC = () => {
         </h2>
         <p className="text-sm text-slate-500 mb-6">
           {language === 'id'
-            ? 'Buat kata sandi baru untuk akunmu.'
+            ? 'Buat kata sandi baru untuk akun Anda.'
             : 'Create a new password for your account.'}
         </p>
 

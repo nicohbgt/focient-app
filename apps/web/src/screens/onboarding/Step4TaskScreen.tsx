@@ -157,8 +157,8 @@ export const Step4TaskScreen: React.FC = () => {
     if (tasks.length === 0) {
       setError(
         language === 'id'
-          ? 'Tambahkan minimal 1 tugas untuk memulai rencana harianmu'
-          : 'Please add at least 1 focus task to start your plan'
+          ? 'Tambahkan minimal 1 tugas untuk memulai rencana harian Anda.'
+          : 'Please add at least 1 focus task to start your plan.'
       );
       return;
     }
@@ -188,12 +188,12 @@ export const Step4TaskScreen: React.FC = () => {
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
         <h2 className="text-2xl font-bold text-slate-900 mb-1">
-          {language === 'id' ? 'Tambah Tugas Pertamamu' : 'Add Your First Task'}
+          {language === 'id' ? 'Tambah Tugas Pertama Anda' : 'Add Your First Task'}
         </h2>
         <p className="text-sm text-slate-500 mb-6">
           {language === 'id'
-            ? 'Tulis tugas yang ingin kamu selesaikan, lengkap dengan jam mulai dan jeda istirahat.'
-            : 'Set up a task you want to work on, complete with start time and breaks.'}
+            ? 'Tulis tugas yang ingin Anda selesaikan, lengkap dengan jam mulai dan jeda istirahat.'
+            : 'Add a task you want to work on, complete with start time and rest buffer.'}
         </p>
 
         {error && (
@@ -217,7 +217,7 @@ export const Step4TaskScreen: React.FC = () => {
                 setTitle(e.target.value);
                 setError(null);
               }}
-              placeholder={language === 'id' ? 'Tulis nama tugas di sini...' : 'Input task title here...'}
+              placeholder={language === 'id' ? 'Tulis nama tugas di sini...' : 'Enter task name...'}
               className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
             />
           </div>

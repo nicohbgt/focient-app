@@ -68,15 +68,15 @@ export const ForgotPasswordScreen: React.FC = () => {
             </h2>
             <p className="text-sm text-slate-500 mb-6 leading-relaxed max-w-xs mx-auto">
               {language === 'id'
-                ? `Kami telah mengirimkan instruksi ke ${email}. Yuk cek inbox email kamu.`
-                : `We sent password reset instructions to ${email}. Check your inbox.`}
+                ? `Kami telah mengirimkan instruksi pemulihan ke ${email}. Silakan periksa kotak masuk email Anda.`
+                : `We sent password reset instructions to ${email}. Please check your inbox.`}
             </p>
             <button
               type="button"
               onClick={handleBackToLogin}
               className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-semibold text-sm shadow-sm transition-all"
             >
-              {language === 'id' ? 'Kembali ke Masuk' : 'Back to Login'}
+              {language === 'id' ? 'Kembali ke Halaman Masuk' : 'Back to Log In'}
             </button>
           </div>
         ) : (
@@ -86,8 +86,8 @@ export const ForgotPasswordScreen: React.FC = () => {
             </h2>
             <p className="text-sm text-slate-500 mb-6 leading-relaxed">
               {language === 'id'
-                ? 'Masukkan email akunmu. Kami akan bantu atur ulang kata sandimu.'
-                : 'Enter your email and we will help you reset your password.'}
+                ? 'Masukkan alamat email akun Anda. Kami akan membantu mengatur ulang kata sandi Anda.'
+                : 'Enter your account email address and we will help you reset your password.'}
             </p>
 
             {error && (
@@ -100,14 +100,14 @@ export const ForgotPasswordScreen: React.FC = () => {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5" htmlFor="forgot-email">
-                  Email
+                  {language === 'id' ? 'Alamat Email' : 'Email Address'}
                 </label>
                 <input
                   id="forgot-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
+                  placeholder={language === 'id' ? 'nama@email.com' : 'name@example.com'}
                   required
                   className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
                 />

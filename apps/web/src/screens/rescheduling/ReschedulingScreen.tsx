@@ -3,10 +3,10 @@
 import React, { useState, useMemo } from 'react';
 import { useFocient, RebalanceTaskProposal, MobileTask } from '../../state/focient-store';
 import {
-  SparklesIcon,
   ClockIcon,
   CheckIcon,
 } from '../../components/icons';
+import { InfoTooltip } from '../../components/primitive/InfoTooltip';
 
 export const ReschedulingScreen: React.FC = () => {
   const {
@@ -114,12 +114,23 @@ export const ReschedulingScreen: React.FC = () => {
         <div className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
           {language === 'id' ? 'Penyesuaian Adaptif Bebas Rasa Bersalah' : 'Guilt-Free Adaptive Engine'}
         </div>
-        <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-          {language === 'id' ? 'Penyelarasan Jadwal & Waktu Istirahat' : 'Adaptive Schedule Rebalancing'}
-        </h2>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+            {language === 'id' ? 'Penyelarasan Jadwal & Waktu Istirahat' : 'Adaptive Schedule Rebalancing'}
+          </h2>
+          <InfoTooltip
+            align="left"
+            label={language === 'id' ? 'Cara kerja penyelarasan jadwal' : 'How adaptive schedule rebalancing works'}
+            text={
+              language === 'id'
+                ? 'Mendeteksi tabrakan waktu, tugas di luar jam kerja, dan benturan Jam Tenang lalu mengusulkan slot baru yang tetap menjaga jeda istirahat Anda.'
+                : 'Detects overlaps, out-of-hours tasks, and Quiet Hours conflicts, then proposes conflict-free slots preserving your rest buffers.'
+            }
+          />
+        </div>
         <p className="text-xs text-slate-500 font-normal leading-relaxed max-w-2xl">
           {language === 'id'
-            ? 'Ketika dinamika hari berubah, FoCient menggeser tugas ke celah waktu optimal dengan buffer istirahat tanpa penalti.'
+            ? 'Ketika dinamika hari berubah, FoCient membantu memindahkan tugas ke celah waktu optimal lengkap dengan jeda istirahat tanpa rasa bersalah.'
             : 'When your day shifts, FoCient gently places tasks into open slots with recovery buffers, free of guilt.'}
         </p>
       </div>
@@ -159,8 +170,8 @@ export const ReschedulingScreen: React.FC = () => {
                   ? 'Seluruh jadwal Anda berada dalam ritme yang teratur dengan jeda istirahat penuh. Tidak ada benturan jadwal yang perlu digeser.'
                   : 'All your planned tasks are comfortably paced with recovery buffers. No ripple shifts are currently needed.')
               : (language === 'id'
-                  ? `Tugas "${realProposals[0]?.title}" (${realProposals[0]?.previousSchedule}) bertabrakan dengan slot istirahat atau tugas berikutnya. Algoritma Ripple Shift kami siap merelokasi tugas ke slot aman (${realProposals[0]?.newSchedule}).`
-                  : `Task "${realProposals[0]?.title}" (${realProposals[0]?.previousSchedule}) overlaps with downstream activities. Our ripple shift algorithm can safely reposition it with full rest buffers to ${realProposals[0]?.newSchedule}.`)}
+                  ? `Tugas "${realProposals[0]?.title}" (${realProposals[0]?.previousSchedule}) bertabrakan dengan jeda istirahat atau tugas berikutnya. Sistem penyesuaian adaptif siap memindahkannya ke slot yang lebih nyaman (${realProposals[0]?.newSchedule}).`
+                  : `Task "${realProposals[0]?.title}" (${realProposals[0]?.previousSchedule}) overlaps with downstream activities. Adaptive scheduling can smoothly move it with full rest buffers to ${realProposals[0]?.newSchedule}.`)}
           </p>
         </div>
       </div>
@@ -264,7 +275,7 @@ export const ReschedulingScreen: React.FC = () => {
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs hover:shadow-sm active:scale-98 transition-all"
             >
               <CheckIcon size="xs" />
-              <span>{language === 'id' ? 'Terapkan Penjadwalan Ulang Sekarang' : 'Apply Adaptive Reschedule Now'}</span>
+              <span>{language === 'id' ? 'Terapkan Penyesuaian Jadwal' : 'Apply Schedule Adjustment'}</span>
             </button>
           </div>
         )}
