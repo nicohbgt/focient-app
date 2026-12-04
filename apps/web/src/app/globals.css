@@ -30,22 +30,99 @@
     --accent: #8B5CF6; /* Calibrated Soft Violet */
     --warning: #D97706; /* Warm Muted Amber */
 
-    /* Design System Component Variables (Syncs NavBar, Preservation Dialog, Tooltips, Modals) */
+    /* Design System Component Variables (Syncs NavBar, Buttons, Inputs, Badges, Modals, Tooltips) */
     --color-canvas: #0B1120;
     --color-surface: #131C2E;
-    --color-surface-subtle: #1A253A;
+    --color-surface-subtle: #182338;
     --color-border: #26344C;
-    --color-text-main: #E8EEF6;
-    --color-text-muted: #94A3B8;
+    --color-text-main: #EEF2F7;
+    --color-text-muted: #A8B8CE;
+
+    /* Neutral Scale Tokens (Fixes .focient-btn--ghost, .focient-btn--outline, inputs, checkboxes, nav) */
+    --color-neutral-surface-canvas: #0B1120;
+    --color-neutral-surface-card: #131C2E;
+    --color-neutral-surface-muted: #1E2B44;
+    --color-neutral-border-subtle: #334563;
+    --color-neutral-border-bold: #4C6389;
+    --color-neutral-text-bold: #EEF2F7;
+    --color-neutral-text-muted: #A8B8CE;
+    --color-neutral-text-subtle: #94A3B8;
+
+    /* Semantic Action & Surface Tokens (Matte, Zero Neon) */
     --color-primary-action-base: #3B82F6;
+    --color-primary-action-hover: #2563EB;
     --color-primary-bg-subtle: rgba(37, 99, 235, 0.16);
-    --color-primary-border-subtle: #1E3A5F;
-    --color-secondary-bg-subtle: rgba(13, 148, 136, 0.15);
-    --color-secondary-border-subtle: #134E4A;
-    --color-secondary-text-bold: #5EEAD4;
+    --color-primary-border-subtle: #244273;
+    --color-primary-border-bold: #3B82F6;
+    --color-primary-text-bold: #93B8F8;
+
+    --color-secondary-action-base: #0D9488;
+    --color-secondary-action-hover: #0F766E;
+    --color-secondary-bg-subtle: rgba(13, 148, 136, 0.16);
+    --color-secondary-border-subtle: #1A4E4B;
+    --color-secondary-border-bold: #14B8A6;
+    --color-secondary-text-bold: #6CD3C8;
+
+    --color-accent-bg-subtle: rgba(124, 58, 237, 0.16);
+    --color-accent-border-subtle: #3E2C66;
+    --color-accent-text-bold: #BFA8F5;
+
     --color-info-bg-subtle: rgba(2, 132, 199, 0.16);
-    --color-info-border-subtle: #1B4965;
-    --color-info-text-bold: #7DD3FC;
+    --color-info-border-subtle: #1F4866;
+    --color-info-text-bold: #7DC8F0;
+
+    --color-success-bg-subtle: rgba(16, 185, 129, 0.14);
+    --color-success-border-subtle: #1D4D42;
+    --color-success-text-bold: #7AD9B3;
+
+    --color-warning-action-base: #D97706;
+    --color-warning-bg-subtle: rgba(217, 119, 6, 0.15);
+    --color-warning-surface-subtle: rgba(217, 119, 6, 0.15);
+    --color-warning-border: #6B4F22;
+    --color-warning-border-subtle: #5C431C;
+    --color-warning-text-bold: #EBC374;
+
+    --color-danger-action-base: #E11D48;
+    --color-danger-bg-subtle: rgba(225, 29, 72, 0.15);
+    --color-danger-border-subtle: #5E2635;
+    --color-danger-text-bold: #F098A8;
+
+    /* Empty, Loading, Success & Error Module Tokens */
+    --empty-canvas-bg: #0B1120;
+    --empty-icon-ring-bg: rgba(13, 148, 136, 0.16);
+    --empty-icon-ring-success: rgba(16, 185, 129, 0.16);
+    --empty-icon-ring-muted: #1A253A;
+    --empty-icon-accent-onboarding: #5EEAD4;
+    --empty-icon-accent-success: #6EE7B7;
+    --empty-icon-accent-search: #A8B8CE;
+    --empty-icon-accent-rest: #5EEAD4;
+    --empty-text-title: #EEF2F7;
+    --empty-text-body: #A8B8CE;
+
+    --loading-skeleton-base: #1A253A;
+    --loading-skeleton-shimmer: rgba(148, 163, 184, 0.14);
+    --loading-sync-accent: #5EEAD4;
+    --loading-sync-surface: rgba(13, 148, 136, 0.14);
+    --loading-sync-border: #1A4E4B;
+    --loading-sync-text: #6CD3C8;
+
+    --success-surface-subtle: rgba(16, 185, 129, 0.14);
+    --success-border-subtle: #1D4D42;
+    --success-action-base: #10B981;
+    --success-text-bold: #7AD9B3;
+    --success-task-strikethrough: #889AB3;
+
+    --error-surface-subtle: rgba(225, 29, 72, 0.14);
+    --error-border-subtle: #5E2635;
+    --error-border-action: #FB7185;
+    --error-text-bold: #F098A8;
+    --error-text-muted: #A8B8CE;
+    --error-icon-base: #FB7185;
+    --error-icon-muted: #A8B8CE;
+    --error-conflict-surface: rgba(217, 119, 6, 0.15);
+    --error-conflict-border: #5C431C;
+    --error-conflict-accent: #F59E0B;
+    --error-conflict-text: #EBC374;
     color-scheme: dark;
   }
 
@@ -125,6 +202,30 @@
   cursor: text;
 }
 
+/* Adaptive Brand Mark & Wordmark Contrast (Light vs Dark Mode) */
+.focient-brand-mark {
+  color: #2563EB;
+}
+
+.focient-wordmark-dark-only {
+  display: none;
+}
+
+[data-theme="dark"] .focient-brand-mark,
+.dark .focient-brand-mark {
+  color: #60A5FA;
+}
+
+[data-theme="dark"] .focient-wordmark-light-only,
+.dark .focient-wordmark-light-only {
+  display: none !important;
+}
+
+[data-theme="dark"] .focient-wordmark-dark-only,
+.dark .focient-wordmark-dark-only {
+  display: inline-block !important;
+}
+
 /* ==========================================================================
    FOCIENT CALM DARK MODE — MATTE ARCHITECTURAL SLATE (ZERO NEON EFFECTS)
    Strictly scoped to [data-theme="dark"] so Light Mode stays 100% untouched.
@@ -191,42 +292,74 @@
 }
 
 [data-theme="dark"] .border-slate-300 {
-  border-color: #344663 !important;
+  border-color: #3B4F70 !important;
 }
 
-[data-theme="dark"] .hover\:border-slate-300:hover {
-  border-color: #465B7D !important;
+[data-theme="dark"] .border-slate-400,
+[data-theme="dark"] .hover\:border-slate-300:hover,
+[data-theme="dark"] .hover\:border-slate-400:hover {
+  border-color: #526B94 !important;
 }
 
-/* 3. Typography (Calm High-Contrast Matte Ink — Zero Harsh Pure White Glare) */
+/* 3. Typography & Icons (Crisp High-Contrast Matte Ink — Zero Harsh Pure White Glare) */
 [data-theme="dark"] .text-slate-900,
-[data-theme="dark"] .text-neutral-text {
+[data-theme="dark"] .text-neutral-text,
+[data-theme="dark"] .text-gray-900,
+[data-theme="dark"] .text-black {
   color: #EEF2F7 !important;
 }
 
-[data-theme="dark"] .text-slate-800 {
+[data-theme="dark"] .text-slate-800,
+[data-theme="dark"] .text-gray-800 {
   color: #DCE4F0 !important;
 }
 
-[data-theme="dark"] .text-slate-700 {
-  color: #C3CFE0 !important;
+[data-theme="dark"] .text-slate-700,
+[data-theme="dark"] .text-gray-700 {
+  color: #CED9E8 !important;
 }
 
-[data-theme="dark"] .text-slate-600 {
-  color: #9FB0C7 !important;
+[data-theme="dark"] .text-slate-600,
+[data-theme="dark"] .text-gray-600 {
+  color: #C2D0E3 !important;
 }
 
-[data-theme="dark"] .text-slate-500 {
-  color: #889AB3 !important;
+[data-theme="dark"] .text-slate-500,
+[data-theme="dark"] .text-gray-500 {
+  color: #A8B8CE !important;
 }
 
-[data-theme="dark"] .text-slate-400 {
-  color: #6B7E99 !important;
+[data-theme="dark"] .text-slate-400,
+[data-theme="dark"] .text-gray-400 {
+  color: #94A3B8 !important;
 }
 
+[data-theme="dark"] .hover\:text-slate-600:hover,
+[data-theme="dark"] .hover\:text-slate-700:hover,
+[data-theme="dark"] .hover\:text-slate-800:hover,
 [data-theme="dark"] .hover\:text-slate-900:hover,
-[data-theme="dark"] .hover\:text-slate-800:hover {
+[data-theme="dark"] .group:hover .group-hover\:text-slate-500,
+[data-theme="dark"] .group:hover .group-hover\:text-slate-600,
+[data-theme="dark"] .group:hover .group-hover\:text-slate-700 {
   color: #F1F5F9 !important;
+}
+
+[data-theme="dark"] .hover\:bg-blue-50:hover,
+[data-theme="dark"] .hover\:bg-blue-200:hover {
+  background-color: rgba(37, 99, 235, 0.24) !important;
+}
+
+[data-theme="dark"] .hover\:bg-red-50:hover,
+[data-theme="dark"] .hover\:bg-rose-50:hover {
+  background-color: rgba(225, 29, 72, 0.20) !important;
+}
+
+[data-theme="dark"] .hover\:bg-amber-50:hover {
+  background-color: rgba(217, 119, 6, 0.20) !important;
+}
+
+[data-theme="dark"] .hover\:bg-emerald-50:hover {
+  background-color: rgba(16, 185, 129, 0.20) !important;
 }
 
 /* 4. Semantic Tints (Matte, Muted, Zero Neon) */
@@ -417,10 +550,20 @@
   color: #EEF2F7 !important;
 }
 
+[data-theme="dark"] input.bg-transparent {
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+  color: #889AB3 !important;
+}
+
 [data-theme="dark"] input:disabled,
 [data-theme="dark"] select:disabled {
   background-color: #162033 !important;
-  color: #7D90AA !important;
+  color: #8EA1BA !important;
 }
 
 /* 6. Solid Action Buttons Keep Crisp White Ink (Zero Neon Shadow) */
@@ -489,9 +632,28 @@
   color: #9FB0C7 !important;
 }
 
+[data-theme="dark"] .focient-btn--ghost,
+[data-theme="dark"] .focient-btn--outline {
+  background-color: transparent !important;
+  border-color: #3B4F70 !important;
+  color: #E2E8F0 !important;
+}
+
+[data-theme="dark"] .focient-btn--ghost:hover:not(:disabled):not(.focient-btn--loading),
+[data-theme="dark"] .focient-btn--outline:hover:not(:disabled):not(.focient-btn--loading) {
+  background-color: #1D2940 !important;
+  border-color: #526B94 !important;
+  color: #F8FAFC !important;
+}
+
+[data-theme="dark"] .focient-btn--ghost:active:not(:disabled):not(.focient-btn--loading),
+[data-theme="dark"] .focient-btn--outline:active:not(:disabled):not(.focient-btn--loading) {
+  background-color: #253451 !important;
+}
+
 [data-theme="dark"] .focient-btn--secondary {
   background-color: #1C2840 !important;
-  border-color: #334563 !important;
+  border-color: #3B4F70 !important;
   color: #E2E8F0 !important;
 }
 
@@ -499,9 +661,57 @@
   background-color: #24334F !important;
 }
 
+[data-theme="dark"] .focient-btn--subtle-primary {
+  background-color: rgba(37, 99, 235, 0.16) !important;
+  border-color: #244273 !important;
+  color: #93B8F8 !important;
+}
+
+[data-theme="dark"] .focient-btn--subtle-primary:hover:not(:disabled) {
+  background-color: rgba(37, 99, 235, 0.24) !important;
+}
+
+[data-theme="dark"] .focient-btn--subtle-secondary {
+  background-color: rgba(13, 148, 136, 0.16) !important;
+  border-color: #1A4E4B !important;
+  color: #6CD3C8 !important;
+}
+
+[data-theme="dark"] .focient-btn--subtle-secondary:hover:not(:disabled) {
+  background-color: rgba(13, 148, 136, 0.24) !important;
+}
+
+[data-theme="dark"] .focient-top-nav,
+[data-theme="dark"] .focient-bottom-nav {
+  background-color: #101828 !important;
+  border-color: #24324A !important;
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] .focient-command-palette,
+[data-theme="dark"] .focient-modal-dialog,
+[data-theme="dark"] .focient-toast {
+  background-color: #131C2E !important;
+  border-color: #2B3B57 !important;
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] .focient-info-trigger {
+  border-color: #465B7D !important;
+  color: #CBD5E1 !important;
+  background-color: rgba(30, 43, 68, 0.5) !important;
+}
+
+[data-theme="dark"] .focient-info-trigger:hover,
+[data-theme="dark"] .focient-info-trigger:focus-visible {
+  border-color: #60A5FA !important;
+  color: #93C5FD !important;
+  background-color: rgba(37, 99, 235, 0.18) !important;
+}
+
 [data-theme="dark"] .focient-info-popover {
   background-color: #182338 !important;
-  border-color: #2F405E !important;
-  color: #DCE4F0 !important;
-  box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.45) !important;
+  border-color: #344663 !important;
+  color: #E2E8F0 !important;
+  box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.55) !important;
 }

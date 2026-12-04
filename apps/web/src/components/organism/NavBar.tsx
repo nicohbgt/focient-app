@@ -120,7 +120,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               <SearchIcon size="xs" />
               <span>{copywriting.navigation.searchPlaceholder}</span>
             </span>
-            <kbd style={{ fontSize: '11px', padding: '1px 5px', background: '#F1F5F9', borderRadius: '4px', border: '1px solid #CBD5E1', fontFamily: 'monospace' }}>
+            <kbd style={{ fontSize: '11px', padding: '1px 5px', background: 'var(--color-surface-subtle, #F1F5F9)', color: 'var(--color-text-muted, #64748B)', borderRadius: '4px', border: '1px solid var(--color-border, #CBD5E1)', fontFamily: 'monospace' }}>
               ⌘K
             </kbd>
           </button>
@@ -162,8 +162,8 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
             width: '32px',
             height: '32px',
             borderRadius: '50%',
-            backgroundColor: '#DBEAFE',
-            color: '#1E3A8A',
+            backgroundColor: 'var(--color-primary-bg-subtle, #DBEAFE)',
+            color: 'var(--color-primary-text-bold, #1E3A8A)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -254,10 +254,10 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
               aria-label={copywriting.navigation.sidebarExpand}
               title={copywriting.navigation.sidebarExpand}
             >
-              <img
-                src="/brand/focient-logo.png"
-                alt="FoCient Logo"
-                className="w-7 h-7 object-contain rounded-lg transition-transform group-hover:scale-105"
+              <FoCientLogo
+                size={24}
+                className="transition-transform group-hover:scale-105"
+                ariaLabel="FoCient Logo"
               />
             </button>
           ) : (
@@ -346,9 +346,9 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
           <div
             style={{
               padding: '12px 14px',
-              backgroundColor: '#F8FAFC',
+              backgroundColor: 'var(--color-surface-subtle, #F8FAFC)',
               borderRadius: '12px',
-              border: '1px solid #E2E8F0',
+              border: '1px solid var(--color-border, #E2E8F0)',
               display: 'flex',
               flexDirection: 'column',
               gap: '8px',
@@ -361,29 +361,29 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                     width: '7px',
                     height: '7px',
                     borderRadius: '50%',
-                    backgroundColor: workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#2563EB' : '#0D9488',
+                    backgroundColor: workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#3B82F6' : '#14B8A6',
                   }}
                 />
-                <span style={{ fontSize: '11px', fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-muted, #64748B)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   {copywriting.capacity.dailyWorkload}
                 </span>
               </div>
-              <span className="focient-tnum" style={{ fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>
+              <span className="focient-tnum" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text-main, #0F172A)' }}>
                 {workloadPercent}%
               </span>
             </div>
-            <div style={{ width: '100%', height: '6px', backgroundColor: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
+            <div style={{ width: '100%', height: '6px', backgroundColor: 'var(--color-neutral-border-subtle, #E2E8F0)', borderRadius: '3px', overflow: 'hidden' }}>
               <div
                 style={{
                   width: `${Math.min(100, workloadPercent)}%`,
                   height: '100%',
-                  backgroundColor: workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#2563EB' : '#0D9488',
+                  backgroundColor: workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#3B82F6' : '#14B8A6',
                   borderRadius: '3px',
                   transition: 'width 250ms ease',
                 }}
               />
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#64748B' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--color-text-muted, #64748B)' }}>
               <span>{allocatedMinutes}m</span>
               <span>{totalCapacityMinutes}m</span>
             </div>
@@ -395,9 +395,9 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
               flexDirection: 'column',
               alignItems: 'center',
               padding: '8px 4px',
-              backgroundColor: '#F8FAFC',
+              backgroundColor: 'var(--color-surface-subtle, #F8FAFC)',
               borderRadius: '8px',
-              border: '1px solid #E2E8F0',
+              border: '1px solid var(--color-border, #E2E8F0)',
               gap: '4px',
             }}
             data-tooltip={`${copywriting.capacity.dailyWorkload}: ${workloadPercent}%`}
@@ -408,10 +408,10 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                 width: '7px',
                 height: '7px',
                 borderRadius: '50%',
-                backgroundColor: workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#2563EB' : '#0D9488',
+                backgroundColor: workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#3B82F6' : '#14B8A6',
               }}
             />
-            <span className="focient-tnum" style={{ fontSize: '10px', fontWeight: 700, color: '#0F172A' }}>
+            <span className="focient-tnum" style={{ fontSize: '10px', fontWeight: 700, color: 'var(--color-text-main, #0F172A)' }}>
               {workloadPercent}%
             </span>
           </div>

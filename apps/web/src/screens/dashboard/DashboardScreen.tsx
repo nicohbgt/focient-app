@@ -701,7 +701,7 @@ export const DashboardScreen: React.FC = () => {
               {language === 'id' ? 'Tambah Cepat Tugas' : 'Quick Add Task'}
             </h3>
             <InfoTooltip
-              align="left"
+              align="right"
               label={language === 'id' ? 'Tentang tambah cepat tugas' : 'About quick add task'}
               text={
                 language === 'id'
@@ -982,7 +982,7 @@ export const DashboardScreen: React.FC = () => {
                 {language === 'id' ? 'Ritme Energi Kognitif' : 'Cognitive Energy Rhythm'}
               </span>
               <InfoTooltip
-                align="left"
+                align="right"
                 label={language === 'id' ? 'Tentang ritme energi kognitif' : 'About cognitive energy rhythm'}
                 text={
                   language === 'id'

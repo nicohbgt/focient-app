@@ -214,11 +214,11 @@ export const AdaptiveRescheduleModal: React.FC<AdaptiveRescheduleModalProps> = (
         <p style={{ margin: 0, color: 'var(--color-text-main, #0F172A)' }}>
           {copywriting.adaptive.rescheduleDescription}
         </p>
-        <div style={{ padding: '12px', backgroundColor: '#F0FDFA', border: '1px solid #CCFBF1', borderRadius: '8px' }}>
-          <div style={{ fontSize: '13px', fontWeight: 600, color: '#134E4A' }}>
+        <div style={{ padding: '12px', backgroundColor: 'var(--color-secondary-bg-subtle, #F0FDFA)', border: '1px solid var(--color-secondary-border-subtle, #CCFBF1)', borderRadius: '8px' }}>
+          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-secondary-text-bold, #134E4A)' }}>
             {taskTitle}
           </div>
-          <div style={{ fontSize: '12px', color: '#0F766E', marginTop: '2px' }} className="focient-tnum">
+          <div style={{ fontSize: '12px', color: 'var(--color-secondary-text-bold, #0F766E)', marginTop: '2px', opacity: 0.9 }} className="focient-tnum">
             Rekomendasi Waktu: {recommendedTime}
           </div>
         </div>

@@ -97,3 +97,22 @@ Dokumen ini merangkum seluruh refactoring UX writing, penguatan mesin penjadwala
 | Unit & Integration Test Server | `npm run test:server` | **88 lolos, 0 gagal** (8 tes integrasi PostgreSQL dilewati otomatis tanpa `DATABASE_URL` lokal) |
 | Production Build | `npm run build` | **4/4 paket & 28/28 rute Next.js berhasil dikompilasi** |
 | End-to-End Smoke Test | `npm run smoke` | **Lolos** (build artifacts, guilt-free token guardrails, server `/health` UP) |
+
+---
+
+## 7. Perbaikan Lanjutan Layout Tooltip & Kontras Ikon/Aset Mode Gelap
+- **File yang Diubah:**
+  - `apps/web/src/components/primitive/InfoTooltip.tsx`
+  - `apps/web/src/screens/dashboard/DashboardScreen.tsx`
+  - `apps/web/src/components/organism/NavBar.tsx`
+  - `apps/web/src/components/brand/FoCientLogo.tsx`
+  - `apps/web/src/components/brand/FoCientWordmark.tsx`
+  - `apps/web/src/components/organism/Modal.tsx`
+  - `apps/web/src/components/primitive/Keyboard.tsx`
+  - `apps/web/src/app/globals.css`
+- **Mekanisme:**
+  - **Tooltip Anti-Terpotong (`InfoTooltip.tsx`):** Direfaktor menggunakan `createPortal(..., document.body)` dengan posisi `fixed` berbasis `getBoundingClientRect()` yang otomatis menjepit posisi horizontal di dalam batas viewport (`12px` margin aman) serta membalik arah vertikal (`top` ↔ `bottom`) saat mendekati tepi atas/bawah layar. Tooltip pada kolom kanan Beranda (*Tambah Cepat Tugas* & *Ritme Energi Kognitif*) juga diarahkan `align="right"` sehingga tidak pernah keluar atau terpotong di tepi kanan layar.
+  - **Kontras Ikon, Aset & Komponen Mode Gelap:**
+    - Memetakan seluruh token `--color-neutral-*`, `--color-primary-*`, `--color-secondary-*`, `--color-warning-*`, `--color-danger-*`, `--empty-*`, `--loading-*`, `--success-*`, dan `--error-*` di bawah `[data-theme="dark"]`, serta menambahkan gaya kontras eksplisit untuk `.focient-btn--ghost` / `.focient-btn--outline` (termasuk tombol lipat sidebar yang sebelumnya gelap-di-atas-gelap), `.focient-info-trigger`, `.focient-top-nav`, `.focient-bottom-nav`, `.focient-modal-dialog`, `.focient-command-palette`, dan `input.bg-transparent` (pada `TimePicker24`).
+    - Mengangkat kontras ikon sekunder & teks pendukung Mode Gelap (`.text-slate-400` → `#94A3B8`, `.text-slate-500` → `#A8B8CE`, `.text-slate-600` → `#C2D0E3`) secara tenang tanpa efek neon.
+    - Mengubah kartu kapasitas beban kerja di `SideNavBar` serta modal/keyboard agar memakai variabel CSS adaptif (bukan warna terang statis), dan memperbarui `FoCientLogo` & `FoCientWordmark` agar logo/wordmark otomatis terang dan tajam di Mode Gelap.

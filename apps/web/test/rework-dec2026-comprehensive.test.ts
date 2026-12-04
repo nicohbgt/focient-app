@@ -572,4 +572,49 @@ describe('FoCient Dec 2026 Rework Comprehensive Verification Suite', () => {
     assert.ok(addModalCode.includes('Dampak prioritas:'), 'AddTaskModal must clearly explain priority impact to user');
     assert.ok(globalsCss.includes('[data-theme="dark"] .bg-white'), 'globals.css must calibrate zero-neon dark mode surfaces');
   });
+
+  it('11. InfoTooltip viewport-clamped portal & Dark Mode high-contrast icons, assets, and sidebar controls', () => {
+    const tooltipCode = fs.readFileSync(
+      fileURLToPath(new URL('../src/components/primitive/InfoTooltip.tsx', import.meta.url)),
+      'utf8'
+    );
+    const navBarCode = fs.readFileSync(
+      fileURLToPath(new URL('../src/components/organism/NavBar.tsx', import.meta.url)),
+      'utf8'
+    );
+    const globalsCss = fs.readFileSync(
+      fileURLToPath(new URL('../src/app/globals.css', import.meta.url)),
+      'utf8'
+    );
+    const dashboardCode = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/dashboard/DashboardScreen.tsx', import.meta.url)),
+      'utf8'
+    );
+
+    // 1. InfoTooltip renders via createPortal with fixed viewport-clamped positioning (never clips right/top edges)
+    assert.ok(tooltipCode.includes('createPortal'), 'InfoTooltip must use createPortal so cards/side columns never clip it');
+    assert.ok(tooltipCode.includes("position: 'fixed'"), 'InfoTooltip must use fixed viewport coordinates');
+    assert.ok(tooltipCode.includes('getBoundingClientRect'), 'InfoTooltip must calculate trigger bounds dynamically');
+    assert.ok(tooltipCode.includes('window.innerWidth'), 'InfoTooltip must clamp horizontal bounds inside window.innerWidth');
+    assert.ok(tooltipCode.includes('focient-info-trigger'), 'InfoTooltip trigger must carry high-contrast dark mode hook');
+
+    // Quick Add Task tooltip on right-side Dashboard column uses right-aligned anchor
+    const quickAddIdx = dashboardCode.indexOf('Tambah Cepat Tugas');
+    assert.ok(quickAddIdx > -1);
+    const quickAddSlice = dashboardCode.slice(quickAddIdx, quickAddIdx + 350);
+    assert.ok(quickAddSlice.includes('align="right"'), 'Right-column Quick Add tooltip should anchor right before viewport clamping');
+
+    // 2. Dark Mode neutral component tokens & icon/button/asset contrast rules
+    assert.ok(globalsCss.includes('--color-neutral-text-bold: #EEF2F7'), 'Dark mode must override --color-neutral-text-bold for ghost/outline button icons');
+    assert.ok(globalsCss.includes('--color-neutral-border-subtle:'), 'Dark mode must override --color-neutral-border-subtle for ghost/outline button borders');
+    assert.ok(globalsCss.includes('[data-theme="dark"] .focient-btn--ghost'), 'Sidebar collapse ghost button must have explicit crisp dark mode contrast');
+    assert.ok(globalsCss.includes('[data-theme="dark"] .focient-info-trigger'), 'Tooltip trigger button must have crisp dark mode contrast');
+    assert.ok(globalsCss.includes('[data-theme="dark"] input.bg-transparent'), 'Wrapped transparent inputs (TimePicker24) must stay transparent in dark mode');
+    assert.ok(globalsCss.includes('[data-theme="dark"] .focient-brand-mark'), 'Brand mark SVG must brighten cleanly in dark mode');
+
+    // 3. SideNavBar uses CSS variables (zero hardcoded light hexes on workload card) & adaptive FoCientLogo
+    assert.ok(navBarCode.includes('var(--color-surface-subtle, #F8FAFC)'), 'SideNavBar workload card must use adaptive surface CSS variable');
+    assert.ok(navBarCode.includes('var(--color-text-main, #0F172A)'), 'SideNavBar workload percentage must use adaptive text CSS variable');
+    assert.ok(navBarCode.includes('<FoCientLogo'), 'Collapsed sidebar button must render adaptive FoCientLogo SVG for crisp dark mode contrast');
+  });
 });

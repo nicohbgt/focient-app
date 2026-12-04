@@ -24,13 +24,14 @@ export interface FoCientLogoProps {
 export const FoCientLogo: React.FC<FoCientLogoProps> = ({
   size = 32,
   className = '',
-  color = '#2563EB',
+  color,
   withBackground = false,
   backgroundClassName = 'bg-white border border-slate-200 text-[#2563EB] shadow-xs',
   ariaLabel = 'FoCient Logo',
 }) => {
   const pixelSize = typeof size === 'number' ? `${size}px` : size;
-  const effectiveColor = color ?? '#2563EB';
+  const usesAdaptiveBrandColor = !color;
+  const effectiveColor = color ?? 'currentColor';
 
   const svgElement = (
     <svg
@@ -42,7 +43,7 @@ export const FoCientLogo: React.FC<FoCientLogoProps> = ({
         width: withBackground ? 'auto' : undefined,
         maxHeight: pixelSize,
       }}
-      className={`shrink-0 transition-transform ${className}`}
+      className={`shrink-0 transition-transform ${usesAdaptiveBrandColor ? 'focient-brand-mark' : ''} ${className}`}
       aria-label={ariaLabel}
       role="img"
     >

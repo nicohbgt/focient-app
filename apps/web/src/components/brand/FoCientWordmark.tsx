@@ -55,7 +55,7 @@ export const FoCientWordmark: React.FC<FoCientWordmarkProps> = ({
           width: pixelWidth ?? 'auto',
           objectFit: 'contain',
         }}
-        className={`inline-block dark:hidden shrink-0 select-none align-middle ${className}`}
+        className={`focient-wordmark-light-only inline-block dark:hidden shrink-0 select-none align-middle ${className}`}
         loading="eager"
       />
       <img
@@ -66,7 +66,7 @@ export const FoCientWordmark: React.FC<FoCientWordmarkProps> = ({
           width: pixelWidth ?? 'auto',
           objectFit: 'contain',
         }}
-        className={`hidden dark:inline-block shrink-0 select-none align-middle ${className}`}
+        className={`focient-wordmark-dark-only hidden dark:inline-block shrink-0 select-none align-middle ${className}`}
         loading="eager"
       />
     </>

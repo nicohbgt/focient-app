@@ -205,7 +205,7 @@ export const Keyboard: React.FC<KeyboardProps> = ({
                 <button
                   type="button"
                   className="focient-keyboard-preset-chip"
-                  style={{ marginLeft: 'auto', backgroundColor: '#E2E8F0', color: '#1E3A8A' }}
+                  style={{ marginLeft: 'auto', backgroundColor: 'var(--color-primary-bg-subtle, #E2E8F0)', color: 'var(--color-primary-text-bold, #1E3A8A)' }}
                   onClick={() => setMode('general')}
                 >
                   {copywriting.keyboard.letters}
