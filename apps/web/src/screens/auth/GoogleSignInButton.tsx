@@ -66,37 +66,14 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
         return;
       }
 
-      // 2. Fallback: Direct authentication via store / API if no URL returned
-      const success = await loginWithGoogle();
-      if (success) {
-        const currentUser = authClient.getUser();
-        const target = (!currentUser || !currentUser.isOnboardingCompleted)
-          ? '/onboarding'
-          : '/dashboard';
-        window.location.href = target;
-        return;
-      }
+      // 2. Secondary: Native server-side Google OAuth 2.0 Authorization Code flow (with CSRF state)
+      window.location.href = '/api/auth/google';
     } catch (err: any) {
       console.error('Google Sign-In error:', err);
-      // Secondary fallback to store login in local development
-      try {
-        const fallbackSuccess = await loginWithGoogle();
-        if (fallbackSuccess) {
-          const currentUser = authClient.getUser();
-          const target = (!currentUser || !currentUser.isOnboardingCompleted)
-            ? '/onboarding'
-            : '/dashboard';
-          window.location.href = target;
-          return;
-        }
-      } catch (fallbackErr) {
-        console.warn('Secondary fallback failed:', fallbackErr);
-      }
-
       showToast(
         language === 'id'
-          ? 'Gagal masuk dengan Google. Silakan coba lagi atau gunakan email.'
-          : 'Failed to sign in with Google. Please try again or use email.',
+          ? 'Gagal memulai autentikasi Google. Silakan coba lagi atau masuk dengan email.'
+          : 'Failed to start Google sign-in. Please try again or sign in with email.',
         'warning'
       );
     } finally {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { extractTokenFromRequest, revokeSession } from '../../../../lib/auth-server';
+import { getClearedCookieOptions } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,14 +15,7 @@ export async function POST(request: Request) {
     message: 'Berhasil keluar dari akun.',
   });
 
-  response.cookies.set({
-    name: 'focient_token',
-    value: '',
-    httpOnly: false,
-    path: '/',
-    maxAge: 0,
-    sameSite: 'lax',
-  });
+  response.cookies.set('focient_token', '', getClearedCookieOptions());
 
   return response;
 }

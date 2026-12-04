@@ -3,27 +3,31 @@ import { extractTokenFromRequest, verifySession } from '../../../../lib/auth-ser
 import {
   savePushSubscription,
   getUserPushSubscriptions,
-  getAllPushSubscriptions,
   removePushSubscription,
 } from '../../../../lib/web-push';
+import { isSafePushEndpoint } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
     const token = extractTokenFromRequest(request);
-    let userId: string | null = null;
-
-    if (token) {
-      const { valid, user } = await verifySession(token);
-      if (valid && user) {
-        userId = user.id;
-      }
+    if (!token) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Sesi aktif diperlukan.' },
+        { status: 401 }
+      );
     }
 
-    const subscriptions = userId
-      ? await getUserPushSubscriptions(userId)
-      : await getAllPushSubscriptions();
+    const { valid, user } = await verifySession(token);
+    if (!valid || !user) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Sesi tidak valid atau telah berakhir.' },
+        { status: 401 }
+      );
+    }
+
+    const subscriptions = await getUserPushSubscriptions(user.id);
 
     return NextResponse.json({
       success: true,
@@ -42,42 +46,49 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const token = extractTokenFromRequest(request);
-    let userId = 'guest-user';
+    if (!token) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Sesi aktif diperlukan untuk berlangganan notifikasi.' },
+        { status: 401 }
+      );
+    }
 
-    if (token) {
-      const { valid, user } = await verifySession(token);
-      if (valid && user) {
-        userId = user.id;
-      }
+    const { valid, user } = await verifySession(token);
+    if (!valid || !user) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Sesi tidak valid atau telah berakhir.' },
+        { status: 401 }
+      );
     }
 
     const body = await request.json().catch(() => ({}));
-    const { endpoint, keys, guestUserId } = body || {};
+    const { endpoint, keys } = body || {};
 
-    if (guestUserId && userId === 'guest-user') {
-      userId = guestUserId;
-    }
-
-    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+    if (
+      !isSafePushEndpoint(endpoint) ||
+      typeof keys?.p256dh !== 'string' ||
+      typeof keys?.auth !== 'string' ||
+      keys.p256dh.length < 16 ||
+      keys.auth.length < 8
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Format langganan push tidak valid (endpoint, p256dh, dan auth diperlukan).',
+          error: 'Format langganan push tidak valid (endpoint HTTPS, p256dh, dan auth diperlukan).',
         },
         { status: 400 }
       );
     }
 
-    const userAgent = request.headers.get('user-agent') || 'Browser PWA';
+    const userAgent = (request.headers.get('user-agent') || 'Browser PWA').slice(0, 200);
     const saved = await savePushSubscription(
-      userId,
-      { endpoint, keys },
+      user.id,
+      { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } },
       userAgent
     );
 
     return NextResponse.json({
       success: saved,
-      userId,
       message: saved
         ? 'Langganan Web Push berhasil didaftarkan.'
         : 'Gagal menyimpan langganan Web Push.',
@@ -93,17 +104,34 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const token = extractTokenFromRequest(request);
+    if (!token) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Sesi aktif diperlukan.' },
+        { status: 401 }
+      );
+    }
+
+    const { valid, user } = await verifySession(token);
+    if (!valid || !user) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Sesi tidak valid atau telah berakhir.' },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const endpoint = searchParams.get('endpoint');
 
-    if (!endpoint) {
+    if (!endpoint || !isSafePushEndpoint(endpoint)) {
       return NextResponse.json(
-        { success: false, error: 'Parameter endpoint diperlukan.' },
+        { success: false, error: 'Parameter endpoint HTTPS yang valid diperlukan.' },
         { status: 400 }
       );
     }
 
-    await removePushSubscription(endpoint);
+    // Strictly scope deletion to the authenticated user's own subscription
+    await removePushSubscription(endpoint, user.id);
     return NextResponse.json({
       success: true,
       message: 'Langganan Web Push berhasil dihapus.',

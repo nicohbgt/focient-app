@@ -6,6 +6,8 @@ import {
   updateTaskInLocalDb,
   deleteTaskFromLocalDb,
 } from '@/lib/auth-server';
+import { clampString } from '@/lib/security';
+import { isValidTime24 } from '@/lib/date-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,23 +62,63 @@ export async function PUT(
     }
 
     const { id } = await context.params;
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
 
     const patch: any = {};
-    if (body.title !== undefined) patch.title = body.title;
+    if (body.title !== undefined) {
+      const safeTitle = clampString(body.title, 160);
+      if (!safeTitle) {
+        return NextResponse.json({ error: 'Judul tugas tidak boleh kosong.' }, { status: 400 });
+      }
+      patch.title = safeTitle;
+    }
     if (body.status !== undefined) {
       patch.status = body.status === 'completed' || body.status === 'COMPLETED' ? 'COMPLETED' : 'TODO';
     }
-    if (body.durationMinutes !== undefined) patch.durationMinutes = Number(body.durationMinutes);
+    if (body.durationMinutes !== undefined) {
+      const dur = Number(body.durationMinutes);
+      if (!Number.isFinite(dur) || dur < 1 || dur > 720) {
+        return NextResponse.json(
+          { error: 'Durasi tugas harus antara 1 hingga 720 menit.' },
+          { status: 400 }
+        );
+      }
+      patch.durationMinutes = Math.round(dur);
+    }
     if (body.priority !== undefined) {
       patch.priority = body.priority === 'top3' || body.priority === 'TOP_3' ? 'TOP_3' : 'REGULAR';
     }
     if (body.isBacklog !== undefined) patch.isBacklog = Boolean(body.isBacklog);
     if (body.isRecurring !== undefined) patch.isRecurring = Boolean(body.isRecurring);
-    if (body.recurrencePattern !== undefined) patch.recurrencePattern = body.recurrencePattern ? String(body.recurrencePattern) : null;
-    if (body.recurrenceDays !== undefined) patch.recurrenceDays = typeof body.recurrenceDays === 'string' ? body.recurrenceDays : JSON.stringify(body.recurrenceDays);
-    if (body.startHourDisplay !== undefined) patch.startHourDisplay = body.startHourDisplay;
-    if (body.dateDisplay !== undefined) patch.dateDisplay = body.dateDisplay;
+    if (body.recurrencePattern !== undefined) {
+      patch.recurrencePattern = body.recurrencePattern ? clampString(String(body.recurrencePattern), 32) || null : null;
+    }
+    if (body.recurrenceDays !== undefined) {
+      patch.recurrenceDays =
+        typeof body.recurrenceDays === 'string'
+          ? body.recurrenceDays.slice(0, 128)
+          : JSON.stringify(body.recurrenceDays).slice(0, 128);
+    }
+    if (body.startHourDisplay !== undefined) {
+      const rawTime = typeof body.startHourDisplay === 'string' ? body.startHourDisplay.trim() : '';
+      if (rawTime !== '' && !isValidTime24(rawTime)) {
+        return NextResponse.json(
+          { error: 'Format jam mulai harus 24 jam (HH:mm).' },
+          { status: 400 }
+        );
+      }
+      patch.startHourDisplay = rawTime;
+    }
+    if (body.dateDisplay !== undefined) {
+      const rawDate = typeof body.dateDisplay === 'string' ? body.dateDisplay.trim() : '';
+      if (rawDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+        return NextResponse.json(
+          { error: 'Format tanggal harus YYYY-MM-DD.' },
+          { status: 400 }
+        );
+      }
+      patch.dateDisplay = rawDate;
+    }
 
     // Resilient local update
     updateTaskInLocalDb(user.id, id, patch);

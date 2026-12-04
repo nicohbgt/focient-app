@@ -3,8 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { prisma } from '@focient/database';
 
-const SALT = process.env.AUTH_SALT || 'focient_secure_salt_2026';
+const LEGACY_SALT = process.env.AUTH_SALT || 'focient_secure_salt_2026';
+const PBKDF2_ITERATIONS = 210000;
+const PBKDF2_KEYLEN = 64;
+const PBKDF2_DIGEST = 'sha512';
 const TOKEN_EXPIRY_DAYS = 30;
+const COOKIE_SENTINEL_TOKEN = 'httpOnly_cookie_session';
+
+function isLocalFallbackEnabled(): boolean {
+  // Never persist credentials or sessions to local JSON files on disk in production when DB is configured
+  if (process.env.NODE_ENV === 'production' && Boolean(process.env.DATABASE_URL)) {
+    return false;
+  }
+  return true;
+}
 
 let lastDbCheckTime = 0;
 
@@ -114,7 +126,6 @@ export interface LocalUserRecord {
 }
 
 export interface LocalSessionRecord {
-  token: string;
   tokenHash: string;
   userId: string;
   expiresAt: string;
@@ -226,6 +237,7 @@ export function readLocalDb(): LocalDbSchema {
 }
 
 export function writeLocalDb(db: LocalDbSchema): void {
+  if (!isLocalFallbackEnabled()) return;
   const content = JSON.stringify(db, null, 2);
   const targets = getDbFilePaths();
   for (const target of targets) {
@@ -495,40 +507,76 @@ export function findLocalSessionByTokenHash(tokenHash: string): LocalSessionReco
 }
 
 /**
- * PBKDF2 Password Hashing
+ * Per-User Randomly Salted PBKDF2-HMAC-SHA512 Password Hashing (OWASP 210,000 iterations)
+ * Format: pbkdf2_sha512$<iterations>$<32-hex-salt>$<128-hex-derived-key>
  */
 export function hashPassword(password: string): string {
-  return crypto.pbkdf2Sync(password, SALT, 10000, 64, 'sha512').toString('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto
+    .pbkdf2Sync(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEYLEN, PBKDF2_DIGEST)
+    .toString('hex');
+  return `pbkdf2_sha512$${PBKDF2_ITERATIONS}$${salt}$${derived}`;
 }
 
 /**
- * Verify Password against Hash
+ * Returns true if a stored password hash uses an older legacy format that should be transparently upgraded on login.
+ */
+export function needsPasswordRehash(hash: string): boolean {
+  return Boolean(hash) && !hash.startsWith(`pbkdf2_sha512$${PBKDF2_ITERATIONS}$`) && !hash.startsWith('$2');
+}
+
+/**
+ * Verify Password against Hash (supports OWASP salted PBKDF2, bcrypt, and legacy PBKDF2; zero demo bypasses)
  */
 export function verifyPassword(password: string, hash: string): boolean {
   if (!password || !hash) return false;
-  if (hash === 'focient_demo_hash' || hash === 'password123') {
-    return password === 'password123' || password === 'focient_demo_hash';
+  if (hash === 'GOOGLE_OAUTH_ACCOUNT') return false;
+
+  // 1. Modern per-user salted PBKDF2-SHA512 format: pbkdf2_sha512$<iter>$<salt>$<key>
+  if (hash.startsWith('pbkdf2_sha512$')) {
+    const parts = hash.split('$');
+    if (parts.length !== 4) return false;
+    const iterations = Number(parts[1]);
+    const salt = parts[2];
+    const storedHex = parts[3];
+    if (!Number.isFinite(iterations) || iterations < 10000 || !salt || !storedHex) return false;
+    try {
+      const derived = crypto
+        .pbkdf2Sync(password, salt, iterations, PBKDF2_KEYLEN, PBKDF2_DIGEST)
+        .toString('hex');
+      if (derived.length === storedHex.length) {
+        return crypto.timingSafeEqual(Buffer.from(derived, 'utf8'), Buffer.from(storedHex, 'utf8'));
+      }
+    } catch {
+      return false;
+    }
+    return false;
   }
 
-  // Check if hash is bcrypt (from @focient/server)
+  // 2. Check if hash is bcrypt (from @focient/server)
   if (hash.startsWith('$2a$') || hash.startsWith('$2b$') || hash.startsWith('$2y$')) {
     try {
       const bcrypt = require('bcryptjs');
       return bcrypt.compareSync(password, hash);
     } catch {
-      // ignore
+      return false;
     }
   }
 
-  // Check PBKDF2 hash (from @focient/web)
-  try {
-    const computed = hashPassword(password);
-    if (computed.length === hash.length) {
-      return crypto.timingSafeEqual(Buffer.from(computed), Buffer.from(hash));
+  // 3. Backward-compatible verification for legacy 128-hex static-salt PBKDF2 accounts
+  if (/^[0-9a-f]{128}$/i.test(hash)) {
+    try {
+      const legacyComputed = crypto
+        .pbkdf2Sync(password, LEGACY_SALT, 10000, 64, 'sha512')
+        .toString('hex');
+      if (legacyComputed.length === hash.length) {
+        return crypto.timingSafeEqual(Buffer.from(legacyComputed, 'utf8'), Buffer.from(hash, 'utf8'));
+      }
+    } catch {
+      return false;
     }
-  } catch {
-    return false;
   }
+
   return false;
 }
 
@@ -555,14 +603,15 @@ export async function createSession(userId: string, userAgent = 'Web Browser', i
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + TOKEN_EXPIRY_DAYS);
 
-  // Always persist session locally so offline dev retains session
-  saveSessionToLocalDb({
-    token,
-    tokenHash,
-    userId,
-    expiresAt: expiresAt.toISOString(),
-    revokedAt: null,
-  });
+  // Persist hashed session locally only when local fallback is enabled (never store plaintext token)
+  if (isLocalFallbackEnabled()) {
+    saveSessionToLocalDb({
+      tokenHash,
+      userId,
+      expiresAt: expiresAt.toISOString(),
+      revokedAt: null,
+    });
+  }
 
   if (isDbAvailable()) {
     try {
@@ -706,18 +755,34 @@ export async function revokeSession(token: string): Promise<boolean> {
 }
 
 /**
- * Extract token from HTTP Request headers or Cookie
+ * Extract token from HTTP Request headers or HttpOnly Cookie.
+ * Ignores client-side non-secret sentinel values so browser requests seamlessly authenticate via HttpOnly cookie.
  */
 export function extractTokenFromRequest(req: Request): string | null {
   const authHeader = req.headers.get('Authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    return authHeader.substring(7).trim();
+    const candidate = authHeader.substring(7).trim();
+    if (
+      candidate &&
+      candidate !== COOKIE_SENTINEL_TOKEN &&
+      candidate !== 'focient_token' &&
+      !candidate.startsWith('focient_token_')
+    ) {
+      return candidate;
+    }
   }
 
   const cookieHeader = req.headers.get('cookie') || '';
-  const match = cookieHeader.match(/focient_token=([^;]+)/);
+  const match = cookieHeader.match(/(?:^|;\s*)focient_token=([^;]+)/);
   if (match && match[1]) {
-    return decodeURIComponent(match[1]);
+    try {
+      const decoded = decodeURIComponent(match[1].trim());
+      if (decoded && decoded !== COOKIE_SENTINEL_TOKEN) {
+        return decoded;
+      }
+    } catch {
+      return null;
+    }
   }
 
   return null;

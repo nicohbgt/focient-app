@@ -93,7 +93,7 @@ Dokumen ini merangkum seluruh refactoring UX writing, penguatan mesin penjadwala
 | Pemeriksaan | Perintah | Hasil |
 | :--- | :--- | :--- |
 | Typecheck Monorepo | `npm run typecheck` | **5/5 paket lolos** (`@focient/contracts`, `@focient/database`, `@focient/server`, `@focient/ui-tokens`, `@focient/web`) |
-| Unit & Contract Test Web | `npm run test:web` | **165/165 tes lolos** (0 gagal), termasuk suite regresi baru untuk seluruh 6 poin pembaruan 4 Desember 2026 |
+| Unit & Contract Test Web | `npm run test:web` | **173/173 tes lolos** (0 gagal), termasuk suite regresi UI/UX (`rework-dec2026-comprehensive.test.ts`) dan suite keamanan P0/P1/P2 (`security-hardening.test.ts`) |
 | Unit & Integration Test Server | `npm run test:server` | **88 lolos, 0 gagal** (8 tes integrasi PostgreSQL dilewati otomatis tanpa `DATABASE_URL` lokal) |
 | Production Build | `npm run build` | **4/4 paket & 28/28 rute Next.js berhasil dikompilasi** |
 | End-to-End Smoke Test | `npm run smoke` | **Lolos** (build artifacts, guilt-free token guardrails, server `/health` UP) |
@@ -116,3 +116,24 @@ Dokumen ini merangkum seluruh refactoring UX writing, penguatan mesin penjadwala
     - Memetakan seluruh token `--color-neutral-*`, `--color-primary-*`, `--color-secondary-*`, `--color-warning-*`, `--color-danger-*`, `--empty-*`, `--loading-*`, `--success-*`, dan `--error-*` di bawah `[data-theme="dark"]`, serta menambahkan gaya kontras eksplisit untuk `.focient-btn--ghost` / `.focient-btn--outline` (termasuk tombol lipat sidebar yang sebelumnya gelap-di-atas-gelap), `.focient-info-trigger`, `.focient-top-nav`, `.focient-bottom-nav`, `.focient-modal-dialog`, `.focient-command-palette`, dan `input.bg-transparent` (pada `TimePicker24`).
     - Mengangkat kontras ikon sekunder & teks pendukung Mode Gelap (`.text-slate-400` → `#94A3B8`, `.text-slate-500` → `#A8B8CE`, `.text-slate-600` → `#C2D0E3`) secara tenang tanpa efek neon.
     - Mengubah kartu kapasitas beban kerja di `SideNavBar` serta modal/keyboard agar memakai variabel CSS adaptif (bukan warna terang statis), dan memperbarui `FoCientLogo` & `FoCientWordmark` agar logo/wordmark otomatis terang dan tajam di Mode Gelap.
+
+---
+
+## 8. Penguatan Keamanan Menyeluruh (P0, P1 & P2 Security Hardening)
+- **File Baru & Diubah:**
+  - `apps/web/src/lib/security.ts` *(baru — rate limiter, cookie HttpOnly/Secure, validasi SSRF/redirect/password, dual-gate dev)*
+  - `apps/web/src/lib/auth-server.ts`, `apps/web/src/lib/auth-otp-store.ts`, `apps/web/src/lib/auth-client.ts`, `apps/web/src/lib/web-push.ts`
+  - `apps/web/src/app/api/auth/{login,register,logout,forgot-password,reset-password,send-otp,verify-otp,google}/route.ts`
+  - `apps/web/src/app/api/notifications/{push,subscribe}/route.ts`, `apps/web/src/app/api/realtime/route.ts`
+  - `apps/web/src/app/api/{tasks/[id],categories,settings}/route.ts`
+  - `apps/web/src/app/api/dev/{reset-db,clean-user}/route.ts`, `apps/server/src/modules/dev/dev.controller.ts`
+  - `apps/web/src/app/auth/callback/page.tsx`, `apps/web/src/screens/auth/{GoogleSignInButton,ResetPasswordScreen,RegisterScreen}.tsx`, `apps/web/src/state/focient-store.tsx`
+  - `apps/web/next.config.mjs`, `.gitignore`, `apps/web/test/security-hardening.test.ts` *(baru)*
+- **Ringkasan Perbaikan P0, P1, dan P2:**
+  - **P0 — Reset Password & Anti-Enumeration:** `forgot-password` menerbitkan OTP 6 digit `PASSWORD_RESET` ter-hash dan mengembalikan respons generik `200 OK`; `reset-password` mewajibkan verifikasi OTP tunggal tersebut sebelum mengubah kata sandi.
+  - **P0 — Verifikasi Google OAuth & CSRF State:** `POST /api/auth/google` menolak payload `googleUser` mentah dan memverifikasi kriptografis token Supabase Auth (`/auth/v1/user`) atau Google ID Token (`tokeninfo` + `aud`/`iss`/`exp`/`email_verified`); `GET /api/auth/google` menerapkan cookie `state` anti-Login-CSRF dan menghapus fallback auto-login demo; `/auth/callback` memvalidasi target redirect internal.
+  - **P0 — Penghapusan Bypass OTP & Kebocoran `devCode`:** Kode OTP magic (`123456`/`512890`/`123123`) dihapus total; memory fallback menyimpan HMAC-SHA256 hash; `devCode` tidak pernah dikirim di luar `NODE_ENV=development`; cooldown 30 detik diterapkan.
+  - **P0 — Pembersihan Secret & Pelacakan Git:** `.env`, `packages/database/.env`, `.focient_local_auth_db.json`, dan `apps/web/.focient_local_auth_db.json` dihapus dari Git index (`git rm --cached`), `.gitignore` diperketat, fallback hardcoded `VAPID_PRIVATE_KEY` dihapus, dan penyimpanan token sesi plaintext/kata sandi di `localStorage` & local DB dihentikan.
+  - **P0 — Penguncian Web Push & Anti-IDOR/SSRF:** `/api/notifications/push` dan `/api/notifications/subscribe` mewajibkan sesi terautentikasi, mengabaikan `targetUserId`/`guestUserId`, menghapus broadcast publik, serta memvalidasi endpoint HTTPS publik (blokir `localhost`/IP privat) dan path notifikasi internal.
+  - **P1 — Cookie `HttpOnly`/`Secure`, OWASP Password Hashing, Rate Limit & Security Headers:** Seluruh cookie `focient_token` kini `httpOnly: true`, `secure` di production, `sameSite: 'lax'`; hashing password ditingkatkan ke PBKDF2-HMAC-SHA512 **210.000 iterasi dengan random salt per pengguna** (+ migrasi transparan saat login, tanpa bypass `'focient_demo_hash'`/`'password123'`); rate limiting aktif di semua rute `/api/auth/*`; `next.config.mjs` menonaktifkan `X-Powered-By` dan memasang CSP, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, dan `Permissions-Policy`.
+  - **P2 — SSE Terautentikasi, Validasi Input & Dual-Gate Dev:** `/api/realtime` mewajibkan sesi aktif, membatasi maksimal 5 stream/pengguna, dan membersihkan timer saat disconnect; panjang kata sandi minimal 8 karakter dan input `tasks/[id]`, `categories`, serta `settings` divalidasi ketat; endpoint `/api/dev/*` (Web & Server) dikunci ganda dengan `NODE_ENV !== 'production'` + opt-in eksplisit `ENABLE_DEV_ENDPOINTS=true` (dan opsional `DEV_ADMIN_SECRET`).

@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@focient/database';
 import { deleteLocalUserByEmail } from '../../../../lib/auth-server';
+import { isDevEndpointsAllowed, isValidEmailFormat } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  // Only allow in development or test environments
-  if (process.env.NODE_ENV === 'production') {
+  if (!isDevEndpointsAllowed(request)) {
     return NextResponse.json(
-      { success: false, message: 'Dev cleanup endpoints are disabled in production' },
+      { success: false, message: 'Dev cleanup endpoints are disabled in this environment.' },
       { status: 403 }
     );
   }
@@ -17,9 +17,9 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const { email } = body;
 
-    if (!email || typeof email !== 'string') {
+    if (!isValidEmailFormat(email)) {
       return NextResponse.json(
-        { success: false, message: 'Parameter email wajib disertakan' },
+        { success: false, message: 'Parameter email yang valid wajib disertakan' },
         { status: 400 }
       );
     }
@@ -34,7 +34,6 @@ export async function POST(request: Request) {
       });
 
       if (user) {
-        // Cascade delete child entities explicitly then the user record
         await prisma.$transaction([
           prisma.task.deleteMany({ where: { userId: user.id } }),
           prisma.category.deleteMany({ where: { userId: user.id } }),
@@ -48,7 +47,6 @@ export async function POST(request: Request) {
           prisma.deviceToken.deleteMany({ where: { userId: user.id } }),
           prisma.user.delete({ where: { id: user.id } }),
         ]).catch(async () => {
-          // If transaction fails or cascade handles it automatically
           await prisma.user.delete({ where: { id: user.id } }).catch(() => {});
         });
       }

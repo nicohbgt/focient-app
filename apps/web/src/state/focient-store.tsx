@@ -588,7 +588,7 @@ interface FocientContextType {
   startOnboarding: () => void;
   login: (email: string, password?: string) => Promise<boolean>;
   loginAsGuest: (options?: { startOnboarding?: boolean } | React.MouseEvent | any) => Promise<void>;
-  loginWithGoogle: (googleProfile?: { email: string; name: string; avatarUrl?: string }) => Promise<boolean>;
+  loginWithGoogle: (payload?: { credential?: string; supabaseAccessToken?: string }) => Promise<boolean>;
   startGoogleOAuth: (mode?: 'login' | 'register') => void;
   isGoogleAuthModalOpen: boolean;
   openGoogleAuthModal: (mode?: 'login' | 'register') => void;
@@ -599,7 +599,7 @@ interface FocientContextType {
   resetDb: () => Promise<boolean>;
   verifyOtp: (code: string) => Promise<boolean>;
   forgotPassword: (email: string) => Promise<boolean>;
-  resetPassword: (newPassword: string) => Promise<boolean>;
+  resetPassword: (newPassword: string, otpCode?: string) => Promise<boolean>;
   cancelOtp: () => void;
   logout: () => void;
   setAuthView: (view: AuthView) => void;
@@ -2665,9 +2665,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   }, [language, showToast]);
 
   const loginWithGoogle = useCallback(
-    async (googleProfile?: { email: string; name: string; avatarUrl?: string }): Promise<boolean> => {
+    async (payload?: { credential?: string; supabaseAccessToken?: string }): Promise<boolean> => {
       try {
-        const res = await authClient.loginWithGoogle(googleProfile);
+        const res = await authClient.loginWithGoogle(payload);
         if (res.success && res.user) {
           const isCompleted = Boolean(res.user.isOnboardingCompleted);
           const googleUser: UserSession = {
@@ -2921,27 +2921,27 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     try {
       await authClient.forgotPassword(cleanEmail);
     } catch (err: any) {
-      if (err?.message?.includes('tidak ditemukan') || err?.message?.includes('not found')) {
-        showToast(
-          language === 'id' ? 'Akun dengan email tersebut tidak ditemukan.' : 'Account with that email was not found.',
-          'error'
-        );
-        throw err;
-      }
-      console.warn('Backend forgot-password notice:', err);
+      showToast(
+        err?.message ||
+          (language === 'id'
+            ? 'Gagal mengirim kode verifikasi pemulihan. Silakan coba lagi.'
+            : 'Could not send recovery verification code. Please try again.'),
+        'error'
+      );
+      throw err;
     }
 
     setAuthView('resetPassword');
     showToast(
       language === 'id'
-        ? `Silakan masukkan kata sandi baru untuk akun ${cleanEmail}`
-        : `Please enter a new password for ${cleanEmail}`,
+        ? `Jika email ${cleanEmail} terdaftar, kode verifikasi 6 digit telah dikirim ke kotak masuk Anda.`
+        : `If ${cleanEmail} is registered, a 6-digit verification code has been sent to your inbox.`,
       'info'
     );
     return true;
   }, [language, showToast]);
 
-  const resetPassword = useCallback(async (newPassword: string): Promise<boolean> => {
+  const resetPassword = useCallback(async (newPassword: string, otpCode = ''): Promise<boolean> => {
     const emailToUse =
       otpEmail ||
       (typeof window !== 'undefined' ? sessionStorage.getItem('focient_reset_email') : null) ||
@@ -2958,8 +2958,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
 
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      showToast(
+        language === 'id'
+          ? 'Kode verifikasi 6 digit wajib diisi.'
+          : 'A valid 6-digit verification code is required.',
+        'error'
+      );
+      return false;
+    }
+
     try {
-      await authClient.resetPassword(emailToUse, newPassword);
+      await authClient.resetPassword(emailToUse, newPassword, otpCode.trim());
       setIsResetPasswordPending(false);
       setAuthView('login');
       if (typeof window !== 'undefined') {

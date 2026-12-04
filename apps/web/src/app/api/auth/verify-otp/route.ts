@@ -11,32 +11,60 @@ import {
   handleDbError,
 } from '../../../../lib/auth-server';
 import { verifyAndConsumeOtp } from '../../../../lib/auth-otp-store';
+import {
+  checkRateLimit,
+  clampString,
+  getClientIp,
+  getSecureCookieOptions,
+  isValidEmailFormat,
+  rateLimitResponse,
+  validatePasswordStrength,
+} from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const ip = getClientIp(request);
+    const ipRate = checkRateLimit(`verify-otp:ip:${ip}`, 5, 15 * 60 * 1000);
+    if (!ipRate.allowed) {
+      return rateLimitResponse(ipRate.retryAfterSeconds);
+    }
+
+    const body = await request.json().catch(() => ({}));
     const { email, code, name = '', password = '', roleArchetype = 'General' } = body;
 
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    if (!isValidEmailFormat(email)) {
       return NextResponse.json(
         { success: false, message: 'Format alamat email tidak valid.' },
         { status: 400 }
       );
     }
 
-    if (!code || typeof code !== 'string' || code.trim().length !== 6) {
+    if (!code || typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
       return NextResponse.json(
         { success: false, message: 'Kode OTP harus berupa 6 digit angka.' },
         { status: 400 }
       );
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanName = name.trim() || cleanEmail.split('@')[0];
+    const passwordCheck = validatePasswordStrength(password);
+    if (!passwordCheck.valid) {
+      return NextResponse.json(
+        { success: false, message: passwordCheck.message },
+        { status: 400 }
+      );
+    }
 
-    // 1. Verify OTP code
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = clampString(name, 80) || cleanEmail.split('@')[0];
+
+    const emailRate = checkRateLimit(`verify-otp:email:${cleanEmail}`, 5, 15 * 60 * 1000);
+    if (!emailRate.allowed) {
+      return rateLimitResponse(emailRate.retryAfterSeconds);
+    }
+
+    // 1. Verify OTP code strictly
     const verification = await verifyAndConsumeOtp(cleanEmail, code.trim(), 'REGISTRATION');
     if (!verification.valid) {
       return NextResponse.json(
@@ -45,53 +73,39 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Query or create real user in PostgreSQL or Local DB
-    let user: any = null;
+    // 2. Reject if account already exists (prevents registration OTP from taking over an existing account)
+    let existingUser: any = null;
     if (isDbAvailable()) {
       try {
-        user = await withDbTimeout(
+        existingUser = await withDbTimeout(
           prisma.user.findUnique({
             where: { email: cleanEmail },
+            select: { id: true },
           }),
-          350
+          3000
         );
       } catch (err) {
         handleDbError(err);
       }
     }
 
-    if (!user) {
-      user = findLocalUserByEmail(cleanEmail);
+    if (!existingUser && process.env.NODE_ENV !== 'production') {
+      existingUser = findLocalUserByEmail(cleanEmail);
     }
 
-    const hashedPassword = hashPassword(password || 'focient_default_pass_2026');
-    const userId = user?.id || `usr_${cleanEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now().toString(36)}`;
+    if (existingUser) {
+      return NextResponse.json(
+        { success: false, message: 'Email sudah terdaftar. Silakan masuk dengan akun Anda.' },
+        { status: 409 }
+      );
+    }
 
-    const localUser: LocalUserRecord = {
-      id: userId,
-      email: cleanEmail,
-      name: user?.name || cleanName,
-      username: user?.username || cleanName,
-      passwordHash: user?.passwordHash || hashedPassword,
-      roleArchetype: user?.roleArchetype || '',
-      occupancy: user?.occupancy || '',
-      workingRhythm: user?.workingRhythm || '',
-      schedulingStyle: user?.schedulingStyle || '',
-      workHourStart: user?.workHourStart || '',
-      workHourEnd: user?.workHourEnd || '',
-      startWorkTime: user?.startWorkTime || '',
-      endWorkTime: user?.endWorkTime || '',
-      dailyCapacityMinutes: user?.dailyCapacityMinutes || 480,
-      restTimePerTask: user?.restTimePerTask || 10,
-      isOnboardingCompleted: Boolean(user?.isOnboardingCompleted),
-      createdAt: user?.createdAt || new Date().toISOString(),
-    };
+    const hashedPassword = hashPassword(password);
+    let user: any = null;
 
-    saveUserToLocalDb(localUser);
-
-    if (!user && isDbAvailable()) {
+    if (isDbAvailable()) {
       try {
-        const created = await withDbTimeout(
+        user = await withDbTimeout(
           prisma.user.create({
             data: {
               name: cleanName,
@@ -106,18 +120,40 @@ export async function POST(request: Request) {
               isOnboardingCompleted: false,
             },
           }),
-          350
+          4000
         );
-        if (created) user = created;
       } catch (err) {
         handleDbError(err);
       }
     }
 
+    const userId = user?.id || `usr_${cleanEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now().toString(36)}`;
+    const localUser: LocalUserRecord = {
+      id: userId,
+      email: cleanEmail,
+      name: cleanName,
+      username: cleanName,
+      passwordHash: hashedPassword,
+      roleArchetype: '',
+      occupancy: '',
+      workingRhythm: '',
+      schedulingStyle: '',
+      workHourStart: '',
+      workHourEnd: '',
+      startWorkTime: '',
+      endWorkTime: '',
+      dailyCapacityMinutes: 480,
+      restTimePerTask: 10,
+      isOnboardingCompleted: false,
+      createdAt: new Date().toISOString(),
+    };
+
+    saveUserToLocalDb(localUser);
+
     const finalUser = user || localUser;
 
-    // 3. Create Session & Token
-    const { token, expiresAt } = await createSession(finalUser.id);
+    // 3. Create Session & HttpOnly Cookie
+    const { token, expiresAt } = await createSession(finalUser.id, request.headers.get('user-agent') || 'Web Browser', ip);
 
     const userSession = {
       id: finalUser.id,
@@ -138,18 +174,10 @@ export async function POST(request: Request) {
       success: true,
       message: 'Email berhasil diverifikasi! Selamat datang di FoCient.',
       user: userSession,
-      token,
       isNewUser: true,
     });
 
-    response.cookies.set({
-      name: 'focient_token',
-      value: token,
-      httpOnly: false,
-      path: '/',
-      expires: expiresAt,
-      sameSite: 'lax',
-    });
+    response.cookies.set('focient_token', token, getSecureCookieOptions(expiresAt));
 
     return response;
   } catch (error) {

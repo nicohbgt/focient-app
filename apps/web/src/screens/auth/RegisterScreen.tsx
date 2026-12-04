@@ -72,8 +72,8 @@ export const RegisterScreen: React.FC = () => {
       setError(language === 'id' ? 'Format email tidak valid' : 'Please enter a valid email address');
       return;
     }
-    if (password.length < 6) {
-      setError(language === 'id' ? 'Kata sandi minimal 6 karakter' : 'Password must be at least 6 characters');
+    if (password.length < 8) {
+      setError(language === 'id' ? 'Kata sandi minimal 8 karakter' : 'Password must be at least 8 characters');
       return;
     }
 

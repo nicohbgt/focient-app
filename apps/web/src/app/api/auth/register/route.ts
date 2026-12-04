@@ -7,61 +7,89 @@ import {
   findLocalUserByEmail,
   deleteLocalUserByEmail,
   LocalUserRecord,
+  isDbAvailable,
+  withDbTimeout,
+  handleDbError,
 } from '../../../../lib/auth-server';
+import {
+  checkRateLimit,
+  clampString,
+  getClientIp,
+  getSecureCookieOptions,
+  isDevEndpointsAllowed,
+  isValidEmailFormat,
+  rateLimitResponse,
+  validatePasswordStrength,
+} from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { name, email, password = '', roleArchetype = 'General' } = body;
+    const ip = getClientIp(request);
+    const ipRate = checkRateLimit(`register:ip:${ip}`, 10, 15 * 60 * 1000);
+    if (!ipRate.allowed) {
+      return rateLimitResponse(ipRate.retryAfterSeconds);
+    }
 
-    // 1. Validation Contracts
-    if (!name || typeof name !== 'string' || name.trim().length < 2) {
+    const body = await request.json().catch(() => ({}));
+    const { name, email, password = '', roleArchetype = '' } = body;
+
+    // 1. Strict Validation Contracts
+    const cleanName = clampString(name, 80);
+    if (!cleanName || cleanName.length < 2) {
       return NextResponse.json(
         { success: false, message: 'Nama minimal harus 2 karakter.' },
         { status: 400 }
       );
     }
 
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    if (!isValidEmailFormat(email)) {
       return NextResponse.json(
         { success: false, message: 'Format alamat email tidak valid.' },
         { status: 400 }
       );
     }
 
-    if (!password || typeof password !== 'string' || password.length < 6) {
+    const passwordCheck = validatePasswordStrength(password);
+    if (!passwordCheck.valid) {
       return NextResponse.json(
-        { success: false, message: 'Kata sandi minimal harus 6 karakter.' },
+        { success: false, message: passwordCheck.message },
         { status: 400 }
       );
     }
 
     const cleanEmail = email.trim().toLowerCase();
-    const cleanName = name.trim();
+    const cleanRole = clampString(roleArchetype, 64) || '';
 
     const url = new URL(request.url);
     const isOverwriteRequested = Boolean(body.overwrite) || url.searchParams.get('overwrite') === 'true';
-    const isDev = process.env.NODE_ENV !== 'production';
+    const canOverwrite = isDevEndpointsAllowed(request);
 
-    // 2. Check if user already exists (Gunakan union '| any | null' untuk mencegah inferensi never)
+    // 2. Check if user already exists
     let existingUser: any = null;
-    try {
-      existingUser = await prisma.user.findUnique({
-        where: { email: cleanEmail },
-      });
-    } catch {
-      // PostgreSQL offline in local dev mode
+    if (isDbAvailable()) {
+      try {
+        existingUser = await withDbTimeout(
+          prisma.user.findUnique({
+            where: { email: cleanEmail },
+            select: { id: true },
+          }),
+          4000
+        );
+      } catch (err) {
+        handleDbError(err);
+      }
+    }
+    if (!existingUser && process.env.NODE_ENV !== 'production') {
       existingUser = findLocalUserByEmail(cleanEmail);
     }
 
     if (existingUser) {
-      if (isDev && isOverwriteRequested) {
-        // Dev Mode: Automatically overwrite & clean existing user
+      if (canOverwrite && isOverwriteRequested) {
         try {
           const targetId = existingUser.id;
-          if (targetId) {
+          if (targetId && isDbAvailable()) {
             await prisma.$transaction([
               prisma.task.deleteMany({ where: { userId: targetId } }),
               prisma.category.deleteMany({ where: { userId: targetId } }),
@@ -78,31 +106,63 @@ export async function POST(request: Request) {
               await prisma.user.delete({ where: { id: targetId } }).catch(() => {});
             });
           }
-        } catch (_) {}
+        } catch {}
         deleteLocalUserByEmail(cleanEmail);
       } else {
         return NextResponse.json(
           {
             success: false,
             message: 'Email sudah terdaftar. Silakan masuk atau gunakan email lain.',
-            canOverwrite: isDev,
+            canOverwrite,
           },
           { status: 409 }
         );
       }
     }
 
-    // 3. Create Real User
+    // 3. Create Real User with per-user salted OWASP PBKDF2-SHA512 hash
     const hashedPassword = hashPassword(password);
     const userId = `usr_${cleanEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now().toString(36)}`;
 
+    let finalId = userId;
+    if (isDbAvailable()) {
+      try {
+        const dbUser = await withDbTimeout(
+          prisma.user.create({
+            data: {
+              name: cleanName,
+              email: cleanEmail,
+              passwordHash: hashedPassword,
+              roleArchetype: cleanRole,
+              workHourStart: '',
+              workHourEnd: '',
+              startWorkTime: '',
+              endWorkTime: '',
+              dailyCapacityMinutes: 480,
+              isOnboardingCompleted: false,
+            },
+          }),
+          4000
+        );
+        finalId = dbUser.id;
+      } catch (err) {
+        handleDbError(err);
+        if (process.env.NODE_ENV === 'production') {
+          return NextResponse.json(
+            { success: false, message: 'Gagal membuat akun. Silakan coba beberapa saat lagi.' },
+            { status: 503 }
+          );
+        }
+      }
+    }
+
     const localUser: LocalUserRecord = {
-      id: userId,
+      id: finalId,
       email: cleanEmail,
       name: cleanName,
       username: cleanName,
       passwordHash: hashedPassword,
-      roleArchetype: roleArchetype || '',
+      roleArchetype: cleanRole,
       occupancy: '',
       workingRhythm: '',
       schedulingStyle: '',
@@ -115,36 +175,14 @@ export async function POST(request: Request) {
       isOnboardingCompleted: false,
       createdAt: new Date().toISOString(),
     };
-
-    // Always persist to local file DB for resilient offline dev
     saveUserToLocalDb(localUser);
 
-    // Also attempt PostgreSQL write
-    let finalId = userId;
-    try {
-      const dbUser = await prisma.user.create({
-        data: {
-          name: cleanName,
-          email: cleanEmail,
-          passwordHash: hashedPassword,
-          roleArchetype: roleArchetype || '',
-          workHourStart: '',
-          workHourEnd: '',
-          startWorkTime: '',
-          endWorkTime: '',
-          dailyCapacityMinutes: 480,
-          isOnboardingCompleted: false,
-        },
-      });
-      finalId = dbUser.id;
-      localUser.id = finalId;
-      saveUserToLocalDb(localUser);
-    } catch {
-      console.warn('Prisma user creation skipped (local fallback used)');
-    }
-
-    // 4. Create Real Session & Token
-    const { token, expiresAt } = await createSession(finalId);
+    // 4. Create Real Session & HttpOnly Cookie
+    const { token, expiresAt } = await createSession(
+      finalId,
+      request.headers.get('user-agent') || 'Web Browser',
+      ip
+    );
 
     const userSession = {
       id: finalId,
@@ -156,7 +194,7 @@ export async function POST(request: Request) {
       startWorkTime: '',
       endWorkTime: '',
       dailyCapacityMinutes: 480,
-      roleArchetype: roleArchetype || '',
+      roleArchetype: cleanRole,
       occupancy: '',
       workingRhythm: '',
       schedulingStyle: '',
@@ -169,18 +207,10 @@ export async function POST(request: Request) {
       success: true,
       message: 'Registrasi berhasil! Selamat datang di FoCient.',
       user: userSession,
-      token,
       isNewUser: true,
     });
 
-    response.cookies.set({
-      name: 'focient_token',
-      value: token,
-      httpOnly: false,
-      path: '/',
-      expires: expiresAt,
-      sameSite: 'lax',
-    });
+    response.cookies.set('focient_token', token, getSecureCookieOptions(expiresAt));
 
     return response;
   } catch (error) {

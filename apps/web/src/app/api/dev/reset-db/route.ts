@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@focient/database';
 import { resetLocalDb } from '../../../../lib/auth-server';
+import { isDevEndpointsAllowed } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST() {
-  if (process.env.NODE_ENV === 'production') {
+export async function POST(request: Request) {
+  if (!isDevEndpointsAllowed(request)) {
     return NextResponse.json(
-      { success: false, message: 'Dev reset endpoint is disabled in production' },
+      { success: false, message: 'Dev reset endpoint is disabled in this environment.' },
       { status: 403 }
     );
   }

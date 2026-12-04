@@ -32,6 +32,7 @@ function AuthCallbackContent() {
       try {
         const code = searchParams.get('code');
         let user: any = null;
+        let supabaseAccessToken = '';
 
         // 2. PKCE Code Exchange: If 'code' present in query params, exchange for session
         if (code) {
@@ -39,6 +40,7 @@ function AuthCallbackContent() {
             const { data: exchangeData, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
             if (!exchangeError && exchangeData?.session?.user) {
               user = exchangeData.session.user;
+              supabaseAccessToken = exchangeData.session.access_token || '';
             } else if (exchangeError) {
               console.warn('exchangeCodeForSession warning:', exchangeError);
             }
@@ -60,6 +62,7 @@ function AuthCallbackContent() {
               });
               if (hashData?.user) {
                 user = hashData.user;
+                supabaseAccessToken = hashData.session?.access_token || accessToken;
               }
             }
           } catch (hashErr) {
@@ -68,21 +71,22 @@ function AuthCallbackContent() {
         }
 
         // 3. Fallback to existing session check in storage / client
-        if (!user) {
+        if (!user || !supabaseAccessToken) {
           const { data: sessionData } = await supabase.auth.getSession();
           if (sessionData?.session?.user) {
             user = sessionData.session.user;
+            supabaseAccessToken = sessionData.session.access_token || supabaseAccessToken;
           }
         }
 
         // 4. If still resolving, attach one-time listener
         if (!user) {
           let resolved = false;
-          const { data: authListener } = supabase.auth.onAuthStateChange(async (event, newSession) => {
-            if (newSession?.user && isMounted && !resolved) {
+          const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+            if (newSession?.user && newSession?.access_token && isMounted && !resolved) {
               resolved = true;
               authListener.subscription.unsubscribe();
-              await synchronizeUser(newSession.user);
+              await synchronizeUser(newSession.access_token);
             }
           });
 
@@ -91,8 +95,8 @@ function AuthCallbackContent() {
             if (isMounted && !resolved && !user) {
               authListener.subscription.unsubscribe();
               const { data: retryData } = await supabase.auth.getSession();
-              if (retryData?.session?.user) {
-                await synchronizeUser(retryData.session.user);
+              if (retryData?.session?.access_token) {
+                await synchronizeUser(retryData.session.access_token);
               } else {
                 setErrorMessage('Waktu verifikasi sesi habis. Silakan coba masuk kembali.');
               }
@@ -101,7 +105,12 @@ function AuthCallbackContent() {
           return;
         }
 
-        await synchronizeUser(user);
+        if (!supabaseAccessToken) {
+          setErrorMessage('Token verifikasi Google tidak ditemukan. Silakan masuk kembali.');
+          return;
+        }
+
+        await synchronizeUser(supabaseAccessToken);
       } catch (err: any) {
         console.error('Supabase auth callback error:', err);
         if (isMounted) {
@@ -112,42 +121,29 @@ function AuthCallbackContent() {
       }
     }
 
-    async function synchronizeUser(user: any) {
-      const email = user.email || '';
-      const name =
-        user.user_metadata?.full_name ||
-        user.user_metadata?.name ||
-        email.split('@')[0] ||
-        'FoCient Member';
-      const avatarUrl =
-        user.user_metadata?.avatar_url ||
-        user.user_metadata?.picture ||
-        '';
-
-      // 5. Post to backend to synchronize with Prisma PostgreSQL and establish native FoCient session
+    async function synchronizeUser(accessToken: string) {
+      // 5. Post verified Supabase access token to backend so server validates identity directly with Supabase Auth
       try {
         const res = await fetch('/api/auth/google', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            googleUser: {
-              email,
-              name,
-              avatarUrl,
-              googleId: user.id,
-            },
+            supabaseAccessToken: accessToken,
           }),
         });
 
         const data = await res.json();
 
         if (res.ok && data.success && data.user) {
-          if (data.token) {
-            authClient.setSession(data.token, data.user);
-          }
+          authClient.setSession('httpOnly_cookie_session', data.user);
           const targetParam = searchParams.get('target');
-          if (targetParam && targetParam.startsWith('/')) {
-            const separator = targetParam.includes('?') ? '&' : '?';
+          const isSafeTarget =
+            Boolean(targetParam) &&
+            targetParam!.startsWith('/') &&
+            !targetParam!.startsWith('//') &&
+            !targetParam!.includes('://');
+          if (isSafeTarget) {
+            const separator = targetParam!.includes('?') ? '&' : '?';
             window.location.href = `${targetParam}${separator}synced=google`;
             return;
           }
@@ -156,24 +152,18 @@ function AuthCallbackContent() {
           window.location.href = target;
           return;
         }
+
+        if (isMounted) {
+          setErrorMessage(
+            data?.message || 'Gagal memverifikasi akun Google Anda. Silakan coba masuk kembali.'
+          );
+        }
       } catch (apiErr) {
-        console.warn('Backend sync failed, using direct user session:', apiErr);
+        console.error('Backend Google sync failed:', apiErr);
+        if (isMounted) {
+          setErrorMessage('Gagal menghubungkan akun Google dengan server. Silakan coba kembali.');
+        }
       }
-
-      // 6. Resilient Fallback: Never bounce to /login if Google verified the user
-      const fallbackUser: any = {
-        id: user.id || `usr_${Date.now()}`,
-        name,
-        email,
-        avatarUrl,
-        provider: 'google',
-        isOnboardingCompleted: false,
-        roleArchetype: 'General',
-        dailyCapacityMinutes: 480,
-      };
-
-      authClient.setSession('focient_token_google', fallbackUser);
-      window.location.href = '/onboarding';
     }
 
     handleAuth();

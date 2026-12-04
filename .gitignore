@@ -6,6 +6,24 @@ dist/
 *.tsbuildinfo
 next-env.d.ts
 
+# Environment & Secrets (never commit live credentials)
+.env
+.env.local
+.env.*.local
+apps/*/.env
+apps/*/.env.*
+packages/*/.env
+packages/*/.env.*
+!.env.example
+!apps/*/.env.example
+!packages/*/.env.example
+
+# Local development fallback databases & runtime state
+*.local_auth_db.json
+.focient_local_auth_db.json
+apps/web/.focient_local_auth_db.json
+prisma.config.ts
+
 # Dart & Flutter
 .dart_tool/
 .packages
@@ -20,14 +38,3 @@ Thumbs.db
 .vscode/
 
 /generated/prisma
-
-packages/database/.env
-*.local_auth_db.json
-.focient_local_auth_db.json
-apps/web/.focient_local_auth_db.json
-
-packages/database/.env
-*.local_auth_db.json
-.focient_local_auth_db.json
-apps/web/.focient_local_auth_db.json
-prisma.config.ts

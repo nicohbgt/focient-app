@@ -9,6 +9,7 @@ import {
   findLocalUserById,
   resolveCategoryFocusTypeByName,
 } from '@/lib/auth-server';
+import { clampString } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,13 +70,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
+    const safeName = clampString(body?.name, 64);
+    if (!safeName) {
+      return NextResponse.json({ error: 'Nama kategori wajib diisi (maks. 64 karakter).' }, { status: 400 });
+    }
+
+    const rawColor = typeof (body?.colorHex || body?.colorToken) === 'string' ? (body.colorHex || body.colorToken).trim() : '';
+    const safeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '#0284C7';
+    const allowedFocus = new Set(['High', 'Medium', 'Low']);
+    const safeFocus =
+      typeof body?.focusType === 'string' && allowedFocus.has(body.focusType)
+        ? body.focusType
+        : resolveCategoryFocusTypeByName(safeName);
+
     const catData = {
-      id: body.id || `cat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      name: body.name,
-      colorHex: body.colorHex || body.colorToken || '#0284C7',
-      focusType: body.focusType || resolveCategoryFocusTypeByName(body.name),
-      isDefault: Boolean(body.isDefault),
+      id:
+        typeof body?.id === 'string' && /^[a-zA-Z0-9_-]{3,64}$/.test(body.id)
+          ? body.id
+          : `cat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      name: safeName,
+      colorHex: safeColor,
+      focusType: safeFocus,
+      isDefault: Boolean(body?.isDefault),
     };
 
     // Save to local store

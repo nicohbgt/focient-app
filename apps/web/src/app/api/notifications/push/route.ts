@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { extractTokenFromRequest, verifySession } from '../../../../lib/auth-server';
-import { sendWebPushToUser, sendWebPushBroadcast } from '../../../../lib/web-push';
+import { sendWebPushToUser } from '../../../../lib/web-push';
+import {
+  checkRateLimit,
+  clampString,
+  getClientIp,
+  rateLimitResponse,
+  sanitizeInternalPath,
+} from '../../../../lib/security';
 import { prisma } from '@focient/database';
 
 export const dynamic = 'force-dynamic';
@@ -23,18 +30,39 @@ function mapCategoryToPrismaType(
 
 export async function POST(request: Request) {
   try {
-    const token = extractTokenFromRequest(request);
-    let userId: string | null = null;
+    const ip = getClientIp(request);
+    const rate = checkRateLimit(`web-push:ip:${ip}`, 30, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      return rateLimitResponse(rate.retryAfterSeconds);
+    }
 
-    if (token) {
-      const { valid, user } = await verifySession(token);
-      if (valid && user) {
-        userId = user.id;
-      }
+    // 1. Strictly require valid authenticated session (blocks unauthenticated broadcast & IDOR)
+    const token = extractTokenFromRequest(request);
+    if (!token) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Sesi aktif diperlukan untuk mengirim notifikasi.' },
+        { status: 401 }
+      );
+    }
+
+    const { valid, user } = await verifySession(token);
+    if (!valid || !user) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Sesi tidak valid atau telah berakhir.' },
+        { status: 401 }
+      );
     }
 
     const body = await request.json().catch(() => ({}));
-    const { title, body: pushBody, url, tag, category, targetUserId } = body || {};
+    const title = clampString(body?.title, 120);
+    const pushBody = clampString(body?.body, 400);
+    const safeUrl = sanitizeInternalPath(body?.url, '/dashboard');
+    const safeTag = clampString(body?.tag, 64) || 'focient-alert';
+    const allowedCategories = new Set(['task', 'workload', 'summary', 'rest']);
+    const safeCategory =
+      typeof body?.category === 'string' && allowedCategories.has(body.category)
+        ? (body.category as 'task' | 'workload' | 'summary' | 'rest')
+        : 'task';
 
     if (!title || !pushBody) {
       return NextResponse.json(
@@ -43,60 +71,30 @@ export async function POST(request: Request) {
       );
     }
 
-    const effectiveUserId = targetUserId || userId;
+    // 2. Always scope strictly to authenticated user's own devices (never trust client-supplied user IDs)
+    const pushResult = await sendWebPushToUser(user.id, {
+      title,
+      body: pushBody,
+      url: safeUrl,
+      tag: safeTag,
+      category: safeCategory,
+    });
 
-    // 1. Dispatch native Web Push
-    let pushResult;
-    if (effectiveUserId) {
-      pushResult = await sendWebPushToUser(effectiveUserId, {
-        title,
-        body: pushBody,
-        url: url || '/dashboard',
-        tag: tag || 'focient-alert',
-        category: category || 'task',
-      });
-
-      // If user has 0 devices (e.g. tested before logging in), fallback to broadcast
-      if (pushResult.sentCount === 0) {
-        const broadcastResult = await sendWebPushBroadcast({
-          title,
-          body: pushBody,
-          url: url || '/dashboard',
-          tag: tag || 'focient-alert',
-          category: category || 'task',
+    // 3. Record in in-app notification DB scoped strictly to user.id
+    try {
+      if (process.env.DATABASE_URL) {
+        await prisma.notification.create({
+          data: {
+            userId: user.id,
+            title,
+            message: pushBody,
+            type: mapCategoryToPrismaType(safeCategory),
+            isRead: false,
+          },
         });
-        if (broadcastResult.sentCount > 0) {
-          pushResult = broadcastResult;
-        }
       }
-    } else {
-      // Direct PowerShell / curl / external test without token: broadcast to all active local devices
-      pushResult = await sendWebPushBroadcast({
-        title,
-        body: pushBody,
-        url: url || '/dashboard',
-        tag: tag || 'focient-alert',
-        category: category || 'task',
-      });
-    }
-
-    // 2. Also record in in-app notification DB if available
-    if (effectiveUserId) {
-      try {
-        if (process.env.DATABASE_URL) {
-          await prisma.notification.create({
-            data: {
-              userId: effectiveUserId,
-              title,
-              message: pushBody,
-              type: mapCategoryToPrismaType(category),
-              isRead: false,
-            },
-          });
-        }
-      } catch {
-        // ignore
-      }
+    } catch {
+      // ignore if DB unavailable in offline dev
     }
 
     return NextResponse.json({
@@ -105,8 +103,8 @@ export async function POST(request: Request) {
       errors: pushResult.errors,
       message:
         pushResult.sentCount > 0
-          ? `Notifikasi Web Push terkirim ke ${pushResult.sentCount} perangkat.`
-          : 'Belum ada perangkat terdaftar yang menerima push (buka browser di http://localhost:3000 dan klik "Izinkan Notifikasi" terlebih dahulu).',
+          ? `Notifikasi Web Push terkirim ke ${pushResult.sentCount} perangkat Anda.`
+          : 'Belum ada perangkat aktif yang berlangganan notifikasi pada akun Anda.',
     });
   } catch (error) {
     console.error('[WebPush POST] Error:', error);

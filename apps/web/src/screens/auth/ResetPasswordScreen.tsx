@@ -6,6 +6,7 @@ import { ArrowLeftIcon, AlertCircleIcon } from '../../components/icons';
 
 export const ResetPasswordScreen: React.FC = () => {
   const { resetPassword, cancelOtp, setAuthView, language, otpEmail, setOtpEmail } = useFocient();
+  const [otpCode, setOtpCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -32,8 +33,17 @@ export const ResetPasswordScreen: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      setError(language === 'id' ? 'Kata sandi minimal 6 karakter' : 'Password must be at least 6 characters');
+    const cleanOtp = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setError(
+        language === 'id'
+          ? 'Masukkan kode verifikasi 6 digit yang dikirim ke email Anda'
+          : 'Please enter the 6-digit verification code sent to your email'
+      );
+      return;
+    }
+    if (password.length < 8) {
+      setError(language === 'id' ? 'Kata sandi minimal 8 karakter' : 'Password must be at least 8 characters');
       return;
     }
     if (password !== confirmPassword) {
@@ -44,7 +54,7 @@ export const ResetPasswordScreen: React.FC = () => {
     setError(null);
     setIsLoading(true);
     try {
-      const ok = await resetPassword(password);
+      const ok = await resetPassword(password, cleanOtp);
       if (ok) {
         if (typeof window !== 'undefined' && window.location.pathname.startsWith('/auth')) {
           window.location.href = '/auth/login';
@@ -76,8 +86,8 @@ export const ResetPasswordScreen: React.FC = () => {
         </h2>
         <p className="text-sm text-slate-500 mb-6">
           {language === 'id'
-            ? 'Buat kata sandi baru untuk akun Anda.'
-            : 'Create a new password for your account.'}
+            ? 'Masukkan kode verifikasi 6 digit dari email Anda lalu buat kata sandi baru (minimal 8 karakter).'
+            : 'Enter the 6-digit verification code from your email and create a new password (at least 8 characters).'}
         </p>
 
         {error && (
@@ -89,6 +99,23 @@ export const ResetPasswordScreen: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5" htmlFor="reset-otp-code">
+              {language === 'id' ? 'Kode Verifikasi (6 Digit)' : 'Verification Code (6 Digits)'}
+            </label>
+            <input
+              id="reset-otp-code"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="123456"
+              required
+              className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-semibold tracking-widest tabular-nums text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
+            />
+          </div>
+
+          <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5" htmlFor="reset-new-password">
               {language === 'id' ? 'Kata Sandi Baru' : 'New Password'}
             </label>
@@ -98,6 +125,7 @@ export const ResetPasswordScreen: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
+              minLength={8}
               required
               className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
             />
@@ -113,6 +141,7 @@ export const ResetPasswordScreen: React.FC = () => {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="••••••••"
+              minLength={8}
               required
               className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
             />

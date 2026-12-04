@@ -1,16 +1,36 @@
+import crypto from 'node:crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import { prisma } from '@focient/database';
 
 export const devRouter = Router();
 
-// Middleware: Restrict all /api/dev routes to non-production environments
+// Middleware: Dual-gate restriction — strictly disabled in production AND requires explicit opt-in outside tests
 devRouter.use((req: Request, res: Response, next: NextFunction) => {
-  if (process.env.NODE_ENV === 'production') {
+  const isProd = process.env.NODE_ENV === 'production';
+  const isTest = process.env.NODE_ENV === 'test';
+  const isExplicitlyEnabled = process.env.ENABLE_DEV_ENDPOINTS === 'true';
+
+  if (isProd || (!isTest && !isExplicitlyEnabled)) {
     return res.status(403).json({
       success: false,
-      message: 'Dev endpoints are disabled in production environment',
+      message: 'Dev endpoints are disabled in this environment',
     });
   }
+
+  const adminSecret = process.env.DEV_ADMIN_SECRET;
+  if (adminSecret) {
+    const provided = String(req.headers['x-dev-secret'] || '');
+    const validSecret =
+      provided.length === adminSecret.length &&
+      crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(adminSecret));
+    if (!validSecret) {
+      return res.status(403).json({
+        success: false,
+        message: 'Dev endpoint authorization header is missing or invalid',
+      });
+    }
+  }
+
   next();
 });
 

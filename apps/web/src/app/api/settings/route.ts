@@ -9,6 +9,8 @@ import {
   LocalUserRecord,
   safePrismaQuery,
 } from '../../../lib/auth-server';
+import { clampString } from '../../../lib/security';
+import { isValidTime24 } from '../../../lib/date-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,21 +139,60 @@ export async function PUT(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const {
-      name,
-      username,
-      roleArchetype,
-      occupancy = roleArchetype,
-      workingRhythm,
-      schedulingStyle,
-      startWorkTime,
-      endWorkTime,
-      dailyCapacityMinutes,
-      restTimePerTask,
-      weekStartDay,
-      preferences,
-    } = body;
+    const body = await request.json().catch(() => ({}));
+    const allowedRhythms = new Set(['Early Bird', 'Steady Pacer', 'Night Owl']);
+    const allowedStyles = new Set(['Structured', 'Flexible']);
+
+    const name = clampString(body?.name, 80);
+    const username = clampString(body?.username, 64);
+    const roleArchetype = clampString(body?.roleArchetype, 64);
+    const occupancy = clampString(body?.occupancy, 64) || roleArchetype;
+    const workingRhythm =
+      typeof body?.workingRhythm === 'string' && allowedRhythms.has(body.workingRhythm)
+        ? body.workingRhythm
+        : undefined;
+    const schedulingStyle =
+      typeof body?.schedulingStyle === 'string' && allowedStyles.has(body.schedulingStyle)
+        ? body.schedulingStyle
+        : undefined;
+
+    const startWorkTime =
+      typeof body?.startWorkTime === 'string' && isValidTime24(body.startWorkTime.trim())
+        ? body.startWorkTime.trim()
+        : undefined;
+    const endWorkTime =
+      typeof body?.endWorkTime === 'string' && isValidTime24(body.endWorkTime.trim())
+        ? body.endWorkTime.trim()
+        : undefined;
+
+    const rawCapacity = body?.dailyCapacityMinutes;
+    const dailyCapacityMinutes =
+      rawCapacity !== undefined && Number.isFinite(Number(rawCapacity))
+        ? Math.min(480, Math.max(60, Math.round(Number(rawCapacity))))
+        : undefined;
+
+    const rawRest = body?.restTimePerTask;
+    const restTimePerTask =
+      rawRest !== undefined && Number.isFinite(Number(rawRest))
+        ? Math.min(60, Math.max(0, Math.round(Number(rawRest))))
+        : undefined;
+
+    const weekStartDay =
+      body?.weekStartDay === 'sunday' || body?.weekStartDay === 'monday'
+        ? body.weekStartDay
+        : undefined;
+    const preferences = body?.preferences && typeof body.preferences === 'object' ? body.preferences : undefined;
+
+    const rawQuietStart = body?.quietHourStart || preferences?.quietHoursStart;
+    const safeQuietStart =
+      typeof rawQuietStart === 'string' && isValidTime24(rawQuietStart.trim())
+        ? rawQuietStart.trim()
+        : undefined;
+    const rawQuietEnd = body?.quietHourEnd || preferences?.quietHoursEnd;
+    const safeQuietEnd =
+      typeof rawQuietEnd === 'string' && isValidTime24(rawQuietEnd.trim())
+        ? rawQuietEnd.trim()
+        : undefined;
 
     // Resilient local user store update
     let localUser = findLocalUserById(user.id);
@@ -175,11 +216,11 @@ export async function PUT(request: Request) {
       if (weekStartDay === 'sunday' || weekStartDay === 'monday') {
         localUser.weekStartDay = weekStartDay;
       }
-      if (body.quietHourStart || preferences?.quietHoursStart) {
-        localUser.quietHourStart = body.quietHourStart || preferences?.quietHoursStart;
+      if (safeQuietStart) {
+        localUser.quietHourStart = safeQuietStart;
       }
-      if (body.quietHourEnd || preferences?.quietHoursEnd) {
-        localUser.quietHourEnd = body.quietHourEnd || preferences?.quietHoursEnd;
+      if (safeQuietEnd) {
+        localUser.quietHourEnd = safeQuietEnd;
       }
       saveUserToLocalDb(localUser);
     } else {

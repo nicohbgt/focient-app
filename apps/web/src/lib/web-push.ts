@@ -11,18 +11,20 @@ export const VAPID_PUBLIC_KEY =
   process.env.VAPID_PUBLIC_KEY ||
   'BGNRwppE3b8if61Khd3l6KfQm1WAxjS6-IGlpa7Ey_66eZ98xBEnv8PaUtuqsE14kObAv9jZHB-6KLol-7KpIW8';
 
-export const VAPID_PRIVATE_KEY =
-  process.env.VAPID_PRIVATE_KEY ||
-  '2B_SaZbe3RBFT4yJQzxt0R1IB5o9ZW5Q6eqhpoilAY4';
+// Security: Never hardcode a fallback VAPID private key in source code.
+export const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
 
 export const VAPID_SUBJECT =
   process.env.VAPID_SUBJECT || 'mailto:support@focient.dev';
 
-// Configure Web Push with VAPID details
-try {
-  webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-} catch (e) {
-  console.warn('[WebPush] Failed to initialize VAPID credentials:', e);
+let vapidConfigured = false;
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  try {
+    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+    vapidConfigured = true;
+  } catch (e) {
+    console.warn('[WebPush] Failed to initialize VAPID credentials:', e);
+  }
 }
 
 export interface StoredPushSubscription {
@@ -220,13 +222,13 @@ export async function getUserPushSubscriptions(
 }
 
 /**
- * Removes a dead / expired subscription from both stores
+ * Removes a dead / expired subscription from both stores (optionally scoped strictly to userId)
  */
-export async function removePushSubscription(endpoint: string): Promise<void> {
+export async function removePushSubscription(endpoint: string, userId?: string): Promise<void> {
   try {
     if (process.env.DATABASE_URL) {
       await prisma.deviceToken.deleteMany({
-        where: { token: endpoint },
+        where: userId ? { token: endpoint, userId } : { token: endpoint },
       });
     }
   } catch {
@@ -236,8 +238,8 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
   try {
     const db = readLocalDb();
     if (Array.isArray(db.webPushSubscriptions)) {
-      db.webPushSubscriptions = db.webPushSubscriptions.filter(
-        (s: any) => s.endpoint !== endpoint
+      db.webPushSubscriptions = db.webPushSubscriptions.filter((s: any) =>
+        userId ? !(s.endpoint === endpoint && s.userId === userId) : s.endpoint !== endpoint
       );
       writeLocalDb(db);
     }
@@ -375,6 +377,13 @@ export async function sendWebPushToUser(
   userId: string,
   payload: WebPushNotificationPayload
 ): Promise<{ success: boolean; sentCount: number; errors: string[] }> {
+  if (!vapidConfigured) {
+    return {
+      success: false,
+      sentCount: 0,
+      errors: ['VAPID_PRIVATE_KEY belum dikonfigurasi di server.'],
+    };
+  }
   const subscriptions = await getUserPushSubscriptions(userId);
   if (subscriptions.length === 0) {
     return { success: true, sentCount: 0, errors: [] };
