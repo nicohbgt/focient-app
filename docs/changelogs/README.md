@@ -4,7 +4,8 @@ Untuk ringkasan kronologis tingkat proyek, lihat [`CHANGELOG.md`](../../CHANGELO
 
 | Tanggal | Dokumen | Ringkasan Cakupan | Commit Referensi |
 | :--- | :--- | :--- | :--- |
-| **6–7 Des 2026** | [2026-12-06-branding-and-docs-reorg.md](2026-12-06-branding-and-docs-reorg.md) | Standardisasi nama sistem `FoCient (Focus & Efficient)` lintas monorepo & reorganisasi total struktur dokumentasi | *(pending commit)* |
+| **7 Des 2026** | [2026-12-07-audit-remediation.md](2026-12-07-audit-remediation.md) | Remediasi menyeluruh audit 12 domain, patch `cross-spawn`, CI critical gate, verifikasi 377 tes & re-audit pasca-remediasi (**3.58 → 4.35 / 5**) | *(pending commit)* |
+| **6–7 Des 2026** | [2026-12-06-branding-and-docs-reorg.md](2026-12-06-branding-and-docs-reorg.md) | Standardisasi nama sistem `FoCient (Focus & Efficient)` lintas monorepo & reorganisasi total struktur dokumentasi | `5b3356c` |
 | **4 Des 2026** | [2026-12-04-ux-darkmode-and-security.md](2026-12-04-ux-darkmode-and-security.md) | Penguatan keamanan P0/P1/P2, Mode Gelap bebas neon + tab *Referensi Tampilan*, `InfoTooltip` portal, penguatan scheduling engine, pemurnian UX writing | `ca51931`, `37b218c`, `48290b3`, `3b15f1e` |
 | **3 Des 2026** | [2026-12-03-web-rework-and-top3.md](2026-12-03-web-rework-and-top3.md) | Rework Web (Onboarding Phase 2, TimePicker 24 Jam, persistensi Settings, Mobile PWA, Energy Auto-Scheduler, kuota ketat Top 3, pembersihan ikon dekoratif) | `15285cc`, `2fe02fe` |
 

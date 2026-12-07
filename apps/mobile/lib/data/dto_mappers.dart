@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'task_state.dart';
 
@@ -10,17 +11,50 @@ class TaskDtoMapper {
     'Personal': const Color(0xFF059669),
   };
 
+  static List<int> _parseRecurrenceDays(dynamic raw) {
+    if (raw == null) return const [1, 2, 3, 4, 5];
+    if (raw is List) {
+      final parsed = raw
+          .map((e) => e is num ? e.toInt() : int.tryParse(e.toString()))
+          .whereType<int>()
+          .toList();
+      return parsed.isNotEmpty ? parsed : const [1, 2, 3, 4, 5];
+    }
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final parsed = decoded
+              .map((e) => e is num ? e.toInt() : int.tryParse(e.toString()))
+              .whereType<int>()
+              .toList();
+          if (parsed.isNotEmpty) return parsed;
+        }
+      } catch (_) {
+        final csv = raw
+            .split(',')
+            .map((e) => int.tryParse(e.trim()))
+            .whereType<int>()
+            .toList();
+        if (csv.isNotEmpty) return csv;
+      }
+    }
+    return const [1, 2, 3, 4, 5];
+  }
+
   static MobileTask fromJson(Map<String, dynamic> json) {
     TaskPriorityEnum priority = TaskPriorityEnum.normal;
-    if (json['priority'] == 'TOP_3') {
+    if (json['priority'] == 'TOP_3' || json['priority'] == 'top3') {
       priority = TaskPriorityEnum.top3;
-    } else if (json['priority'] == 'LOW') {
+    } else if (json['priority'] == 'LOW' || json['priority'] == 'low') {
       priority = TaskPriorityEnum.low;
     }
 
     TaskStatusEnum status = TaskStatusEnum.todo;
     if (json['status'] == 'IN_PROGRESS') {
       status = TaskStatusEnum.inProgress;
+    } else if (json['status'] == 'NEEDS_ADJUSTMENT') {
+      status = TaskStatusEnum.needsAdjustment;
     } else if (json['status'] == 'COMPLETED') {
       status = TaskStatusEnum.completed;
     }
@@ -40,9 +74,14 @@ class TaskDtoMapper {
     if (json['categoryColor'] != null) {
       final hex = json['categoryColor'].toString().replaceAll('#', '');
       if (hex.length == 6) {
-        catColor = Color(int.parse('FF$hex', radix: 16));
+        final parsedColor = int.tryParse('FF$hex', radix: 16);
+        if (parsedColor != null) {
+          catColor = Color(parsedColor);
+        }
       }
     }
+
+    final todayIso = DateTime.now().toIso8601String().split('T')[0];
 
     return MobileTask(
       id: json['id'] as String? ?? 'task-${DateTime.now().millisecondsSinceEpoch}',
@@ -59,22 +98,39 @@ class TaskDtoMapper {
       categoryColor: catColor,
       restMinutes: (json['restMinutes'] as num?)?.toInt() ?? 10,
       dateDisplay: json['dateDisplay'] as String? ??
-          (json['targetDate'] != null ? json['targetDate'].toString().split('T')[0] : 'October, 3rd 2026'),
-      startHourDisplay: json['startHourDisplay'] as String? ?? '10:00',
+          (json['targetDate'] != null ? json['targetDate'].toString().split('T')[0] : todayIso),
+      startHourDisplay: json['startHourDisplay'] as String? ?? '',
       focusType: json['focusType'] as String? ??
-          (energyLevel == EnergyLevelEnum.high ? 'Deep Focus' : energyLevel == EnergyLevelEnum.low ? 'Light' : 'Medium'),
+          (energyLevel == EnergyLevelEnum.high
+              ? 'Deep Focus'
+              : energyLevel == EnergyLevelEnum.low
+                  ? 'Light'
+                  : 'Medium'),
       isBacklog: json['isBacklog'] as bool? ?? false,
       needRestAfter: json['needRestAfter'] as bool? ?? true,
       isRecurring: json['isRecurring'] as bool? ?? false,
       recurrencePattern: json['recurrencePattern'] as String? ?? 'daily',
-      recurrenceDays: (json['recurrenceDays'] as List<dynamic>?)
-              ?.map((e) => (e as num).toInt())
-              .toList() ??
-          const [1, 2, 3, 4, 5],
+      recurrenceDays: _parseRecurrenceDays(json['recurrenceDays']),
     );
   }
 
   static Map<String, dynamic> toJson(MobileTask task) {
+    final String statusString;
+    switch (task.status) {
+      case TaskStatusEnum.completed:
+        statusString = 'COMPLETED';
+        break;
+      case TaskStatusEnum.inProgress:
+        statusString = 'IN_PROGRESS';
+        break;
+      case TaskStatusEnum.needsAdjustment:
+        statusString = 'NEEDS_ADJUSTMENT';
+        break;
+      case TaskStatusEnum.todo:
+        statusString = 'TODO';
+        break;
+    }
+
     return {
       'id': task.id,
       'title': task.title,
@@ -86,9 +142,7 @@ class TaskDtoMapper {
       'energyLevel': task.energyLevel == EnergyLevelEnum.high
           ? 'HIGH'
           : (task.energyLevel == EnergyLevelEnum.low ? 'LOW' : 'MEDIUM'),
-      'status': task.status == TaskStatusEnum.completed
-          ? 'COMPLETED'
-          : (task.status == TaskStatusEnum.inProgress ? 'IN_PROGRESS' : 'TODO'),
+      'status': statusString,
       'scheduledStart': task.scheduledStart?.toIso8601String(),
       'category': task.categoryName,
       'categoryName': task.categoryName,

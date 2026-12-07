@@ -2,9 +2,9 @@ name: FoCient CI Pipeline
 
 on:
   push:
-    branches: [main, development]
+    branches: [main, staging, development]
   pull_request:
-    branches: [main, development]
+    branches: [main, staging, development]
 
 jobs:
   validate-and-test:
@@ -110,7 +110,7 @@ jobs:
 
       - name: Dependency & Security Vulnerability Scan
         run: |
-          npm run security:scan || true
+          npm run security:scan
           npm audit --audit-level=high || true
 
   docker-build:

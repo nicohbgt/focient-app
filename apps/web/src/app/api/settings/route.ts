@@ -72,10 +72,14 @@ export async function GET(request: Request) {
       (dbUser as any).quietHourEnd ||
       '07:00';
     const resolvedWeekStart =
-      localUser?.weekStartDay ||
       dbUser.weekStartDay ||
+      localUser?.weekStartDay ||
       (user as any).weekStartDay ||
       'monday';
+    const resolvedQuietEnabled =
+      typeof dbUser.notificationPreference?.quietHourEnabled === 'boolean'
+        ? dbUser.notificationPreference.quietHourEnabled
+        : (localUser?.quietHourEnabled ?? true);
 
     return NextResponse.json({
       success: true,
@@ -98,7 +102,7 @@ export async function GET(request: Request) {
         restTimePerTask: dbUser.restTimePerTask ?? 10,
         quietHourStart: quietStart,
         quietHourEnd: quietEnd,
-        quietHourEnabled: localUser?.quietHourEnabled ?? true,
+        quietHourEnabled: resolvedQuietEnabled,
         weekStartDay: resolvedWeekStart,
         isOnboardingCompleted: Boolean(dbUser.isOnboardingCompleted),
       },
@@ -109,6 +113,7 @@ export async function GET(request: Request) {
         dailySummary: true,
         quietHoursStart: quietStart,
         quietHoursEnd: quietEnd,
+        quietHourEnabled: resolvedQuietEnabled,
       },
       categories: dbUser.categories || getCategoriesFromLocalDb(user.id) || [],
     });
@@ -193,6 +198,12 @@ export async function PUT(request: Request) {
       typeof rawQuietEnd === 'string' && isValidTime24(rawQuietEnd.trim())
         ? rawQuietEnd.trim()
         : undefined;
+    const quietHourEnabled =
+      typeof body?.quietHourEnabled === 'boolean'
+        ? body.quietHourEnabled
+        : typeof preferences?.quietHourEnabled === 'boolean'
+          ? preferences.quietHourEnabled
+          : undefined;
 
     // Resilient local user store update
     let localUser = findLocalUserById(user.id);
@@ -222,6 +233,9 @@ export async function PUT(request: Request) {
       if (safeQuietEnd) {
         localUser.quietHourEnd = safeQuietEnd;
       }
+      if (quietHourEnabled !== undefined) {
+        localUser.quietHourEnabled = quietHourEnabled;
+      }
       saveUserToLocalDb(localUser);
     } else {
       const createdRecord: LocalUserRecord = {
@@ -240,9 +254,9 @@ export async function PUT(request: Request) {
         endWorkTime: endWorkTime || user.workHourEnd || '17:00',
         dailyCapacityMinutes: dailyCapacityMinutes ? Number(dailyCapacityMinutes) : (user.dailyCapacityMinutes || 480),
         restTimePerTask: restTimePerTask !== undefined ? Number(restTimePerTask) : (user.restTimePerTask ?? 10),
-        quietHourStart: body.quietHourStart || preferences?.quietHoursStart || (user as any).quietHourStart || '21:00',
-        quietHourEnd: body.quietHourEnd || preferences?.quietHoursEnd || (user as any).quietHourEnd || '07:00',
-        quietHourEnabled: (user as any).quietHourEnabled ?? true,
+        quietHourStart: safeQuietStart || (user as any).quietHourStart || '22:00',
+        quietHourEnd: safeQuietEnd || (user as any).quietHourEnd || '07:00',
+        quietHourEnabled: quietHourEnabled ?? (user as any).quietHourEnabled ?? true,
         weekStartDay: weekStartDay || (user as any).weekStartDay || 'monday',
         isOnboardingCompleted: true,
         createdAt: new Date().toISOString(),
@@ -263,6 +277,7 @@ export async function PUT(request: Request) {
       ...(endWorkTime && { endWorkTime, workHourEnd: endWorkTime }),
       ...(dailyCapacityMinutes !== undefined && { dailyCapacityMinutes: Number(dailyCapacityMinutes) }),
       ...(restTimePerTask !== undefined && { restTimePerTask: Number(restTimePerTask) }),
+      ...(weekStartDay && { weekStartDay }),
     };
 
     let updatedUser: any = await safePrismaQuery(
@@ -290,29 +305,31 @@ export async function PUT(request: Request) {
 
     const dbTargetUserId = updatedUser?.id || user.id;
 
-    // Upsert notification preferences if provided with resilient timeout (5000ms)
+    // Upsert notification preferences if preferences or quiet-hour fields are provided
     let updatedPreferences: any = null;
-    if (preferences) {
+    if (preferences || safeQuietStart || safeQuietEnd || quietHourEnabled !== undefined) {
       updatedPreferences = await safePrismaQuery(
         () =>
           prisma.notificationPreference.upsert({
             where: { userId: dbTargetUserId },
             update: {
-              ...(typeof preferences.focusReminders === 'boolean' && { focusReminders: preferences.focusReminders }),
-              ...(typeof preferences.capacityAlerts === 'boolean' && { capacityAlerts: preferences.capacityAlerts }),
-              ...(typeof preferences.rippleSuggestions === 'boolean' && { rippleSuggestions: preferences.rippleSuggestions }),
-              ...(typeof preferences.dailySummary === 'boolean' && { dailySummary: preferences.dailySummary }),
-              ...(preferences.quietHoursStart && { quietHoursStart: preferences.quietHoursStart }),
-              ...(preferences.quietHoursEnd && { quietHoursEnd: preferences.quietHoursEnd }),
+              ...(typeof preferences?.focusReminders === 'boolean' && { focusReminders: preferences.focusReminders }),
+              ...(typeof preferences?.capacityAlerts === 'boolean' && { capacityAlerts: preferences.capacityAlerts }),
+              ...(typeof preferences?.rippleSuggestions === 'boolean' && { rippleSuggestions: preferences.rippleSuggestions }),
+              ...(typeof preferences?.dailySummary === 'boolean' && { dailySummary: preferences.dailySummary }),
+              ...(safeQuietStart && { quietHoursStart: safeQuietStart }),
+              ...(safeQuietEnd && { quietHoursEnd: safeQuietEnd }),
+              ...(quietHourEnabled !== undefined && { quietHourEnabled }),
             },
             create: {
               userId: dbTargetUserId,
-              focusReminders: preferences.focusReminders ?? true,
-              capacityAlerts: preferences.capacityAlerts ?? true,
-              rippleSuggestions: preferences.rippleSuggestions ?? true,
-              dailySummary: preferences.dailySummary ?? true,
-              quietHoursStart: preferences.quietHoursStart || '22:00',
-              quietHoursEnd: preferences.quietHoursEnd || '07:00',
+              focusReminders: preferences?.focusReminders ?? true,
+              capacityAlerts: preferences?.capacityAlerts ?? true,
+              rippleSuggestions: preferences?.rippleSuggestions ?? true,
+              dailySummary: preferences?.dailySummary ?? true,
+              quietHoursStart: safeQuietStart || '22:00',
+              quietHoursEnd: safeQuietEnd || '07:00',
+              quietHourEnabled: quietHourEnabled ?? true,
             },
           }),
         () => null,
@@ -323,16 +340,18 @@ export async function PUT(request: Request) {
     const finalUser = updatedUser || localUser || user;
     const resolvedQuietStart =
       updatedPreferences?.quietHoursStart ||
-      body.quietHourStart ||
-      preferences?.quietHoursStart ||
+      safeQuietStart ||
       localUser?.quietHourStart ||
       '22:00';
     const resolvedQuietEnd =
       updatedPreferences?.quietHoursEnd ||
-      body.quietHourEnd ||
-      preferences?.quietHoursEnd ||
+      safeQuietEnd ||
       localUser?.quietHourEnd ||
       '07:00';
+    const resolvedQuietEnabled =
+      typeof updatedPreferences?.quietHourEnabled === 'boolean'
+        ? updatedPreferences.quietHourEnabled
+        : (quietHourEnabled ?? localUser?.quietHourEnabled ?? true);
 
     return NextResponse.json({
       success: true,
@@ -357,8 +376,8 @@ export async function PUT(request: Request) {
         restTimePerTask: finalUser.restTimePerTask ?? 10,
         quietHourStart: resolvedQuietStart,
         quietHourEnd: resolvedQuietEnd,
-        quietHourEnabled: localUser?.quietHourEnabled ?? true,
-        weekStartDay: localUser?.weekStartDay || weekStartDay || finalUser.weekStartDay || 'monday',
+        quietHourEnabled: resolvedQuietEnabled,
+        weekStartDay: finalUser.weekStartDay || weekStartDay || localUser?.weekStartDay || 'monday',
         isOnboardingCompleted: Boolean(finalUser.isOnboardingCompleted),
       },
       preferences: updatedPreferences || preferences || null,

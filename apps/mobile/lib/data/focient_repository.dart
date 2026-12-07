@@ -63,13 +63,15 @@ class FocientRepository {
           .map((item) => TaskDtoMapper.fromJson(item as Map<String, dynamic>))
           .toList();
 
-      if (parsed.isNotEmpty) {
+      // Always reconcile cache with authoritative server response (including empty list [])
+      // so deleting the last task clears stale cache rather than resurrecting old items.
+      if (date == null) {
         _taskCache.clear();
         _taskCache.addAll(parsed);
         await focientLocalStorage.saveTasks(_taskCache);
       }
 
-      return parsed.isNotEmpty ? parsed : List.of(_taskCache);
+      return parsed;
     } catch (e) {
       debugPrint('[FocientRepository] getTasks error: $e');
       lastError = e.toString();

@@ -46,19 +46,27 @@ The production architecture is deployed via containerized services:
 | `PORT` | API server listen port | Typically `4000` |
 | `DATABASE_URL` | PostgreSQL connection string | Valid connection URI with SSL mode enabled |
 | `JWT_SECRET` | Cryptographic secret for access tokens | Minimum 32 characters, high entropy |
-| `REFRESH_TOKEN_SECRET` | Cryptographic secret for refresh tokens | Minimum 32 characters, distinct from `JWT_SECRET` |
+| `JWT_REFRESH_SECRET` | Cryptographic secret for refresh tokens | Minimum 32 characters, distinct from `JWT_SECRET` |
+| `OTP_SECRET` | HMAC-SHA256 secret for OTP hashing | Minimum 32 characters, high entropy |
 | `REDIS_URL` | Redis cluster / instance connection string | `rediss://...` with TLS enabled |
 | `GOOGLE_CLIENT_ID` | Google OAuth Web / Android Client ID | Matches authorized Google Cloud Console credentials |
 | `EMAIL_PROVIDER` | Transactional email provider | `resend`, `sendgrid`, or `smtp` |
 | `RESEND_API_KEY` | API key if `EMAIL_PROVIDER=resend` | Confidential provider API key |
 | `FCM_SERVICE_ACCOUNT_KEY` | Firebase Admin credentials | JSON secret string or file path |
+| `ENABLE_DEV_ENDPOINTS` | Explicit opt-in for dev reset endpoints | Omit or set `false` in production (always blocked when `NODE_ENV=production`) |
 
 ### Required Web Environment Variables (`apps/web`)
-| Variable | Description | Example |
+| Variable | Description | Example / Security Requirements |
 |---|---|---|
 | `NODE_ENV` | Environment name | `production` |
-| `NEXT_PUBLIC_API_URL` | Public-facing API base URL | `https://api.focient.app` |
 | `PORT` | Web frontend listen port | `3000` |
+| `DATABASE_URL` | PostgreSQL connection string (Prisma) | Valid connection URI with SSL mode enabled |
+| `NEXT_PUBLIC_API_URL` | Public-facing API base URL | `https://api.focient.app` |
+| `OTP_SECRET` | HMAC-SHA256 secret for OTP hashing | Minimum 32 characters, high entropy |
+| `RESEND_API_KEY` / `BREVO_API_KEY` | Transactional email provider API key | Required in production for OTP email delivery |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push VAPID public key | Generated via `npx web-push generate-vapid-keys` |
+| `VAPID_PRIVATE_KEY` | Web Push VAPID private key | Confidential server secret (never commit to Git) |
+| `ENABLE_DEV_ENDPOINTS` | Explicit opt-in for `/api/dev/*` routes | Omit or `false` in production |
 
 ---
 

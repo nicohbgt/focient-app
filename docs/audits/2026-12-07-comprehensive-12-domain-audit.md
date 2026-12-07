@@ -195,3 +195,28 @@
 ### Gelombang 3 — Skala & Maintainability (P2)
 6. **Konsolidasi Dual-Backend & Modularisasi:** Pecah `focient-store.tsx` (4.998 baris) dan `SettingsScreen.tsx` (2.020 baris), satukan algoritma inti di paket bersama, dan arahkan rate limiter web ke Redis/Upstash.
 7. **Perkuat CI & Pengujian:** Tambahkan `staging` ke trigger `.github/workflows/ci.yml`, jadikan `npm audit --audit-level=critical` sebagai gate blocking, tambahkan uji HTTP runtime untuk Next.js Route Handlers, dan sinkronkan `openapi.yaml` + `deployment.md`.
+
+
+---
+
+## Status Remediasi Eksekusi (7 Desember 2026)
+
+Seluruh perbaikan kode, skema basis data, klien mobile, CI/CD, dan dokumentasi dari audit 12 domain di atas telah dieksekusi dalam satu sprint remediasi (rincian teknis di [`../changelogs/2026-12-07-audit-remediation.md`](../changelogs/2026-12-07-audit-remediation.md)):
+
+| Prioritas | Item Remediasi | Status | Berkas Utama |
+| :---: | :--- | :---: | :--- |
+| **P0** | Hapus fallback Google OAuth (`googleUser` & `google.member@focient.dev`) di Express Server | **Selesai** | `apps/server/src/modules/auth/auth.service.ts`, `auth.controller.ts` |
+| **P0** | Kompatibilitas verifikasi hash kata sandi lintas Web (PBKDF2-SHA512 210k) ↔ Server (`bcrypt`) | **Selesai** | `apps/server/src/modules/auth/auth.service.ts` (`verifyPasswordHash`) |
+| **P1** | Perbaikan bug double-consume `verifyResetOtp` → `resetPassword` (`verifyWithoutConsuming`) | **Selesai** | `apps/server/src/modules/auth/otp.repository.ts`, `auth.service.ts` |
+| **P1** | Anti-user-enumeration `forgotPassword`, dual-gate `register.overwrite`, rate limiter `/register`, `/google`, `/demo`, `/guest`, `/reset-password` | **Selesai** | `apps/server/src/modules/auth/auth.service.ts`, `middleware/security.middleware.ts` |
+| **P1** | Validasi Zod `UpdateProfileSchema` pada `PATCH /api/auth/profile` | **Selesai** | `packages/contracts/src/schemas.ts`, `apps/server/src/modules/auth/auth.controller.ts` |
+| **P1** | Migrasi Prisma `weekStartDay` (`users`) & `quietHourEnabled` (`notification_preferences`) + sinkronisasi penuh Web & Server | **Selesai** | `packages/database/schema.prisma`, `migrations/20261207000000_add_week_start_and_quiet_hour_enabled/`, `apps/web/src/app/api/settings/route.ts`, `auth/me/route.ts` |
+| **P1** | Penguatan Web `POST/PUT /api/tasks` & `/api/categories` (verifikasi kepemilikan `categoryId`, jam 24h tanpa default `'10:00 AM'`, kuota Top-3, pengisian `targetDate`/`scheduledStart`/`scheduledEnd`, stop silent error di production) | **Selesai** | `apps/web/src/app/api/tasks/route.ts`, `tasks/[id]/route.ts`, `categories/route.ts` |
+| **P1** | Error Boundaries Next.js (`error.tsx` & `global-error.tsx`) | **Selesai** | `apps/web/src/app/error.tsx`, `apps/web/src/app/global-error.tsx` |
+| **P1** | Redaksi OTP & fail-closed di production pada Web `email-service.ts` | **Selesai** | `apps/web/src/lib/email-service.ts` |
+| **P1** | Perbaikan stale cache saat daftar tugas kosong & paritas `NEEDS_ADJUSTMENT` / `recurrenceDays` JSON-string di Flutter | **Selesai** | `apps/mobile/lib/data/focient_repository.dart`, `dto_mappers.dart`, `task_state.dart` |
+| **P2** | `api-client.ts` memakai `credentials: 'include'` & berhenti membaca `localStorage.getItem('focient_token')` | **Selesai** | `apps/web/src/lib/api-client.ts` |
+| **P2** | Sinkronisasi dinamis `<html lang>` (`id`/`en`) & sweep seluruh `focient_web_tasks_*` saat logout | **Selesai** | `apps/web/src/app/layout.tsx`, `apps/web/src/state/focient-store.tsx` |
+| **P2** | CI trigger branch `staging` + `npm run security:scan` (`critical`) blocking + pembaruan env runbook | **Selesai** | `.github/workflows/ci.yml`, `docs/runbooks/deployment.md` |
+
+> **Catatan Operasional (Di Luar Kode):** Rotasi kredensial historis yang pernah ter-commit sebelum `48290b3` (`DATABASE_URL`, `RESEND_API_KEY`, `VAPID_PRIVATE_KEY`, `GOOGLE_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`) serta pemecahan modular jangka panjang (`focient-store.tsx`, `SettingsScreen.tsx`, konsolidasi dual-backend Fase 2) tetap berada pada roadmap operasional/arsitektur berikutnya.

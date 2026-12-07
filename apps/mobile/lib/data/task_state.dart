@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum TaskStatusEnum { todo, inProgress, completed }
+enum TaskStatusEnum { todo, inProgress, needsAdjustment, completed }
 enum TaskPriorityEnum { top3, normal, low }
 enum EnergyLevelEnum { low, medium, high }
 enum MotivationTypeEnum { identityDriven, achievementDriven, disciplineDriven, socialDriven }
@@ -38,7 +38,7 @@ class MobileTask {
     this.categoryName = 'Strategic',
     this.categoryColor = const Color(0xFF7C3AED),
     this.restMinutes = 20,
-    this.dateDisplay = 'October, 10th',
+    String? dateDisplay,
     this.startHourDisplay = '10:00',
     this.focusType = 'Deep Focus',
     this.isBacklog = false,
@@ -46,7 +46,7 @@ class MobileTask {
     this.isRecurring = false,
     this.recurrencePattern = 'daily',
     this.recurrenceDays = const [1, 2, 3, 4, 5],
-  });
+  }) : dateDisplay = dateDisplay ?? DateTime.now().toIso8601String().split('T')[0];
 
   bool get isCompleted => status == TaskStatusEnum.completed;
 

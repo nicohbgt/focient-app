@@ -81,6 +81,7 @@ export interface UserProfileDto {
   workHourStart: string; // backwards compatibility alias
   workHourEnd: string;   // backwards compatibility alias
   dailyCapacityMinutes: number;
+  weekStartDay?: 'monday' | 'sunday' | string;
   isOnboardingCompleted: boolean;
   visualGoals?: string[] | string;
   motivationType?: MotivationType;
@@ -514,6 +515,7 @@ export interface NotificationPreferencesDto {
   pushNotifications: boolean;
   quietHoursStart?: string | null;
   quietHoursEnd?: string | null;
+  quietHourEnabled?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -527,6 +529,7 @@ export interface UpdateNotificationPreferencesDto {
   pushNotifications?: boolean;
   quietHoursStart?: string | null;
   quietHoursEnd?: string | null;
+  quietHourEnabled?: boolean;
 }
 
 export interface PushNotificationPayloadDto {

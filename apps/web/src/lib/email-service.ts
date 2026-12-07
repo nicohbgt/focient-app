@@ -174,9 +174,21 @@ export async function sendOtpEmail(email: string, code: string, purpose: 'regist
     }
   }
 
-  // 4. Development / Sandbox Console Output
+  // 4. Production fail-closed vs. Development/Sandbox console output
+  if (process.env.NODE_ENV === 'production') {
+    console.error(
+      `[EmailService] No email provider configured in production; OTP delivery to ${cleanEmail} aborted (OTP redacted).`
+    );
+    return {
+      success: false,
+      delivered: false,
+      provider: 'none',
+      error: 'Email provider is not configured in production.',
+    };
+  }
+
   console.log('\n========================================================================');
-  console.log(' [FoCient OTP Real-Time Delivery]');
+  console.log(' [FoCient OTP Real-Time Delivery - Development Sandbox]');
   console.log(` Email Tujuan  : ${cleanEmail}`);
   console.log(` Kode OTP      : ${code}`);
   console.log(' Info          : Belum ada RESEND_API_KEY atau BREVO_API_KEY di file .env.');

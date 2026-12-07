@@ -4,8 +4,29 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-07] — Remediasi Komprehensif Audit 12 Domain & Re-Audit Pasca-Remediasi
+> Arsip lengkap: [`docs/changelogs/2026-12-07-audit-remediation.md`](docs/changelogs/2026-12-07-audit-remediation.md)  
+> Laporan Audit & Re-Audit: [`docs/audits/2026-12-07-comprehensive-12-domain-audit.md`](docs/audits/2026-12-07-comprehensive-12-domain-audit.md) · [`docs/audits/2026-12-07-post-remediation-12-domain-reaudit.md`](docs/audits/2026-12-07-post-remediation-12-domain-reaudit.md)
+
+### Security & Authentication
+- **Server Google OAuth Hardening (`apps/server`):** Menghapus fallback tidak terverifikasi (`googleUser` & `google.member@focient.dev`) pada `POST /api/auth/google` — kini wajib lolos verifikasi Google OIDC.
+- **Kompatibilitas Hash Kata Sandi Web ↔ Server:** Menambahkan `verifyPasswordHash()` pada `apps/server` agar mendukung `bcryptjs`, OWASP salted `pbkdf2_sha512$210000$...` (Web), dan legacy PBKDF2 128-hex.
+- **Perbaikan 2-Step Reset OTP & Anti-Enumeration (`apps/server`):** Menambahkan `verifyWithoutConsuming()` pada `OtpRepository`, respons generik `200 OK` pada `forgotPassword()`, dual-gate `register.overwrite`, validasi Zod `UpdateProfileSchema`, serta rate limiter penuh pada `/register`, `/google`, `/demo`, `/guest`, dan `/reset-password`.
+- **Redaksi OTP Produksi (`apps/web/src/lib/email-service.ts`):** Menolak pencetakan kode OTP ke log & *fail-closed* bila provider email belum terkonfigurasi di `NODE_ENV=production`.
+- **Patch Kerentanan Dependensi:** Memperbarui `cross-spawn` (`7.0.6 → 7.1.2`), sehingga `npm audit --audit-level=high` dan `critical` mencapai **0 vulnerabilities**.
+
+### Database, API, State & Mobile Parity
+- **Migrasi Prisma (`20261207000000_add_week_start_and_quiet_hour_enabled`):** Menambahkan kolom `weekStartDay` (`users`) & `quietHourEnabled` (`notification_preferences`) beserta persistensi penuh pada endpoint settings/profile Web & Server.
+- **Hardening Web Tasks & Categories API:** Verifikasi kepemilikan `categoryId`, normalisasi jam 24h (hapus default `'10:00 AM'`), pengisian `targetDate`/`scheduledStart`/`scheduledEnd`, kuota Top-3 server-side, dan penghapusan *silent error* di production.
+- **Error Handling & UX Web:** Menambahkan `apps/web/src/app/error.tsx` & `global-error.tsx`, `credentials: 'include'` pada `api-client.ts`, sinkronisasi dinamis `<html lang>`, dan sapu bersih seluruh key cache `focient_web_tasks_*` saat logout.
+- **Mobile Flutter (`apps/mobile`):** Menambahkan `TaskStatusEnum.needsAdjustment`, parser aman `recurrenceDays` (JSON string / List), tanggal fallback dinamis, dan perbaikan bug stale cache kosong pada `FocientRepository.getTasks()`.
+- **CI/CD, Runbook & Re-Audit:** Menambahkan branch `staging` ke `.github/workflows/ci.yml`, menjadikan `npm run security:scan` (`critical`) blocking, memperbarui `docs/runbooks/deployment.md`, serta menerbitkan re-audit 12 domain dengan peningkatan skor rata-rata **3.58 → 4.35 / 5** (377 tes lintas paket & Flutter lulus).
+
+---
+
 ## [2026-12-06 – 2026-12-07] — Standardisasi Nama Sistem & Reorganisasi Dokumentasi
-> Arsip lengkap: [`docs/changelogs/2026-12-06-branding-and-docs-reorg.md`](docs/changelogs/2026-12-06-branding-and-docs-reorg.md)
+> Arsip lengkap: [`docs/changelogs/2026-12-06-branding-and-docs-reorg.md`](docs/changelogs/2026-12-06-branding-and-docs-reorg.md)  
+> Commit: `5b3356c`
 
 ### Changed
 - Menyeragamkan nama sistem menjadi **FoCient (Focus & Efficient)** secara konsisten di seluruh repositori (`README.md`, `package.json`, `apps/web/public/manifest.json`, footer web, template email web & server, `docs/api/openapi.yaml`, `apps/mobile/pubspec.yaml`, dan spesifikasi sistem).

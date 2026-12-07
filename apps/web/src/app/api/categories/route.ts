@@ -37,11 +37,18 @@ export async function GET(request: Request) {
         where: { userId: user.id },
         orderBy: { createdAt: 'asc' },
       });
-      if (categories && categories.length > 0) {
+      if (categories && (categories.length > 0 || process.env.NODE_ENV === 'production')) {
         return NextResponse.json(categories);
       }
-    } catch {
-      // PostgreSQL is offline
+    } catch (dbErr) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('GET /api/categories DB error:', dbErr);
+        return NextResponse.json(
+          { error: 'ServiceUnavailable', message: 'Database sementara tidak dapat dijangkau.' },
+          { status: 503 }
+        );
+      }
+      // PostgreSQL is offline in dev/local fallback
     }
 
     // 2. Fall back to local persistent store
@@ -54,7 +61,10 @@ export async function GET(request: Request) {
     return NextResponse.json([]);
   } catch (error) {
     console.error('GET /api/categories error:', error);
-    return NextResponse.json([], { status: 200 });
+    return NextResponse.json(
+      { error: 'InternalServerError', message: 'Gagal memuat daftar kategori.' },
+      { status: 500 }
+    );
   }
 }
 
@@ -110,7 +120,11 @@ export async function POST(request: Request) {
         },
       });
       return NextResponse.json(created, { status: 201 });
-    } catch {
+    } catch (dbErr) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('POST /api/categories DB error:', dbErr);
+        return NextResponse.json({ error: 'Gagal menyimpan kategori ke database.' }, { status: 500 });
+      }
       return NextResponse.json(catData, { status: 201 });
     }
   } catch (error) {
@@ -145,7 +159,12 @@ export async function DELETE(request: Request) {
       await prisma.category.deleteMany({
         where: { id, userId: user.id },
       });
-    } catch {}
+    } catch (dbErr) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('DELETE /api/categories DB error:', dbErr);
+        return NextResponse.json({ error: 'Gagal menghapus kategori dari database.' }, { status: 500 });
+      }
+    }
 
     return NextResponse.json({ success: true, message: 'Kategori berhasil dihapus.' });
   } catch (error) {

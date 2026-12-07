@@ -106,6 +106,26 @@ export const RevokeSessionSchema = z.object({
   refreshToken: z.string().optional(),
 });
 
+const HHMM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export const UpdateProfileSchema = z
+  .object({
+    name: z.string().trim().min(2, MSG.nameMin).max(80).optional(),
+    username: z.string().trim().min(2, MSG.nameMin).max(64).optional(),
+    roleArchetype: z.string().trim().max(64).optional(),
+    occupancy: z.string().trim().max(64).optional(),
+    startWorkTime: z.string().regex(HHMM_REGEX, MSG.workHoursFormat).optional(),
+    endWorkTime: z.string().regex(HHMM_REGEX, MSG.workHoursFormat).optional(),
+    dailyCapacityMinutes: z.coerce.number().int().min(60).max(480).optional(),
+    restTimeMinutesPerTask: z.coerce.number().int().min(0).max(60).optional(),
+    restTimePerTask: z.coerce.number().int().min(0).max(60).optional(),
+    energyRhythm: z.enum(['Early Bird', 'Steady Pacer', 'Night Owl']).optional(),
+    workingRhythm: z.enum(['Early Bird', 'Steady Pacer', 'Night Owl']).optional(),
+    schedulingStyle: z.enum(['Structured', 'Flexible']).optional(),
+    weekStartDay: z.enum(['monday', 'sunday']).optional(),
+  })
+  .strict();
+
 // ==========================================
 // Task Schemas
 // ==========================================

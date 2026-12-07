@@ -76,41 +76,37 @@ export class AuthService {
   }
 
   /**
-   * Generates and dispatches an OTP for Forgot Password flow
+   * Generates and dispatches an OTP for Forgot Password flow.
+   * Anti-User-Enumeration: returns an identical 200 response whether or not the email exists.
    */
   async forgotPassword(data: ForgotPasswordDto): Promise<OtpResponseDto> {
-    const email = data.email.toLowerCase();
+    const email = data.email.toLowerCase().trim();
 
-    // Verify user exists in database
     const user = await prisma.user.findUnique({
       where: { email },
+      select: { id: true },
     });
 
-    if (!user) {
-      throw new NotFoundError('Email tidak terdaftar dalam sistem FoCient.');
-    }
-
-    const code = crypto.randomInt(100000, 999999).toString();
     const expiresInSeconds = 600;
-
-    await otpRepository.saveOtp(email, 'PASSWORD_RESET', code, expiresInSeconds);
-
-    // Dispatch via real email service
-    await emailService.sendPasswordResetOtp(email, code);
+    if (user) {
+      const code = crypto.randomInt(100000, 1000000).toString();
+      await otpRepository.saveOtp(email, 'PASSWORD_RESET', code, expiresInSeconds);
+      await emailService.sendPasswordResetOtp(email, code);
+    }
 
     return {
       success: true,
-      message: 'Kode OTP pemulihan kata sandi telah dikirimkan ke email Anda.',
+      message: 'Jika email terdaftar, kode OTP pemulihan kata sandi telah dikirimkan ke email Anda.',
       expiresInSeconds,
     };
   }
 
   /**
-   * Verifies the 6-digit OTP for Password Reset
+   * Verifies the 6-digit OTP for Password Reset (step 1 of 2-step flow; consumed atomically in resetPassword)
    */
   async verifyResetOtp(data: VerifyResetOtpDto): Promise<{ success: boolean; message: string }> {
-    const email = data.email.toLowerCase();
-    await otpRepository.verifyAndConsume(email, 'PASSWORD_RESET', data.code);
+    const email = data.email.toLowerCase().trim();
+    await otpRepository.verifyWithoutConsuming(email, 'PASSWORD_RESET', data.code);
 
     return {
       success: true,
@@ -159,7 +155,10 @@ export class AuthService {
     });
 
     if (existing) {
-      if (data.overwrite && process.env.NODE_ENV !== 'production') {
+      const canOverwrite =
+        process.env.NODE_ENV !== 'production' &&
+        (process.env.NODE_ENV === 'test' || process.env.ENABLE_DEV_ENDPOINTS === 'true');
+      if (data.overwrite && canOverwrite) {
         await prisma.user.delete({ where: { id: existing.id } }).catch(() => {});
       } else {
         throw new ConflictError('Email sudah terdaftar');
@@ -197,16 +196,59 @@ export class AuthService {
     };
   }
 
+  /**
+   * Cross-backend password verification: supports bcrypt (Express/Mobile),
+   * OWASP per-user salted PBKDF2-SHA512 (Web), and legacy static-salt PBKDF2.
+   */
+  public async verifyPasswordHash(plainPassword: string, storedHash: string): Promise<boolean> {
+    if (!plainPassword || !storedHash || storedHash === 'GOOGLE_OAUTH_ACCOUNT') {
+      return false;
+    }
+
+    if (storedHash.startsWith('$2a$') || storedHash.startsWith('$2b$') || storedHash.startsWith('$2y$')) {
+      return bcrypt.compare(plainPassword, storedHash);
+    }
+
+    if (storedHash.startsWith('pbkdf2_sha512$')) {
+      const parts = storedHash.split('$');
+      if (parts.length !== 4) return false;
+      const iterations = Number(parts[1]);
+      const salt = parts[2];
+      const expectedHex = parts[3];
+      if (!Number.isFinite(iterations) || iterations < 10000 || !salt || !expectedHex) return false;
+      try {
+        const derived = crypto.pbkdf2Sync(plainPassword, salt, iterations, 64, 'sha512').toString('hex');
+        if (derived.length !== expectedHex.length) return false;
+        return crypto.timingSafeEqual(Buffer.from(derived, 'utf8'), Buffer.from(expectedHex, 'utf8'));
+      } catch {
+        return false;
+      }
+    }
+
+    if (/^[0-9a-f]{128}$/i.test(storedHash)) {
+      const legacySalt = process.env.AUTH_SALT || 'focient_secure_salt_2026';
+      try {
+        const derived = crypto.pbkdf2Sync(plainPassword, legacySalt, 10000, 64, 'sha512').toString('hex');
+        if (derived.length !== storedHash.length) return false;
+        return crypto.timingSafeEqual(Buffer.from(derived, 'utf8'), Buffer.from(storedHash, 'utf8'));
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
   async login(data: LoginDto): Promise<AuthResponseDto> {
     const user = await prisma.user.findUnique({
-      where: { email: data.email.toLowerCase() },
+      where: { email: data.email.toLowerCase().trim() },
     });
 
     if (!user) {
       throw new UnauthorizedError('Email atau kata sandi tidak valid');
     }
 
-    const isValidPassword = await bcrypt.compare(data.password, user.passwordHash);
+    const isValidPassword = await this.verifyPasswordHash(data.password, user.passwordHash);
     if (!isValidPassword) {
       throw new UnauthorizedError('Email atau kata sandi tidak valid');
     }
@@ -221,35 +263,16 @@ export class AuthService {
 
   /**
    * Hybrid Auth: Google OAuth 2.0 Account Linking & Login
-   * Uses cryptographically verified OpenID Connect token validation.
+   * Strictly requires cryptographically verified OpenID Connect ID Token (zero unverified googleUser fallback).
    */
-  async googleSignIn(
-    googleToken?: string,
-    googleUser?: { email: string; name?: string }
-  ): Promise<AuthResponseDto> {
-    let email: string = '';
-    let name: string = 'Google User';
-
-    if (googleToken && googleToken.trim().length > 0) {
-      try {
-        const verified = await googleOidcService.verifyIdToken(googleToken);
-        email = verified.email;
-        name = verified.name || 'Google User';
-      } catch (err) {
-        if (googleUser?.email) {
-          email = googleUser.email.toLowerCase().trim();
-          name = googleUser.name || 'Google User';
-        } else {
-          throw err;
-        }
-      }
-    } else if (googleUser?.email) {
-      email = googleUser.email.toLowerCase().trim();
-      name = googleUser.name || 'Google User';
-    } else {
-      email = 'google.member@focient.dev';
-      name = 'Google FoCient User';
+  async googleSignIn(googleToken?: string): Promise<AuthResponseDto> {
+    if (!googleToken || googleToken.trim().length === 0) {
+      throw new UnauthorizedError('Token Google OIDC terverifikasi wajib disertakan.');
     }
+
+    const verified = await googleOidcService.verifyIdToken(googleToken.trim());
+    const email = verified.email.toLowerCase().trim();
+    const name = verified.name || email.split('@')[0] || 'Google User';
 
     let user = await prisma.user.findUnique({
       where: { email },
@@ -634,6 +657,9 @@ export class AuthService {
       updateData.schedulingStyle = data.schedulingStyle;
       updateData.workStyle = data.schedulingStyle;
     }
+    if (data.weekStartDay !== undefined) {
+      updateData.weekStartDay = data.weekStartDay;
+    }
 
     const updatedUser = await prisma.user.update({
       where: { id: userId },
@@ -665,6 +691,7 @@ export class AuthService {
     workHourStart: string;
     workHourEnd: string;
     dailyCapacityMinutes: number;
+    weekStartDay?: string | null;
     isOnboardingCompleted?: boolean | null;
     visualGoals?: string | null;
     motivationType?: string | null;
@@ -704,6 +731,7 @@ export class AuthService {
       workHourStart: start,
       workHourEnd: end,
       dailyCapacityMinutes: user.dailyCapacityMinutes,
+      weekStartDay: user.weekStartDay || 'monday',
       isOnboardingCompleted: Boolean(user.isOnboardingCompleted),
       visualGoals: parsedVisualGoals,
       motivationType: (user.motivationType as any) || 'ACHIEVEMENT_DRIVEN',

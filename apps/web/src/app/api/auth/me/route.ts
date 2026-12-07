@@ -63,10 +63,14 @@ export async function GET(request: Request) {
     fullUser.quietHourEnd ||
     '';
   const resolvedWeekStart =
-    localUser?.weekStartDay ||
     fullUser.weekStartDay ||
+    localUser?.weekStartDay ||
     (user as any).weekStartDay ||
     'monday';
+  const resolvedQuietEnabled =
+    typeof fullUser.notificationPreference?.quietHourEnabled === 'boolean'
+      ? fullUser.notificationPreference.quietHourEnabled
+      : (localUser?.quietHourEnabled ?? Boolean(quietStart && quietEnd));
 
   return NextResponse.json({
     success: true,
@@ -88,7 +92,7 @@ export async function GET(request: Request) {
       restTimePerTask: fullUser.restTimePerTask ?? 10,
       quietHourStart: quietStart,
       quietHourEnd: quietEnd,
-      quietHourEnabled: localUser?.quietHourEnabled ?? Boolean(quietStart && quietEnd),
+      quietHourEnabled: resolvedQuietEnabled,
       weekStartDay: resolvedWeekStart,
       isOnboardingCompleted: Boolean(fullUser.isOnboardingCompleted),
       categories: Array.isArray(fullUser.categories) && fullUser.categories.length > 0

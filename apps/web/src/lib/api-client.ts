@@ -34,14 +34,14 @@ export async function apiClient<T>(endpoint: string, options: ApiClientOptions =
     'Content-Type': 'application/json',
   };
 
-  const storedToken = typeof window !== 'undefined' ? localStorage.getItem('focient_token') : null;
-  const authToken = token || storedToken;
-
-  if (authToken) {
-    defaultHeaders['Authorization'] = `Bearer ${authToken}`;
+  // Prefer HttpOnly session cookies (credentials: 'include'); only attach Authorization
+  // header when caller explicitly supplies a token (never read raw JWT from localStorage).
+  if (token) {
+    defaultHeaders['Authorization'] = `Bearer ${token}`;
   }
 
   const config: RequestInit = {
+    credentials: 'include',
     ...customConfig,
     headers: {
       ...defaultHeaders,

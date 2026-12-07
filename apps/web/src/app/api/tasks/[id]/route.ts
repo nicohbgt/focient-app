@@ -5,9 +5,11 @@ import {
   verifySession,
   updateTaskInLocalDb,
   deleteTaskFromLocalDb,
+  isDbAvailable,
+  handleDbError,
 } from '@/lib/auth-server';
 import { clampString } from '@/lib/security';
-import { isValidTime24 } from '@/lib/date-utils';
+import { isValidTime24, normalizeToISODate } from '@/lib/date-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +35,12 @@ export async function GET(
       task = await prisma.task.findFirst({
         where: { id, userId: user.id },
       });
-    } catch {}
+    } catch (err) {
+      handleDbError(err);
+      if (process.env.NODE_ENV === 'production') {
+        return NextResponse.json({ error: 'Gagal mengakses database.' }, { status: 503 });
+      }
+    }
 
     if (!task) {
       return NextResponse.json({ error: 'Tugas tidak ditemukan.' }, { status: 404 });
@@ -72,8 +79,20 @@ export async function PUT(
       }
       patch.title = safeTitle;
     }
+    if (body.notes !== undefined) {
+      patch.notes = body.notes ? clampString(body.notes, 2000) || null : null;
+    }
     if (body.status !== undefined) {
-      patch.status = body.status === 'completed' || body.status === 'COMPLETED' ? 'COMPLETED' : 'TODO';
+      const rawStatus = String(body.status).toUpperCase().replace(/-/g, '_');
+      if (rawStatus === 'COMPLETED') {
+        patch.status = 'COMPLETED';
+      } else if (rawStatus === 'IN_PROGRESS') {
+        patch.status = 'IN_PROGRESS';
+      } else if (rawStatus === 'NEEDS_ADJUSTMENT' || rawStatus === 'ADJUSTMENT') {
+        patch.status = 'NEEDS_ADJUSTMENT';
+      } else {
+        patch.status = 'TODO';
+      }
     }
     if (body.durationMinutes !== undefined) {
       const dur = Number(body.durationMinutes);
@@ -85,8 +104,39 @@ export async function PUT(
       }
       patch.durationMinutes = Math.round(dur);
     }
+    if (body.restMinutes !== undefined) {
+      const rest = Number(body.restMinutes);
+      if (Number.isFinite(rest)) {
+        patch.restMinutes = Math.min(60, Math.max(0, Math.round(rest)));
+      }
+    }
     if (body.priority !== undefined) {
-      patch.priority = body.priority === 'top3' || body.priority === 'TOP_3' ? 'TOP_3' : 'REGULAR';
+      const rawPriority = String(body.priority).toUpperCase();
+      patch.priority =
+        rawPriority === 'TOP3' || rawPriority === 'TOP_3'
+          ? 'TOP_3'
+          : rawPriority === 'LOW'
+            ? 'LOW'
+            : rawPriority === 'NORMAL'
+              ? 'NORMAL'
+              : 'REGULAR';
+    }
+    if (body.categoryId !== undefined) {
+      if (body.categoryId === null || body.categoryId === '') {
+        patch.categoryId = null;
+      } else if (typeof body.categoryId === 'string' && isDbAvailable()) {
+        const owned = await prisma.category.findFirst({
+          where: { id: body.categoryId.trim(), userId: user.id },
+          select: { id: true },
+        }).catch(() => null);
+        if (!owned) {
+          return NextResponse.json(
+            { error: 'Kategori tidak ditemukan atau bukan milik akun ini.' },
+            { status: 400 }
+          );
+        }
+        patch.categoryId = owned.id;
+      }
     }
     if (body.isBacklog !== undefined) patch.isBacklog = Boolean(body.isBacklog);
     if (body.isRecurring !== undefined) patch.isRecurring = Boolean(body.isRecurring);
@@ -111,28 +161,76 @@ export async function PUT(
     }
     if (body.dateDisplay !== undefined) {
       const rawDate = typeof body.dateDisplay === 'string' ? body.dateDisplay.trim() : '';
-      if (rawDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      const isoDate = rawDate ? normalizeToISODate(rawDate) : '';
+      if (rawDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
         return NextResponse.json(
           { error: 'Format tanggal harus YYYY-MM-DD.' },
           { status: 400 }
         );
       }
-      patch.dateDisplay = rawDate;
+      patch.dateDisplay = isoDate;
+      patch.targetDate = isoDate ? new Date(`${isoDate}T00:00:00.000Z`) : null;
+    }
+
+    // Recompute scheduledStart / scheduledEnd whenever schedule fields are updated
+    if (
+      patch.dateDisplay !== undefined ||
+      patch.startHourDisplay !== undefined ||
+      patch.durationMinutes !== undefined
+    ) {
+      let effectiveDate = patch.dateDisplay;
+      let effectiveStart = patch.startHourDisplay;
+      let effectiveDuration = patch.durationMinutes;
+
+      if (isDbAvailable() && (effectiveDate === undefined || effectiveStart === undefined || effectiveDuration === undefined)) {
+        const existing = await prisma.task.findFirst({
+          where: { id, userId: user.id },
+          select: { dateDisplay: true, startHourDisplay: true, durationMinutes: true },
+        }).catch(() => null);
+        if (existing) {
+          if (effectiveDate === undefined) effectiveDate = existing.dateDisplay || '';
+          if (effectiveStart === undefined) effectiveStart = existing.startHourDisplay || '';
+          if (effectiveDuration === undefined) effectiveDuration = existing.durationMinutes;
+        }
+      }
+
+      const isoDate = effectiveDate ? normalizeToISODate(effectiveDate) : '';
+      if (isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && effectiveStart && isValidTime24(effectiveStart)) {
+        const start = new Date(`${isoDate}T${effectiveStart}:00.000Z`);
+        if (!Number.isNaN(start.getTime())) {
+          patch.scheduledStart = start;
+          patch.scheduledEnd = new Date(start.getTime() + (effectiveDuration || 25) * 60 * 1000);
+        }
+      } else if (patch.startHourDisplay === '') {
+        patch.scheduledStart = null;
+        patch.scheduledEnd = null;
+      }
+    }
+
+    // Attempt PostgreSQL update first in production
+    if (isDbAvailable()) {
+      try {
+        await prisma.task.updateMany({
+          where: { id, userId: user.id },
+          data: {
+            ...patch,
+            ...(patch.status === 'COMPLETED'
+              ? { completedAt: new Date() }
+              : patch.status !== undefined
+                ? { completedAt: null }
+                : {}),
+          },
+        });
+      } catch (dbErr) {
+        handleDbError(dbErr);
+        if (process.env.NODE_ENV === 'production') {
+          return NextResponse.json({ error: 'Gagal memperbarui tugas di database.' }, { status: 500 });
+        }
+      }
     }
 
     // Resilient local update
     updateTaskInLocalDb(user.id, id, patch);
-
-    // Also attempt PostgreSQL update
-    try {
-      await prisma.task.updateMany({
-        where: { id, userId: user.id },
-        data: {
-          ...patch,
-          ...(patch.status === 'COMPLETED' ? { completedAt: new Date() } : patch.status === 'TODO' ? { completedAt: null } : {}),
-        },
-      });
-    } catch {}
 
     return NextResponse.json({ success: true, id });
   } catch (error) {
@@ -165,15 +263,21 @@ export async function DELETE(
 
     const { id } = await context.params;
 
+    if (isDbAvailable()) {
+      try {
+        await prisma.task.deleteMany({
+          where: { id, userId: user.id },
+        });
+      } catch (dbErr) {
+        handleDbError(dbErr);
+        if (process.env.NODE_ENV === 'production') {
+          return NextResponse.json({ error: 'Gagal menghapus tugas dari database.' }, { status: 500 });
+        }
+      }
+    }
+
     // Resilient local deletion
     deleteTaskFromLocalDb(user.id, id);
-
-    // Also attempt PostgreSQL deletion
-    try {
-      await prisma.task.deleteMany({
-        where: { id, userId: user.id },
-      });
-    } catch {}
 
     return NextResponse.json({ success: true, id });
   } catch (error) {

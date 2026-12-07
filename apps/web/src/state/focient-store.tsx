@@ -1492,9 +1492,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           window.localStorage.setItem('focient_language', next);
         } catch {}
       }
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = next;
+      }
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language;
+    }
+  }, [language]);
   const [isTermsOpen, setIsTermsOpen] = useState<boolean>(false);
   const [isAddTaskModalOpen, setIsAddTaskModalOpen] = useState<boolean>(false);
   const [taskToEdit, setTaskToEdit] = useState<MobileTask | null>(null);
@@ -3033,6 +3042,22 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         if (currentUserId) {
           window.localStorage.removeItem(`focient_notifications_${currentUserId}`);
           window.localStorage.removeItem(`focient_web_tasks_${currentUserId}`);
+        }
+        // Sweep any per-user cached task/notification keys so shared devices retain zero PII
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (
+            key &&
+            (key.startsWith('focient_web_tasks_') ||
+              key.startsWith('focient_notifications_') ||
+              key.startsWith('focient_web_backlog_'))
+          ) {
+            keysToRemove.push(key);
+          }
+        }
+        for (const key of keysToRemove) {
+          window.localStorage.removeItem(key);
         }
         window.sessionStorage.clear();
       } catch {}

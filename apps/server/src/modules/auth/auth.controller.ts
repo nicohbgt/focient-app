@@ -10,6 +10,7 @@ import {
   ResetPasswordSchema,
   RefreshTokenSchema,
   RevokeSessionSchema,
+  UpdateProfileSchema,
 } from '@focient/contracts';
 import { validateBody } from '../../middleware/validate.middleware.js';
 import { authService } from './auth.service.js';
@@ -107,12 +108,11 @@ authRouter.post('/logout', validateBody(RevokeSessionSchema), async (req: Authen
   }
 });
 
-// Hybrid Auth: Google OAuth 2.0 Sign-In via verified OpenID Connect
+// Hybrid Auth: Google OAuth 2.0 Sign-In strictly via verified OpenID Connect ID Token
 authRouter.post('/google', async (req, res: Response, next) => {
   try {
-    const token = req.body.token || req.body.idToken;
-    const googleUser = req.body.googleUser;
-    const result = await authService.googleSignIn(token, googleUser);
+    const token = req.body.token || req.body.idToken || req.body.credential;
+    const result = await authService.googleSignIn(token);
     res.json(result);
   } catch (error) {
     next(error);
@@ -168,7 +168,7 @@ authRouter.get('/me', authenticate, async (req: AuthenticatedRequest, res: Respo
   }
 });
 
-authRouter.patch('/profile', authenticate, async (req: AuthenticatedRequest, res: Response, next) => {
+authRouter.patch('/profile', authenticate, validateBody(UpdateProfileSchema), async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const user = await authService.updateProfile(req.user!.id, req.body);
     res.json(user);

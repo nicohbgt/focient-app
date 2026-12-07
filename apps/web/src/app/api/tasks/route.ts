@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@focient/database';
-import { formatCurrentDate } from '@/lib/date-utils';
+import {
+  isValidTime24,
+  normalizeToISODate,
+  parseTime24ToMinutes,
+} from '@/lib/date-utils';
+import { clampString } from '@/lib/security';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -12,6 +17,43 @@ import {
 } from '@/lib/auth-server';
 
 export const dynamic = 'force-dynamic';
+
+function todayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function normalizeStartHour24(raw: unknown): { value: string; valid: boolean } {
+  if (raw === undefined || raw === null) return { value: '', valid: true };
+  if (typeof raw !== 'string') return { value: '', valid: false };
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: '', valid: true };
+  if (isValidTime24(trimmed)) return { value: trimmed, valid: true };
+  const mins = parseTime24ToMinutes(trimmed);
+  if (mins === null) return { value: '', valid: false };
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return { value: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, valid: true };
+}
+
+function buildScheduleDates(dateIso: string, startHour24: string, durationMinutes: number) {
+  const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(dateIso)
+    ? new Date(`${dateIso}T00:00:00.000Z`)
+    : null;
+  let scheduledStart: Date | null = null;
+  let scheduledEnd: Date | null = null;
+  if (targetDate && startHour24 && isValidTime24(startHour24)) {
+    const start = new Date(`${dateIso}T${startHour24}:00.000Z`);
+    if (!Number.isNaN(start.getTime())) {
+      scheduledStart = start;
+      scheduledEnd = new Date(start.getTime() + durationMinutes * 60 * 1000);
+    }
+  }
+  return { targetDate, scheduledStart, scheduledEnd };
+}
 
 export async function GET(request: Request) {
   try {
@@ -37,26 +79,35 @@ export async function GET(request: Request) {
         const tasks = await withDbTimeout(
           prisma.task.findMany({
             where: { userId: user.id },
-            orderBy: { scheduledStart: 'asc' },
+            orderBy: [{ scheduledStart: 'asc' }, { createdAt: 'desc' }],
             take: 200,
           }),
           5000
         );
 
-        if (tasks && tasks.length > 0) {
+        if (tasks.length > 0 || process.env.NODE_ENV === 'production') {
           return NextResponse.json(tasks);
         }
       } catch (err) {
         handleDbError(err);
+        if (process.env.NODE_ENV === 'production') {
+          return NextResponse.json(
+            { error: 'ServiceUnavailable', message: 'Database sementara tidak dapat dijangkau.' },
+            { status: 503 }
+          );
+        }
       }
     }
 
-    // 2. Fall back to local persistent store
+    // 2. Fall back to local persistent store (development / offline mode)
     const localTasks = getTasksFromLocalDb(user.id);
     return NextResponse.json(localTasks);
   } catch (error) {
     console.error('GET /api/tasks error:', error);
-    return NextResponse.json([], { status: 200 });
+    return NextResponse.json(
+      { error: 'InternalServerError', message: 'Gagal memuat daftar tugas.' },
+      { status: 500 }
+    );
   }
 }
 
@@ -78,80 +129,234 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const {
-      id = `task_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      title,
-      durationMinutes = 25,
-      categoryId,
-      categoryName = 'Strategic',
-      categoryColor = '#7C3AED',
-      priority = 'REGULAR',
-      energyLevel = 'MEDIUM',
-      focusType = 'High',
-      restMinutes = 10,
-      isBacklog = false,
-      isRecurring = false,
-      recurrencePattern = 'daily',
-      recurrenceDays,
-      startHourDisplay = '10:00 AM',
-      dateDisplay = formatCurrentDate(new Date()),
-    } = body;
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json(
+        { error: 'BadRequest', message: 'Payload JSON tidak valid.' },
+        { status: 400 }
+      );
+    }
+
+    const rawTitle = body.title !== undefined ? clampString(body.title, 160) : 'Tugas Baru';
+    if (!rawTitle) {
+      return NextResponse.json(
+        { error: 'BadRequest', message: 'Judul tugas wajib diisi (maks. 160 karakter).' },
+        { status: 400 }
+      );
+    }
+
+    const parsedDuration = body.durationMinutes !== undefined ? Number(body.durationMinutes) : 25;
+    if (!Number.isFinite(parsedDuration) || parsedDuration < 1 || parsedDuration > 720) {
+      return NextResponse.json(
+        { error: 'BadRequest', message: 'Durasi tugas harus antara 1 hingga 720 menit.' },
+        { status: 400 }
+      );
+    }
+    const safeDuration = Math.round(parsedDuration);
+
+    const parsedRest = body.restMinutes !== undefined ? Number(body.restMinutes) : 10;
+    const safeRest = Number.isFinite(parsedRest)
+      ? Math.min(60, Math.max(0, Math.round(parsedRest)))
+      : 10;
+
+    const normalizedStart = normalizeStartHour24(body.startHourDisplay);
+    if (!normalizedStart.valid) {
+      return NextResponse.json(
+        { error: 'BadRequest', message: 'Format jam mulai harus 24 jam (HH:mm).' },
+        { status: 400 }
+      );
+    }
+
+    const rawDateInput = typeof body.dateDisplay === 'string' ? body.dateDisplay.trim() : '';
+    const normalizedDate = rawDateInput ? normalizeToISODate(rawDateInput) : todayIsoDate();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(normalizedDate)) {
+      return NextResponse.json(
+        { error: 'BadRequest', message: 'Format tanggal harus YYYY-MM-DD.' },
+        { status: 400 }
+      );
+    }
+
+    const rawPriority = String(body.priority || 'REGULAR').toUpperCase();
+    const safePriority =
+      rawPriority === 'TOP3' || rawPriority === 'TOP_3'
+        ? 'TOP_3'
+        : rawPriority === 'LOW'
+          ? 'LOW'
+          : rawPriority === 'NORMAL'
+            ? 'NORMAL'
+            : 'REGULAR';
+
+    const rawEnergy = String(body.energyLevel || 'MEDIUM').toUpperCase();
+    const safeEnergy = rawEnergy === 'HIGH' ? 'HIGH' : rawEnergy === 'LOW' ? 'LOW' : 'MEDIUM';
+
+    const allowedFocusTypes = new Set(['High', 'Medium', 'Low']);
+    const safeFocusType =
+      typeof body.focusType === 'string' && allowedFocusTypes.has(body.focusType)
+        ? body.focusType
+        : 'High';
+
+    const safeId =
+      typeof body.id === 'string' && /^[a-zA-Z0-9_-]{3,80}$/.test(body.id)
+        ? body.id
+        : `task_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+    const safeCategoryName = clampString(body.categoryName, 64) || 'Strategic';
+    const rawColor = typeof body.categoryColor === 'string' ? body.categoryColor.trim() : '';
+    const safeCategoryColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '#7C3AED';
+    const safeRecurrencePattern = body.recurrencePattern
+      ? clampString(String(body.recurrencePattern), 32) || null
+      : null;
+    const safeRecurrenceDays = body.recurrenceDays
+      ? (typeof body.recurrenceDays === 'string'
+          ? body.recurrenceDays.slice(0, 128)
+          : JSON.stringify(body.recurrenceDays).slice(0, 128))
+      : null;
+    const safeNotes = body.notes ? clampString(body.notes, 2000) || null : null;
+
+    const { targetDate, scheduledStart, scheduledEnd } = buildScheduleDates(
+      normalizedDate,
+      normalizedStart.value,
+      safeDuration
+    );
+
+    // Verify categoryId ownership when supplied (prevents cross-tenant FK attachment)
+    let verifiedCategoryId: string | null = null;
+    if (typeof body.categoryId === 'string' && body.categoryId.trim()) {
+      const candidateCategoryId = body.categoryId.trim();
+      if (isDbAvailable()) {
+        try {
+          const ownedCategory = await withDbTimeout(
+            prisma.category.findFirst({
+              where: { id: candidateCategoryId, userId: user.id },
+              select: { id: true },
+            }),
+            3000
+          );
+          if (!ownedCategory) {
+            return NextResponse.json(
+              { error: 'BadRequest', message: 'Kategori tidak ditemukan atau bukan milik akun ini.' },
+              { status: 400 }
+            );
+          }
+          verifiedCategoryId = ownedCategory.id;
+        } catch (err) {
+          handleDbError(err);
+          if (process.env.NODE_ENV === 'production') {
+            return NextResponse.json(
+              { error: 'ServiceUnavailable', message: 'Gagal memverifikasi kepemilikan kategori.' },
+              { status: 503 }
+            );
+          }
+        }
+      }
+    }
 
     const taskPayload = {
-      id,
+      id: safeId,
       userId: user.id,
-      title: title || 'Tugas Baru',
-      durationMinutes: Number(durationMinutes),
-      categoryName,
-      categoryColor,
-      priority: priority === 'top3' || priority === 'TOP_3' ? 'TOP_3' : 'REGULAR',
-      energyLevel: energyLevel === 'high' ? 'HIGH' : energyLevel === 'low' ? 'LOW' : 'MEDIUM',
-      focusType,
-      restMinutes: Number(restMinutes),
+      categoryId: verifiedCategoryId,
+      title: rawTitle,
+      notes: safeNotes,
+      durationMinutes: safeDuration,
+      categoryName: safeCategoryName,
+      categoryColor: safeCategoryColor,
+      priority: safePriority,
+      energyLevel: safeEnergy,
+      focusType: safeFocusType,
+      restMinutes: safeRest,
       needRestAfter: Boolean(body.needRestAfter !== undefined ? body.needRestAfter : true),
-      isBacklog: Boolean(isBacklog),
-      isRecurring: Boolean(isRecurring),
-      recurrencePattern: recurrencePattern ? String(recurrencePattern) : null,
-      recurrenceDays: recurrenceDays ? (typeof recurrenceDays === 'string' ? recurrenceDays : JSON.stringify(recurrenceDays)) : null,
-      startHourDisplay,
-      dateDisplay,
+      isBacklog: Boolean(body.isBacklog),
+      isRecurring: Boolean(body.isRecurring),
+      recurrencePattern: safeRecurrencePattern,
+      recurrenceDays: safeRecurrenceDays,
+      startHourDisplay: normalizedStart.value,
+      dateDisplay: normalizedDate,
+      targetDate: targetDate ? targetDate.toISOString() : null,
+      scheduledStart: scheduledStart ? scheduledStart.toISOString() : null,
+      scheduledEnd: scheduledEnd ? scheduledEnd.toISOString() : null,
       status: 'TODO',
       createdAt: new Date().toISOString(),
     };
 
-    // Always persist to local DB for resilience
-    saveTaskToLocalDb(taskPayload);
+    // Persist to PostgreSQL when available
+    if (isDbAvailable()) {
+      try {
+        // Enforce Top-3 daily quota (max 3 active TOP_3 tasks per date)
+        if (safePriority === 'TOP_3' && !taskPayload.isBacklog) {
+          if (typeof body.swapWithTaskId === 'string' && body.swapWithTaskId.trim()) {
+            await prisma.task.updateMany({
+              where: { id: body.swapWithTaskId.trim(), userId: user.id, priority: 'TOP_3' },
+              data: { priority: 'REGULAR' as any },
+            });
+          } else {
+            const activeTop3 = await prisma.task.findMany({
+              where: {
+                userId: user.id,
+                dateDisplay: normalizedDate,
+                priority: 'TOP_3',
+                isBacklog: false,
+                status: { not: 'COMPLETED' },
+              },
+              orderBy: { createdAt: 'asc' },
+              select: { id: true },
+            });
+            if (activeTop3.length >= 3) {
+              const demoteIds = activeTop3.slice(0, activeTop3.length - 2).map((t) => t.id);
+              await prisma.task.updateMany({
+                where: { id: { in: demoteIds }, userId: user.id },
+                data: { priority: 'REGULAR' as any },
+              });
+            }
+          }
+        }
 
-    // Also attempt PostgreSQL write
-    try {
-      const newTask = await prisma.task.create({
-        data: {
-          id: taskPayload.id,
-          userId: user.id,
-          categoryId: categoryId || null,
-          title: taskPayload.title,
-          durationMinutes: taskPayload.durationMinutes,
-          categoryName: taskPayload.categoryName,
-          categoryColor: taskPayload.categoryColor,
-          priority: (taskPayload.priority === 'TOP_3' ? 'TOP_3' : 'REGULAR') as any,
-          energyLevel: (taskPayload.energyLevel === 'HIGH' ? 'HIGH' : taskPayload.energyLevel === 'LOW' ? 'LOW' : 'MEDIUM') as any,
-          focusType: taskPayload.focusType,
-          restMinutes: taskPayload.restMinutes,
-          isBacklog: taskPayload.isBacklog,
-          isRecurring: taskPayload.isRecurring,
-          recurrencePattern: taskPayload.recurrencePattern,
-          recurrenceDays: taskPayload.recurrenceDays,
-          startHourDisplay: taskPayload.startHourDisplay,
-          dateDisplay: taskPayload.dateDisplay,
-          status: 'TODO',
-        },
-      });
-      return NextResponse.json(newTask, { status: 201 });
-    } catch {
-      // Prisma offline: return resilient local task
-      return NextResponse.json(taskPayload, { status: 201 });
+        const newTask = await withDbTimeout(
+          prisma.task.create({
+            data: {
+              id: taskPayload.id,
+              userId: user.id,
+              categoryId: verifiedCategoryId,
+              title: taskPayload.title,
+              notes: taskPayload.notes,
+              durationMinutes: taskPayload.durationMinutes,
+              targetDate,
+              scheduledStart,
+              scheduledEnd,
+              categoryName: taskPayload.categoryName,
+              categoryColor: taskPayload.categoryColor,
+              priority: safePriority as any,
+              energyLevel: safeEnergy as any,
+              focusType: taskPayload.focusType,
+              restMinutes: taskPayload.restMinutes,
+              needRestAfter: taskPayload.needRestAfter,
+              isBacklog: taskPayload.isBacklog,
+              isRecurring: taskPayload.isRecurring,
+              recurrencePattern: taskPayload.recurrencePattern,
+              recurrenceDays: taskPayload.recurrenceDays,
+              startHourDisplay: taskPayload.startHourDisplay,
+              dateDisplay: taskPayload.dateDisplay,
+              status: 'TODO',
+            },
+          }),
+          5000
+        );
+
+        saveTaskToLocalDb(taskPayload);
+        return NextResponse.json(newTask, { status: 201 });
+      } catch (dbErr) {
+        handleDbError(dbErr);
+        if (process.env.NODE_ENV === 'production') {
+          return NextResponse.json(
+            { error: 'DatabaseError', message: 'Gagal menyimpan tugas ke database.' },
+            { status: 500 }
+          );
+        }
+      }
     }
+
+    // Development / offline fallback
+    saveTaskToLocalDb(taskPayload);
+    return NextResponse.json(taskPayload, { status: 201 });
   } catch (error) {
     console.error('POST /api/tasks error:', error);
     return NextResponse.json(

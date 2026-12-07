@@ -220,4 +220,41 @@ describe('FoCient Security Hardening Suite (P0, P1 & P2 Controls)', () => {
       (process.env as any).NODE_ENV = prevNodeEnv;
     }
   });
+
+  it('8. [Audit Remediation Dec 2026] Error boundaries, Tasks API hardening, Prisma schema parity, API client credentials & OTP redaction', () => {
+    // Next.js route & root error boundaries exist
+    const errorBoundary = readWebFile('../src/app/error.tsx');
+    const globalErrorBoundary = readWebFile('../src/app/global-error.tsx');
+    assert.ok(errorBoundary.includes('reset()'), 'error.tsx must provide recovery reset action');
+    assert.ok(globalErrorBoundary.includes('reset()'), 'global-error.tsx must provide recovery reset action');
+
+    // Web Tasks API enforces categoryId ownership, 24h time (no 10:00 AM default), Top-3 quota, and no silent 200 [] catch
+    const tasksRoute = readWebFile('../src/app/api/tasks/route.ts');
+    assert.ok(tasksRoute.includes('prisma.category.findFirst'), 'POST /api/tasks must verify categoryId ownership');
+    assert.equal(tasksRoute.includes("'10:00 AM'"), false, 'POST /api/tasks must not default startHourDisplay to 12h AM/PM');
+    assert.ok(tasksRoute.includes('scheduledStart'), 'POST /api/tasks must compute scheduledStart/scheduledEnd timestamps');
+    assert.equal(tasksRoute.includes('NextResponse.json([], { status: 200 })'), false, 'GET /api/tasks must not silently mask errors with 200 []');
+
+    // api-client uses credentials: 'include' and never reads localStorage focient_token
+    const apiClientCode = readWebFile('../src/lib/api-client.ts');
+    assert.ok(apiClientCode.includes("credentials: 'include'"), 'api-client.ts must send HttpOnly cookies with credentials: include');
+    assert.equal(apiClientCode.includes("localStorage.getItem('focient_token')"), false, 'api-client.ts must not read raw JWT from localStorage');
+
+    // email-service redacts OTP & fails closed in production when unconfigured
+    const emailServiceCode = readWebFile('../src/lib/email-service.ts');
+    assert.ok(emailServiceCode.includes('OTP redacted'), 'email-service.ts must redact OTP and fail closed in production');
+
+    // Prisma schema includes weekStartDay & quietHourEnabled
+    const prismaSchema = fs.readFileSync(
+      fileURLToPath(new URL('../../../packages/database/schema.prisma', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(prismaSchema.includes('weekStartDay'), 'schema.prisma must persist User.weekStartDay');
+    assert.ok(prismaSchema.includes('quietHourEnabled'), 'schema.prisma must persist NotificationPreference.quietHourEnabled');
+
+    // Store syncs document.documentElement.lang and sweeps all user task caches on logout
+    const storeCode = readWebFile('../src/state/focient-store.tsx');
+    assert.ok(storeCode.includes('document.documentElement.lang = language'), 'Store must sync <html lang> dynamically');
+    assert.ok(storeCode.includes("key.startsWith('focient_web_tasks_')"), 'Logout must sweep per-user localStorage task caches');
+  });
 });

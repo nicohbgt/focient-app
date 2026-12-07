@@ -138,6 +138,38 @@ export class OtpRepository {
   }
 
   /**
+   * Verifies an OTP candidate code WITHOUT consuming it (used for 2-step UI validation before resetPassword).
+   * Still enforces expiry, maxAttempts brute-force lockout, and increments attempts on mismatch.
+   */
+  async verifyWithoutConsuming(email: string, type: OtpType, candidateCode: string): Promise<boolean> {
+    const normalizedEmail = email.toLowerCase();
+    const record = await this.findLatestOtp(normalizedEmail, type);
+
+    if (!record || record.usedAt) {
+      throw new UnauthorizedError('Kode OTP tidak ditemukan atau sudah kedaluwarsa. Silakan minta kode baru.');
+    }
+
+    const now = new Date();
+    if (now > record.expiresAt) {
+      await this.invalidateOtp(record.id, normalizedEmail, type);
+      throw new UnauthorizedError('Kode OTP sudah kedaluwarsa. Silakan minta kode baru.');
+    }
+
+    if (record.attempts >= record.maxAttempts) {
+      await this.invalidateOtp(record.id, normalizedEmail, type);
+      throw new UnauthorizedError('Batas percobaan terlampaui. Silakan minta kode OTP baru demi keamanan.');
+    }
+
+    const isValid = this.verifyCode(normalizedEmail, candidateCode, record.hashedCode);
+    if (!isValid) {
+      await this.incrementAttempts(record.id, normalizedEmail, type, record.attempts + 1);
+      throw new UnauthorizedError('Kode OTP salah. Silakan periksa kembali email Anda.');
+    }
+
+    return true;
+  }
+
+  /**
    * Verifies an OTP candidate code and permanently consumes it upon success
    */
   async verifyAndConsume(email: string, type: OtpType, candidateCode: string): Promise<boolean> {

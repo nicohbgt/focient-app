@@ -1,9 +1,13 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { UpdateProfileSchema } from '@focient/contracts';
 import { getJwtSecret, getJwtRefreshSecret, getOtpSecret } from '../src/common/config.js';
 import { GoogleOidcService } from '../src/modules/auth/google-oidc.service.js';
 import { OtpRepository } from '../src/modules/auth/otp.repository.js';
+import { AuthService } from '../src/modules/auth/auth.service.js';
 import { EmailService, TestEmailProvider } from '../src/modules/email/email.service.js';
 import { SessionService } from '../src/modules/auth/session.service.js';
 import { authLimiter, otpVerifyLimiter } from '../src/middleware/security.middleware.js';
@@ -393,6 +397,90 @@ describe('FoCient Security & Authentication Specification (P0 Security)', () => 
     it('defines distinct rate limits for Auth and OTP verification', () => {
       assert(authLimiter !== undefined);
       assert(otpVerifyLimiter !== undefined);
+    });
+  });
+
+  // ==========================================
+  // 6. Audit Remediation (Dec 2026): Cross-Backend Password Hash, 2-Step Reset OTP, Google Strict OIDC & Profile Schema
+  // ==========================================
+  describe('6. Audit Remediation Controls (Cross-Backend Auth & Validation)', () => {
+    it('verifies bcrypt, OWASP salted PBKDF2-SHA512 (Web), and legacy PBKDF2 hashes cleanly', async () => {
+      const authSvc = new AuthService();
+      const plain = 'FoCientCalm2026!';
+
+      // 1. bcrypt hash (Server/Mobile)
+      const bcryptHash = await bcrypt.hash(plain, 10);
+      assert.strictEqual(await authSvc.verifyPasswordHash(plain, bcryptHash), true);
+      assert.strictEqual(await authSvc.verifyPasswordHash('WrongPass123!', bcryptHash), false);
+
+      // 2. Web OWASP per-user salted PBKDF2-SHA512 (210,000 iterations)
+      const salt = crypto.randomBytes(16).toString('hex');
+      const derived = crypto.pbkdf2Sync(plain, salt, 210000, 64, 'sha512').toString('hex');
+      const webHash = `pbkdf2_sha512$210000$${salt}$${derived}`;
+      assert.strictEqual(await authSvc.verifyPasswordHash(plain, webHash), true);
+      assert.strictEqual(await authSvc.verifyPasswordHash('WrongPass123!', webHash), false);
+
+      // 3. Never accepts Google OAuth sentinel as password
+      assert.strictEqual(await authSvc.verifyPasswordHash('GOOGLE_OAUTH_ACCOUNT', 'GOOGLE_OAUTH_ACCOUNT'), false);
+    });
+
+    it('rejects googleSignIn when googleToken is missing (no googleUser or demo fallback)', async () => {
+      const authSvc = new AuthService();
+      await assert.rejects(
+        () => authSvc.googleSignIn(undefined),
+        (err: Error) => {
+          assert(err instanceof UnauthorizedError);
+          assert.match(err.message, /Token Google OIDC terverifikasi wajib disertakan/i);
+          return true;
+        }
+      );
+    });
+
+    it('supports 2-step reset OTP flow via verifyWithoutConsuming followed by verifyAndConsume', async () => {
+      const otpRepo = new OtpRepository();
+      otpRepo.clearFallback();
+      const email = 'two-step-reset@focient.dev';
+      const code = '648291';
+
+      await otpRepo.saveOtp(email, 'PASSWORD_RESET', code, 600);
+
+      // Step 1: verifyResetOtp checks validity without consuming
+      const peekOk = await otpRepo.verifyWithoutConsuming(email, 'PASSWORD_RESET', code);
+      assert.strictEqual(peekOk, true);
+
+      // Step 2: resetPassword consumes the exact same OTP cleanly
+      const consumeOk = await otpRepo.verifyAndConsume(email, 'PASSWORD_RESET', code);
+      assert.strictEqual(consumeOk, true);
+
+      // Step 3: replay after consumption is strictly rejected
+      await assert.rejects(
+        () => otpRepo.verifyAndConsume(email, 'PASSWORD_RESET', code),
+        (err: Error) => {
+          assert(err instanceof UnauthorizedError);
+          return true;
+        }
+      );
+    });
+
+    it('validates PATCH /api/auth/profile payload strictly via UpdateProfileSchema', () => {
+      const valid = UpdateProfileSchema.safeParse({
+        name: 'Alya Pratama',
+        startWorkTime: '08:30',
+        endWorkTime: '17:00',
+        dailyCapacityMinutes: 420,
+        restTimePerTask: 15,
+        weekStartDay: 'sunday',
+      });
+      assert.strictEqual(valid.success, true);
+
+      const invalidCap = UpdateProfileSchema.safeParse({ dailyCapacityMinutes: 9999 });
+      assert.strictEqual(invalidCap.success, false);
+
+      const invalidTime = UpdateProfileSchema.safeParse({ startWorkTime: '10:00 AM' });
+      assert.strictEqual(invalidTime.success, false);
+
+      const invalidWeekStart = UpdateProfileSchema.safeParse({ weekStartDay: 'friday' });
+      assert.strictEqual(invalidWeekStart.success, false);
     });
   });
 });
