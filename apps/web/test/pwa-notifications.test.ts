@@ -23,7 +23,7 @@ describe('FoCient PWA & Web Notification System Test Suite', () => {
     assert.equal(fs.existsSync(manifestUrl), true, 'manifest.json must exist in apps/web/public');
 
     const manifestContent = JSON.parse(fs.readFileSync(manifestUrl, 'utf8'));
-    assert.equal(manifestContent.name, 'FoCient - Guilt-Free Focus & Pacing');
+    assert.equal(manifestContent.name, 'FoCient (Focus & Efficient)');
     assert.equal(manifestContent.short_name, 'FoCient');
     assert.equal(manifestContent.display, 'standalone');
     assert.equal(manifestContent.start_url, '/dashboard');

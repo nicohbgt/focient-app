@@ -147,7 +147,7 @@ export class EmailService {
       'Kode ini berlaku selama 10 menit. Jangan bagikan kode ini kepada siapa pun.',
       '',
       'Salam hangat,',
-      'Tim FoCient — Guilt-Free Productivity',
+      'Tim FoCient (Focus & Efficient)',
     ].join('\n');
 
     const html = `
@@ -188,7 +188,7 @@ export class EmailService {
       'Kode ini berlaku selama 10 menit. Jangan bagikan kode ini kepada siapa pun.',
       '',
       'Salam hangat,',
-      'Tim FoCient — Guilt-Free Productivity',
+      'Tim FoCient (Focus & Efficient)',
     ].join('\n');
 
     const html = `

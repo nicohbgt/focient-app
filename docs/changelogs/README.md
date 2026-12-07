@@ -1,0 +1,16 @@
+# Arsip Changelog Detail — FoCient (Focus & Efficient)
+
+Untuk ringkasan kronologis tingkat proyek, lihat [`CHANGELOG.md`](../../CHANGELOG.md) di root repositori. Direktori ini menyimpan catatan teknis rinci per tanggal/sprint beserta mekanisme perubahan, daftar berkas, dan bukti pengujian otomatis.
+
+| Tanggal | Dokumen | Ringkasan Cakupan | Commit Referensi |
+| :--- | :--- | :--- | :--- |
+| **6–7 Des 2026** | [2026-12-06-branding-and-docs-reorg.md](2026-12-06-branding-and-docs-reorg.md) | Standardisasi nama sistem `FoCient (Focus & Efficient)` lintas monorepo & reorganisasi total struktur dokumentasi | *(pending commit)* |
+| **4 Des 2026** | [2026-12-04-ux-darkmode-and-security.md](2026-12-04-ux-darkmode-and-security.md) | Penguatan keamanan P0/P1/P2, Mode Gelap bebas neon + tab *Referensi Tampilan*, `InfoTooltip` portal, penguatan scheduling engine, pemurnian UX writing | `ca51931`, `37b218c`, `48290b3`, `3b15f1e` |
+| **3 Des 2026** | [2026-12-03-web-rework-and-top3.md](2026-12-03-web-rework-and-top3.md) | Rework Web (Onboarding Phase 2, TimePicker 24 Jam, persistensi Settings, Mobile PWA, Energy Auto-Scheduler, kuota ketat Top 3, pembersihan ikon dekoratif) | `15285cc`, `2fe02fe` |
+
+## Konvensi Penamaan Changelog Baru
+Setiap arsip sprint baru menggunakan pola:
+```text
+docs/changelogs/YYYY-MM-DD-<ringkasan-singkat>.md
+```
+Lalu ringkasannya ditambahkan pada bagian atas [`CHANGELOG.md`](../../CHANGELOG.md) di root dan tabel indeks di file ini.

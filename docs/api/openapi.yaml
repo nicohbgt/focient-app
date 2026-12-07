@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: FoCient API Specification
+  title: FoCient (Focus & Efficient) API Specification
   version: 1.0.0
   description: |
-    # FoCient: Guilt-Free Adaptive Productivity API
+    # FoCient (Focus & Efficient) API
     
     FoCient is a human-centric productivity platform engineered around the principle of **Guilt-Free Productivity**.
     Unlike conventional task trackers that rely on accusatory alerts, artificial deadlines, and punitive overdue counters,

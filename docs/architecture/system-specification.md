@@ -1,9 +1,10 @@
 # Spesifikasi Sistem & Inventaris Lengkap FoCient
 
-**Nama Sistem:** FoCient (*Focus & Efficient — Guilt-Free Focus & Adaptive Pacing*)  
+**Nama Sistem:** FoCient (Focus & Efficient)  
 **Versi Monorepo:** `0.1.0`  
-**Tanggal Pembaruan Dokumen:** 4 Desember 2026  
-**Branch Referensi:** `staging` (`48290b3`)
+**Tanggal Pembaruan Dokumen:** 7 Desember 2026  
+**Branch Referensi:** `main`  
+**Indeks Dokumentasi:** [`docs/README.md`](../README.md) · [`CHANGELOG.md`](../../CHANGELOG.md)
 
 ---
 
@@ -168,7 +169,7 @@ Database menggunakan **PostgreSQL 16** via **Prisma ORM** dengan **13 model tabe
 | **Dev Utilities** | `/api/dev/clean-user`, `/api/dev/reset-db` | `POST` | Utilitas testing dengan kunci ganda (diblokir di production; membutuhkan `ENABLE_DEV_ENDPOINTS=true` di luar test) |
 
 ### 6.2 Rute API Express Server (`apps/server/src/modules/**`)
-Terdokumentasi juga pada [openapi.yaml](file:///c:/Users/LENOVO/focient-app/docs/openapi.yaml):
+Terdokumentasi juga pada [`docs/api/openapi.yaml`](../api/openapi.yaml):
 - **Health:** `GET /health`, `GET /ready` (cek koneksi PostgreSQL)
 - **Auth & Onboarding (`/api/auth`, `/api/onboarding`):** `/send-otp`, `/verify-otp`, `/forgot-password`, `/verify-reset-otp`, `/reset-password`, `/register`, `/login`, `/refresh` (Refresh Token Rotation), `/logout`, `/google` (Google OIDC via `google-auth-library`), `/me`, `/profile`, `/onboarding`
 - **Tasks (`/api/tasks`):** `GET /`, `GET /top-3`, `GET /:id`, `POST /`, `POST /complete`, `PATCH /:id`, `DELETE /:id`
@@ -226,13 +227,15 @@ Klien mobile native berbasis **Flutter** (`apps/mobile/lib/` — 65 file Dart) d
 | **Coverage & Smoke Test** | `npm run test:coverage`, `npm run smoke` | Penegakan ambang cakupan engine, pemeriksaan artefak build (CSS/JSON/Dart/dist/.next), dan boot test `/health` |
 | **Mobile (Flutter)** | `flutter analyze` & `flutter test` | Analisis statis dan unit/widget test aplikasi mobile di CI |
 
-### 10.2 Kontainerisasi & Pipeline CI/CD
-- **Docker Compose ([docker-compose.yml](file:///c:/Users/LENOVO/focient-app/docker-compose.yml)):** Mengorkestrasi 4 layanan (`postgres:16-alpine`, `redis:7-alpine`, `focient-server`, `focient-web`) lengkap dengan `healthcheck` dan volume persisten.
-- **GitHub Actions ([ci.yml](file:///c:/Users/LENOVO/focient-app/.github/workflows/ci.yml)):** Menjalankan service PostgreSQL 16 + Redis 7, `prisma migrate deploy`, generasi & uji token, typecheck, build penuh, uji server + web + coverage + smoke, analisis & uji Flutter, pemindaian kerentanan `npm audit`, serta verifikasi build Docker image untuk server dan web.
-- **Dokumentasi Arsitektur & Operasional (`docs/`):**
-  - 6 *Architecture Decision Records* (`docs/adr/ADR-001` s.d. `ADR-006`)
-  - Runbook lokal & deployment (`docs/runbooks/local-setup.md`, `docs/runbooks/deployment.md`)
-  - Spesifikasi OpenAPI (`docs/openapi.yaml`) dan Changelog (`docs/changelog-2026-12-03.md`, `docs/changelog-2026-12-04.md`)
+### 10.2 Kontainerisasi, CI/CD & Struktur Dokumentasi
+- **Docker Compose ([`docker-compose.yml`](../../docker-compose.yml)):** Mengorkestrasi 4 layanan (`postgres:16-alpine`, `redis:7-alpine`, `focient-server`, `focient-web`) lengkap dengan `healthcheck` dan volume persisten.
+- **GitHub Actions ([`ci.yml`](../../.github/workflows/ci.yml)):** Menjalankan service PostgreSQL 16 + Redis 7, `prisma migrate deploy`, generasi & uji token, typecheck, build penuh, uji server + web + coverage + smoke, analisis & uji Flutter, pemindaian kerentanan `npm audit`, serta verifikasi build Docker image untuk server dan web.
+- **Dokumentasi Terorganisasi ([`docs/README.md`](../README.md)):**
+  - Spesifikasi Sistem & 6 *Architecture Decision Records* ([`docs/architecture/adr/`](adr/README.md))
+  - Kontrak OpenAPI 3.1 ([`docs/api/openapi.yaml`](../api/openapi.yaml))
+  - Master Changelog ([`CHANGELOG.md`](../../CHANGELOG.md)) & arsip changelog per sprint ([`docs/changelogs/`](../changelogs/README.md))
+  - Laporan Audit & Matriks Resolusi ([`docs/audits/`](../audits/README.md))
+  - Runbook Lokal & Deployment ([`local-setup.md`](../runbooks/local-setup.md), [`deployment.md`](../runbooks/deployment.md))
 
 ---
 

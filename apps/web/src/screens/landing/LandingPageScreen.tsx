@@ -1447,7 +1447,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
           {/* Bottom Copyright & Status */}
           <div className="pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500">
             <div>
-              FoCient • Focus &amp; Flow
+              FoCient (Focus &amp; Efficient)
             </div>
             <div className="flex items-center gap-4">
               <span className="flex items-center gap-1.5">
