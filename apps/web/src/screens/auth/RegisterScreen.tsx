@@ -115,8 +115,8 @@ export const RegisterScreen: React.FC = () => {
           </h1>
           <p className="text-sm text-slate-500 font-normal leading-relaxed">
             {language === 'id'
-              ? 'Buat akun untuk menyimpan dan menyinkronkan fokus harian Anda.'
-              : 'Sign up to keep your daily focus in sync across devices.'}
+              ? 'Buat akun untuk menyimpan fokus harian Anda di semua perangkat.'
+              : 'Create an account to save your daily focus across your devices.'}
           </p>
         </div>
 
@@ -168,7 +168,7 @@ export const RegisterScreen: React.FC = () => {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="nama@email.com"
+              placeholder={language === 'id' ? 'nama@email.com' : 'name@example.com'}
               required
               autoComplete="email"
               className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
@@ -185,7 +185,7 @@ export const RegisterScreen: React.FC = () => {
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={language === 'id' ? 'Minimal 6 karakter' : 'At least 6 characters'}
+                placeholder={language === 'id' ? 'Minimal 8 karakter' : 'At least 8 characters'}
                 required
                 autoComplete="new-password"
                 className="w-full h-11 px-3.5 pr-10 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"

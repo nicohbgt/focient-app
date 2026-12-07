@@ -26,8 +26,8 @@ export const MarketingFooter: React.FC = () => {
             </Link>
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
               {language === 'id'
-                ? 'Sistem manajemen fokus harian berprinsip Top 3, batas beban kerja 8 jam, dan penyesuaian jadwal tanpa rasa bersalah. Didesain untuk kedamaian pikiran dan efisiensi nyata.'
-                : 'Intelligent daily focus management, Top 3 isolation, and guilt-free adaptive rescheduling ecosystem. Engineered for calm clarity and real execution.'}
+                ? 'Perencana fokus harian yang tenang dengan 3 prioritas utama, batas jam kerja sehat, dan penyesuaian jadwal tanpa rasa bersalah—dirancang untuk kejernihan dan ketenangan pikiran.'
+                : 'A calm daily focus planner built around Top 3 priorities, healthy daily work limits, and guilt-free rescheduling—designed for clarity and peace of mind.'}
             </p>
           </div>
 
@@ -81,7 +81,7 @@ export const MarketingFooter: React.FC = () => {
                   onClick={() => setIsTermsOpen(true)}
                   className="hover:text-white transition-colors text-left"
                 >
-                  {language === 'id' ? 'Ketentuan Waktu' : 'Schedule Policy'}
+                  {language === 'id' ? 'Prinsip Fokus Tenang' : 'Our Calm Philosophy'}
                 </button>
               </li>
             </ul>

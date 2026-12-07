@@ -72,8 +72,8 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       console.error('Google Sign-In error:', err);
       showToast(
         language === 'id'
-          ? 'Gagal memulai autentikasi Google. Silakan coba lagi atau masuk dengan email.'
-          : 'Failed to start Google sign-in. Please try again or sign in with email.',
+          ? 'Belum dapat memulai masuk dengan Google. Silakan coba lagi atau masuk dengan email.'
+          : 'Could not start Google sign-in. Please try again or log in with email.',
         'warning'
       );
     } finally {

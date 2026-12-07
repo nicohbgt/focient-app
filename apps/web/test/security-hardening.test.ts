@@ -256,5 +256,16 @@ describe('FoCient Security Hardening Suite (P0, P1 & P2 Controls)', () => {
     const storeCode = readWebFile('../src/state/focient-store.tsx');
     assert.ok(storeCode.includes('document.documentElement.lang = language'), 'Store must sync <html lang> dynamically');
     assert.ok(storeCode.includes("key.startsWith('focient_web_tasks_')"), 'Logout must sweep per-user localStorage task caches');
+    assert.ok(storeCode.includes('const todayPlanCount = todayActive;'), 'Today Plan sidebar badge must strictly reflect today active tasks');
+
+    // Settings removes unnecessary PWA push card and avoids "Google SSO" jargon
+    const settingsCode = readWebFile('../src/screens/settings/SettingsScreen.tsx');
+    assert.equal(settingsCode.includes('PWA & Browser Notifications'), false, 'Settings must not render unnecessary PWA push card');
+    assert.equal(settingsCode.includes('Test Background Push'), false, 'Settings must not render Test Background Push button');
+    assert.equal(settingsCode.includes('Google SSO'), false, 'Settings must not expose technical Google SSO label');
+
+    // Google OAuth server route aligns Supabase config with client
+    const googleRouteCode = readWebFile('../src/app/api/auth/google/route.ts');
+    assert.ok(googleRouteCode.includes('SUPABASE_PUBLISHABLE_KEY'), 'POST /api/auth/google must share Supabase project config with client');
   });
 });

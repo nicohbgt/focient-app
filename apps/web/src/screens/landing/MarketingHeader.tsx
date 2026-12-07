@@ -145,7 +145,7 @@ export const MarketingHeader: React.FC = () => {
               }}
               className="w-full py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-center font-bold text-xs transition-colors"
             >
-              {language === 'id' ? 'Coba Versi Demo' : 'Try Demo Mode'}
+              {language === 'id' ? 'Coba Demo Interaktif' : 'Try Interactive Demo'}
             </button>
             <Link
               href="/login"
@@ -159,7 +159,7 @@ export const MarketingHeader: React.FC = () => {
               onClick={() => setIsMobileMenuOpen(false)}
               className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-center font-bold text-xs transition-colors"
             >
-              {language === 'id' ? 'Daftar Akun Baru' : 'Sign Up Free'}
+              {language === 'id' ? 'Daftar Gratis' : 'Sign Up Free'}
             </Link>
           </div>
         </div>

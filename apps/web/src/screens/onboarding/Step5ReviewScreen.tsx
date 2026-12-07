@@ -48,7 +48,7 @@ export const Step5ReviewScreen: React.FC = () => {
     statusColor = 'text-amber-700 bg-amber-50 border-amber-200';
     barColor = 'bg-amber-500';
   } else {
-    statusText = language === 'id' ? 'Kapasitas Penuh' : 'Heavy Load';
+    statusText = language === 'id' ? 'Kapasitas Penuh' : 'Full Capacity';
     statusColor = 'text-amber-800 bg-amber-100 border-amber-300';
     barColor = 'bg-amber-600';
   }
@@ -96,7 +96,7 @@ export const Step5ReviewScreen: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <span className="text-xs font-semibold text-slate-500">
-                {language === 'id' ? 'Total Alokasi Hari Ini' : 'Today Workload Allocation'}
+                {language === 'id' ? 'Total Alokasi Hari Ini' : "Today's Planned Workload"}
               </span>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums">
                 {formatHoursMins(allocatedMinutes)}{' '}
@@ -120,9 +120,12 @@ export const Step5ReviewScreen: React.FC = () => {
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-            <span>{scheduledTasks.length} {language === 'id' ? 'Tugas Terjadwal' : 'Scheduled Tasks'}{backlogCount > 0 ? ` (${backlogCount} Backlog)` : ''}</span>
             <span>
-              {scheduledTasks.filter((t) => t.priority === 'top3').length} {language === 'id' ? 'Prioritas Utama' : 'Top 3 Focus'}
+              {scheduledTasks.length} {language === 'id' ? 'Tugas Terjadwal' : 'Scheduled Tasks'}
+              {backlogCount > 0 ? ` (${backlogCount} ${language === 'id' ? 'Antrean' : 'Later'})` : ''}
+            </span>
+            <span>
+              {scheduledTasks.filter((t) => t.priority === 'top3').length} {language === 'id' ? 'Prioritas Utama' : 'Top Priorities'}
             </span>
           </div>
         </div>
@@ -130,7 +133,7 @@ export const Step5ReviewScreen: React.FC = () => {
         {/* Scheduled Tasks List Preview */}
         <div className="space-y-2 mb-6">
           <label className="block text-xs font-semibold text-slate-700">
-            {language === 'id' ? 'Tugas Siap Dijalankan' : 'Tasks Placed in Today Plan'}
+            {language === 'id' ? 'Tugas Siap Dijalankan Hari Ini' : 'Tasks Ready for Today'}
           </label>
 
           <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
@@ -164,7 +167,7 @@ export const Step5ReviewScreen: React.FC = () => {
           }}
           className="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold text-sm shadow-sm transition-all text-center cursor-pointer"
         >
-          <span>{language === 'id' ? 'Mulai' : 'Start Plan'}</span>
+          <span>{language === 'id' ? 'Mulai Rencana Saya' : 'Start My Plan'}</span>
         </button>
       </div>
     </div>

@@ -234,7 +234,7 @@ export default function TaskDetailPage({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="inline-block px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-bold uppercase tracking-wider mb-2">
-                  {task.categoryName || 'General'}
+                  {task.categoryName || (language === 'id' ? 'Umum' : 'General')}
                 </span>
                 <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
                   {task.title}
@@ -249,7 +249,11 @@ export default function TaskDetailPage({
                     ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                     : 'border-slate-300 hover:border-blue-600 text-transparent hover:text-slate-300'
                 }`}
-                title={isCompleted ? 'Selesai' : 'Tandai selesai'}
+                title={
+                  isCompleted
+                    ? (language === 'id' ? 'Selesai' : 'Completed')
+                    : (language === 'id' ? 'Tandai selesai' : 'Mark as completed')
+                }
               >
                 <CheckIcon size="sm" />
               </button>
@@ -264,15 +268,29 @@ export default function TaskDetailPage({
               </div>
               <div>
                 <span className="text-slate-400 block mb-1">{language === 'id' ? 'Prioritas' : 'Priority'}</span>
-                <span className="font-semibold text-slate-800 capitalize">{task.priority}</span>
+                <span className="font-semibold text-slate-800">
+                  {task.priority === 'top3'
+                    ? (language === 'id' ? 'Prioritas Utama' : 'Top Priority')
+                    : task.priority === 'low'
+                    ? (language === 'id' ? 'Rendah' : 'Low')
+                    : 'Normal'}
+                </span>
               </div>
               <div>
                 <span className="text-slate-400 block mb-1">{language === 'id' ? 'Durasi' : 'Duration'}</span>
-                <span className="font-semibold text-slate-800">{task.durationMinutes} menit</span>
+                <span className="font-semibold text-slate-800">
+                  {task.durationMinutes} {language === 'id' ? 'menit' : 'min'}
+                </span>
               </div>
               <div>
-                <span className="text-slate-400 block mb-1">{language === 'id' ? 'Fokus' : 'Focus Mode'}</span>
-                <span className="font-semibold text-slate-800">{task.focusType || 'Medium'}</span>
+                <span className="text-slate-400 block mb-1">{language === 'id' ? 'Intensitas Fokus' : 'Focus Intensity'}</span>
+                <span className="font-semibold text-slate-800">
+                  {task.focusType === 'High' || task.focusType === 'Deep Focus'
+                    ? (language === 'id' ? 'Tinggi' : 'High')
+                    : task.focusType === 'Low' || task.focusType === 'Light'
+                    ? (language === 'id' ? 'Rendah' : 'Low')
+                    : (language === 'id' ? 'Sedang' : 'Medium')}
+                </span>
               </div>
             </div>
 

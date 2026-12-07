@@ -112,26 +112,26 @@ export const ReschedulingScreen: React.FC = () => {
       {/* Header Banner - Design Token Card */}
       <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
         <div className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
-          {language === 'id' ? 'Penyesuaian Adaptif Bebas Rasa Bersalah' : 'Guilt-Free Adaptive Engine'}
+          {language === 'id' ? 'Penyesuaian Jadwal Bebas Rasa Bersalah' : 'Guilt-Free Schedule Adjustments'}
         </div>
         <div className="flex items-center gap-1.5">
           <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-            {language === 'id' ? 'Penyelarasan Jadwal & Waktu Istirahat' : 'Adaptive Schedule Rebalancing'}
+            {language === 'id' ? 'Penyelarasan Jadwal & Istirahat' : 'Schedule & Rest Rebalancing'}
           </h2>
           <InfoTooltip
             align="left"
-            label={language === 'id' ? 'Cara kerja penyelarasan jadwal' : 'How adaptive schedule rebalancing works'}
+            label={language === 'id' ? 'Cara kerja penyelarasan jadwal' : 'How schedule rebalancing works'}
             text={
               language === 'id'
-                ? 'Mendeteksi tabrakan waktu, tugas di luar jam kerja, dan benturan Jam Tenang lalu mengusulkan slot baru yang tetap menjaga jeda istirahat Anda.'
-                : 'Detects overlaps, out-of-hours tasks, and Quiet Hours conflicts, then proposes conflict-free slots preserving your rest buffers.'
+                ? 'Mendeteksi benturan waktu, tugas di luar jam kerja, dan benturan Jam Tenang lalu mengusulkan waktu baru yang tetap menjaga jeda istirahat Anda.'
+                : 'Detects time overlaps, out-of-hours tasks, and Quiet Hours conflicts, then suggests open slots that preserve your rest breaks.'
             }
           />
         </div>
         <p className="text-xs text-slate-500 font-normal leading-relaxed max-w-2xl">
           {language === 'id'
-            ? 'Ketika dinamika hari berubah, FoCient membantu memindahkan tugas ke celah waktu optimal lengkap dengan jeda istirahat tanpa rasa bersalah.'
-            : 'When your day shifts, FoCient gently places tasks into open slots with recovery buffers, free of guilt.'}
+            ? 'Ketika rencana harian berubah, FoCient membantu memindahkan tugas ke waktu kosong berikutnya lengkap dengan jeda istirahat tanpa rasa bersalah.'
+            : 'When your day changes, FoCient gently moves tasks into the next open slot with rest breaks included, free of guilt.'}
         </p>
       </div>
 
@@ -167,26 +167,26 @@ export const ReschedulingScreen: React.FC = () => {
           <p className="text-xs text-slate-700 font-medium leading-relaxed">
             {rescheduleAlertResolved || !hasOverlap
               ? (language === 'id'
-                  ? 'Seluruh jadwal Anda berada dalam ritme yang teratur dengan jeda istirahat penuh. Tidak ada benturan jadwal yang perlu digeser.'
-                  : 'All your planned tasks are comfortably paced with recovery buffers. No ripple shifts are currently needed.')
+                  ? 'Seluruh jadwal Anda tertata dengan nyaman beserta jeda istirahat penuh. Belum ada penyesuaian jadwal yang diperlukan saat ini.'
+                  : 'All your planned tasks are comfortably paced with rest breaks. No schedule adjustments are needed right now.')
               : (language === 'id'
-                  ? `Tugas "${realProposals[0]?.title}" (${realProposals[0]?.previousSchedule}) bertabrakan dengan jeda istirahat atau tugas berikutnya. Sistem penyesuaian adaptif siap memindahkannya ke slot yang lebih nyaman (${realProposals[0]?.newSchedule}).`
-                  : `Task "${realProposals[0]?.title}" (${realProposals[0]?.previousSchedule}) overlaps with downstream activities. Adaptive scheduling can smoothly move it with full rest buffers to ${realProposals[0]?.newSchedule}.`)}
+                  ? `Tugas "${realProposals[0]?.title}" (${realProposals[0]?.previousSchedule}) bertabrakan dengan jeda istirahat atau tugas berikutnya. FoCient dapat memindahkannya ke ${realProposals[0]?.newSchedule} dengan jeda istirahat tetap terjaga.`
+                  : `"${realProposals[0]?.title}" (${realProposals[0]?.previousSchedule}) overlaps with your next break or task. FoCient can smoothly move it to ${realProposals[0]?.newSchedule} with your rest break intact.`)}
           </p>
         </div>
       </div>
 
-      {/* Ripple Shift Proposals */}
+      {/* Time Adjustment Proposals */}
       <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-5">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              {language === 'id' ? 'Daftar Usulan Pergeseran Waktu' : 'Proposed Ripple Shift Schedule'}
+              {language === 'id' ? 'Usulan Penyesuaian Waktu' : 'Suggested Time Adjustments'}
             </h2>
             <p className="text-xs text-slate-500">
               {language === 'id'
-                ? 'Jeda kognitif 10-20 menit disisipkan secara otomatis antar tugas'
-                : '10-20 minute cognitive rest buffers are automatically preserved'}
+                ? 'Jeda istirahat 10–20 menit dijaga secara otomatis di antara tugas'
+                : '10–20 minute rest breaks are automatically preserved between tasks'}
             </p>
           </div>
           <span
@@ -204,12 +204,12 @@ export const ReschedulingScreen: React.FC = () => {
               <CheckIcon size="sm" />
             </div>
             <p className="font-semibold text-slate-800 text-sm">
-              {language === 'id' ? 'Jadwal Anda Tenang dan Teratur' : 'Your Schedule is Calm & In Rhythm'}
+              {language === 'id' ? 'Jadwal Anda Tenang dan Teratur' : 'Your Schedule is Calm & Balanced'}
             </p>
             <p className="text-slate-500 max-w-md mx-auto">
               {language === 'id'
-                ? 'Tidak ada benturan tugas terdeteksi pada rencana kerja Anda. Istirahat dan alokasi energi Anda tetap terjaga.'
-                : 'No task collisions detected in your schedule. Your recovery buffers and cognitive pacing are fully protected.'}
+                ? 'Tidak ada benturan jadwal yang terdeteksi. Waktu istirahat dan ritme harian Anda tetap terjaga.'
+                : 'No schedule overlaps detected. Your rest breaks and daily pace are fully protected.'}
             </p>
           </div>
         ) : (

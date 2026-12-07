@@ -205,162 +205,30 @@ export const NotificationCenterModal: React.FC = () => {
           </div>
         </div>
 
-        {/* PWA & Web Push Status Banner */}
-        <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/40">
-          {pwaPermission === 'granted' ? (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-emerald-800 bg-emerald-50 border border-emerald-200/80 rounded-xl px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="font-semibold">
-                    {language === 'id' ? 'Notifikasi PWA & Browser Aktif' : 'PWA & Push Notifications Active'}
-                  </span>
-                </div>
-                <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">
-                  {language === 'id' ? 'Siap' : 'Ready'}
-                </span>
-              </div>
-              <button
-                type="button"
-                disabled={isPushTesting}
-                onClick={async () => {
-                  setIsPushTesting(true);
-                  setPushFeedback(null);
-                  try {
-                    const res = await triggerWebPushTest();
-                    setPushFeedback(
-                      language === 'id'
-                        ? res.success
-                          ? 'Notifikasi berhasil dikirim via Web Push latar belakang.'
-                          : 'Uji coba terkirim secara lokal.'
-                        : res.success
-                        ? 'Notification successfully sent via background Web Push.'
-                        : 'Test delivered locally.'
-                    );
-                    setTimeout(() => setPushFeedback(null), 4000);
-                  } finally {
-                    setIsPushTesting(false);
-                  }
-                }}
-                className="w-full py-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-all shadow-xs flex items-center justify-center cursor-pointer disabled:opacity-50"
-              >
-                <span>
-                  {isPushTesting
-                    ? (language === 'id' ? 'Mengirim...' : 'Sending...')
-                    : (language === 'id' ? 'Uji Notifikasi Web Push' : 'Test Background Push')}
-                </span>
-              </button>
-              {pushFeedback && (
-                <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-center">
-                  {pushFeedback}
-                </div>
-              )}
-            </div>
-          ) : (
+        {/* Gentle Browser Reminder Opt-In (shown only when permission not yet granted) */}
+        {pwaPermission !== 'granted' && (
+          <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/40">
             <div className="p-3 rounded-xl bg-blue-50/80 border border-blue-200 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h4 className="text-xs font-bold text-blue-900">
-                    {language === 'id' ? 'Aktifkan Notifikasi PWA' : 'Enable PWA Notifications'}
-                  </h4>
-                  <p className="text-[11px] text-blue-700 leading-relaxed mt-0.5">
-                    {language === 'id'
-                      ? 'Dapatkan pengingat tugas tunggal dan rangkuman harian di desktop maupun perangkat mobile Anda.'
-                      : 'Get gentle reminders and workload alerts on desktop and mobile even when backgrounded.'}
-                  </p>
-                </div>
+              <div>
+                <h4 className="text-xs font-bold text-blue-900">
+                  {language === 'id' ? 'Aktifkan Pengingat Perangkat' : 'Enable Device Reminders'}
+                </h4>
+                <p className="text-[11px] text-blue-700 leading-relaxed mt-0.5">
+                  {language === 'id'
+                    ? 'Terima pengingat lembut untuk jadwal tugas dan jeda istirahat langsung di perangkat Anda.'
+                    : 'Receive gentle reminders for upcoming tasks and rest breaks directly on your device.'}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={requestPwaPermission}
-                className="w-full py-1.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center"
+                className="w-full py-1.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center cursor-pointer"
               >
                 <span>{language === 'id' ? 'Izinkan Notifikasi' : 'Allow Notifications'}</span>
               </button>
             </div>
-          )}
-        </div>
-
-        {/* Quick Test Triggers (Demo & Verification) */}
-        <div className="px-5 py-2.5 border-b border-slate-100">
-          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-            {language === 'id' ? 'Uji Coba Notifikasi' : 'Test Notifications'}
-          </span>
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('lead-1h')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-600 transition-colors"
-            >
-              {language === 'id' ? '1 Jam' : '1 Hour'}
-            </button>
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('lead-3h')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-600 transition-colors"
-            >
-              {language === 'id' ? '3 Jam' : '3 Hours'}
-            </button>
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('lead-6h')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-600 transition-colors"
-            >
-              {language === 'id' ? '6 Jam' : '6 Hours'}
-            </button>
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('top3')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-600 transition-colors"
-            >
-              Top 3
-            </button>
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('summary')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 text-slate-600 transition-colors"
-            >
-              {language === 'id' ? 'Rekap Malam' : 'Night Recap'}
-            </button>
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('workload-high')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200 text-slate-600 transition-colors"
-            >
-              {language === 'id' ? 'Beban Tinggi' : 'High Load'}
-            </button>
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('workload-low')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200 text-slate-600 transition-colors"
-            >
-              {language === 'id' ? 'Beban Rendah' : 'Low Load'}
-            </button>
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('recommendation')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-600 transition-colors"
-            >
-              {language === 'id' ? 'Rekomendasi' : 'Allocation Tip'}
-            </button>
-            <button
-              type="button"
-              disabled={isTesting}
-              onClick={() => handleTestTrigger('rest')}
-              className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-teal-50 hover:text-teal-700 hover:border-teal-200 text-slate-600 transition-colors"
-            >
-              {language === 'id' ? 'Istirahat' : 'Rest'}
-            </button>
           </div>
-        </div>
+        )}
 
         {/* Filter Tabs */}
         <div className="px-5 py-2.5 border-b border-slate-100 bg-white">
@@ -399,12 +267,12 @@ export const NotificationCenterModal: React.FC = () => {
                 <CheckCircleIcon size="sm" />
               </div>
               <h4 className="text-xs font-bold text-slate-700">
-                {language === 'id' ? 'Semua Tenang & Seimbang' : 'All Calm & In Rhythm'}
+                {language === 'id' ? 'Semua Tenang & Seimbang' : 'All Calm & Balanced'}
               </h4>
               <p className="text-[11px] text-slate-500 max-w-xs leading-relaxed">
                 {language === 'id'
-                  ? 'Tidak ada pemberitahuan yang memerlukan perhatian saat ini.'
-                  : 'No pending alerts. Pacing is sustainable and on track.'}
+                  ? 'Tidak ada pemberitahuan yang perlu diperhatikan saat ini.'
+                  : 'There are no notifications needing your attention right now.'}
               </p>
             </div>
           ) : (

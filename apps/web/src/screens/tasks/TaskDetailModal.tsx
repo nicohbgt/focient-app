@@ -414,7 +414,7 @@ export const TaskDetailModal: React.FC = () => {
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>
                     <span className="font-semibold text-slate-800 block">
-                      {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save to Backlog'}
+                      {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save for Later'}
                     </span>
                     <span className="text-[11px] text-slate-500">
                       {language === 'id' ? 'Simpan untuk nanti tanpa jadwal pasti' : 'Save for later without fixed scheduling'}
@@ -434,10 +434,10 @@ export const TaskDetailModal: React.FC = () => {
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>
                     <span className="font-semibold text-slate-800 block">
-                      {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Buffer After Task'}
+                      {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Break After Task'}
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      {language === 'id' ? 'Sisipkan jeda istirahat setelah tugas untuk memulihkan energi' : 'Insert a rest buffer after the task to sustain energy'}
+                      {language === 'id' ? 'Sisipkan jeda istirahat setelah tugas untuk memulihkan energi' : 'Add a rest break after this task to help you recharge'}
                     </span>
                   </div>
                   <input
@@ -482,7 +482,7 @@ export const TaskDetailModal: React.FC = () => {
                       {language === 'id' ? 'Tugas Berulang' : 'Recurring Task'}
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      {language === 'id' ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisi ulang' : 'Repeats automatically on schedule to reduce cognitive load'}
+                      {language === 'id' ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisinya ulang' : 'Repeats automatically on schedule so you do not have to re-enter it'}
                     </span>
                   </div>
                   <input

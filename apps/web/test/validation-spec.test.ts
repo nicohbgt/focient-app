@@ -378,14 +378,14 @@ test('FoCient Validation Contract Specification Suite', async (t) => {
     }
 
     // Verify presence of all 9 specification validation messages in copywriting dictionary
-    assert.equal(idCopywriting.validations.taskTitle, 'Beri nama tugas singkat agar fokus kerjamu lebih terarah.');
+    assert.equal(idCopywriting.validations.taskTitle, 'Beri nama tugas singkat agar fokus kerja Anda lebih terarah.');
     assert.equal(idCopywriting.validations.taskDuration, 'Tentukan durasi antara 5 hingga 480 menit (contoh: 30m atau 45m).');
-    assert.equal(idCopywriting.validations.taskCategory, 'Pilih satu pilar kategori agar pembagian fokusmu tercatat rapi.');
+    assert.equal(idCopywriting.validations.taskCategory, 'Pilih satu kategori agar pembagian fokus Anda tercatat rapi.');
     assert.equal(idCopywriting.validations.taskStartTime, 'Format jam mulai belum pas. Pilih slot waktu yang tersedia.');
-    assert.equal(idCopywriting.validations.taskTop3Quota, '3 tugas fokus utama sudah penuh. Selesaikan salah satunya terlebih dahulu atau alihkan prioritas.');
+    assert.equal(idCopywriting.validations.taskTop3Quota, '3 prioritas utama sudah terisi. Selesaikan salah satunya terlebih dahulu atau alihkan prioritas.');
     assert.equal(idCopywriting.validations.workHoursLimit, 'Tentukan batasan jam kerja harian yang realistis antara 1 hingga 16 jam.');
     assert.equal(idCopywriting.validations.workHoursRange, 'Rentang jam kerja belum sesuai. Pastikan jam selesai setelah jam mulai.');
-    assert.equal(idCopywriting.validations.selectedCategories, 'Pilih minimal satu kategori kerja untuk memulai rencana pertamamu.');
+    assert.equal(idCopywriting.validations.selectedCategories, 'Pilih minimal satu kategori kerja untuk memulai rencana pertama Anda.');
     assert.equal(idCopywriting.validations.confirmedStartTime, 'Slot waktu ini sudah terlewat. Pilih jam saat ini atau slot berikutnya.');
 
     assert.equal(enCopywriting.validations.taskTitle, 'Give your task a short title to guide your focus.');

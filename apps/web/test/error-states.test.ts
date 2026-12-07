@@ -135,13 +135,13 @@ test('FoCient Error & Fail States Specification Compliance Suite', async (t) => 
     // Indonesian Guilt-Free UX Writing Check
     assert.equal(
       idCopywriting.errorStates.microFailToast,
-      'Perubahan belum tersimpan. Draf kamu tetap aman di perangkat.'
+      'Perubahan belum tersimpan. Draf Anda tetap aman di perangkat.'
     );
     assert.equal(idCopywriting.errorStates.retryAction, 'Coba Lagi');
-    assert.equal(idCopywriting.errorStates.moduleFailTitle, 'Modul Belum Dapat Dimuat');
-    assert.equal(idCopywriting.errorStates.syncConflictTitle, 'Ditemukan Penyesuaian Jadwal Terbaru');
-    assert.equal(idCopywriting.errorStates.fullViewTitle, 'Sistem Sedang Menyesuaikan Diri');
-    assert.equal(idCopywriting.errorStates.fullViewAction, 'Periksa Jaringan & Muat Ulang');
+    assert.equal(idCopywriting.errorStates.moduleFailTitle, 'Bagian Belum Dapat Dimuat');
+    assert.equal(idCopywriting.errorStates.syncConflictTitle, 'Ditemukan Pembaruan Jadwal Terbaru');
+    assert.equal(idCopywriting.errorStates.fullViewTitle, 'Menghubungkan Kembali Ruang Kerja');
+    assert.equal(idCopywriting.errorStates.fullViewAction, 'Periksa Koneksi & Muat Ulang');
 
     // English Guilt-Free UX Writing Check
     assert.equal(
@@ -149,6 +149,6 @@ test('FoCient Error & Fail States Specification Compliance Suite', async (t) => 
       "Changes couldn't be saved. Your draft remains safe on this device."
     );
     assert.equal(enCopywriting.errorStates.retryAction, 'Try Again');
-    assert.equal(enCopywriting.errorStates.fullViewTitle, 'System Is Adjusting');
+    assert.equal(enCopywriting.errorStates.fullViewTitle, 'Reconnecting Your Workspace');
   });
 });

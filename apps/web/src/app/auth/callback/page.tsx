@@ -11,9 +11,18 @@ function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [lang, setLang] = useState<'id' | 'en'>('id');
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('focient_language');
+      if (saved === 'en' || saved === 'id') setLang(saved);
+    } catch {}
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
+    const isId = lang === 'id';
 
     async function handleAuth() {
       // 1. Check for URL error query parameters
@@ -23,7 +32,10 @@ function AuthCallbackContent() {
       if (errorParam) {
         if (isMounted) {
           setErrorMessage(
-            errorDesc || 'Autentikasi dengan Google dibatalkan atau tidak berhasil. Silakan coba lagi.'
+            errorDesc ||
+              (isId
+                ? 'Masuk dengan Google dibatalkan atau belum berhasil. Silakan coba lagi.'
+                : 'Sign-in with Google was cancelled or did not complete. Please try again.')
           );
         }
         return;
@@ -34,8 +46,15 @@ function AuthCallbackContent() {
         let user: any = null;
         let supabaseAccessToken = '';
 
-        // 2. PKCE Code Exchange: If 'code' present in query params, exchange for session
-        if (code) {
+        // 2. Check existing session FIRST (Supabase detectSessionInUrl may already have exchanged the PKCE code)
+        const { data: initialSessionData } = await supabase.auth.getSession();
+        if (initialSessionData?.session?.user && initialSessionData?.session?.access_token) {
+          user = initialSessionData.session.user;
+          supabaseAccessToken = initialSessionData.session.access_token;
+        }
+
+        // 3. PKCE Code Exchange only if session was not already established automatically
+        if (!supabaseAccessToken && code) {
           try {
             const { data: exchangeData, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
             if (!exchangeError && exchangeData?.session?.user) {
@@ -43,14 +62,20 @@ function AuthCallbackContent() {
               supabaseAccessToken = exchangeData.session.access_token || '';
             } else if (exchangeError) {
               console.warn('exchangeCodeForSession warning:', exchangeError);
+              // Re-check session in case auto-detection completed concurrently
+              const { data: afterExchangeSession } = await supabase.auth.getSession();
+              if (afterExchangeSession?.session?.access_token) {
+                user = afterExchangeSession.session.user;
+                supabaseAccessToken = afterExchangeSession.session.access_token;
+              }
             }
           } catch (codeErr) {
             console.warn('Code exchange exception:', codeErr);
           }
         }
 
-        // 2.5 Hash Fragment Handler: If URL contains #access_token=...&refresh_token=...
-        if (!user && typeof window !== 'undefined' && window.location.hash) {
+        // 4. Hash Fragment Handler: If URL contains #access_token=...&refresh_token=...
+        if (!supabaseAccessToken && typeof window !== 'undefined' && window.location.hash) {
           try {
             const hashParams = new URLSearchParams(window.location.hash.substring(1));
             const accessToken = hashParams.get('access_token');
@@ -70,17 +95,8 @@ function AuthCallbackContent() {
           }
         }
 
-        // 3. Fallback to existing session check in storage / client
-        if (!user || !supabaseAccessToken) {
-          const { data: sessionData } = await supabase.auth.getSession();
-          if (sessionData?.session?.user) {
-            user = sessionData.session.user;
-            supabaseAccessToken = sessionData.session.access_token || supabaseAccessToken;
-          }
-        }
-
-        // 4. If still resolving, attach one-time listener
-        if (!user) {
+        // 5. If still resolving, attach one-time listener
+        if (!supabaseAccessToken) {
           let resolved = false;
           const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
             if (newSession?.user && newSession?.access_token && isMounted && !resolved) {
@@ -98,15 +114,14 @@ function AuthCallbackContent() {
               if (retryData?.session?.access_token) {
                 await synchronizeUser(retryData.session.access_token);
               } else {
-                setErrorMessage('Waktu verifikasi sesi habis. Silakan coba masuk kembali.');
+                setErrorMessage(
+                  isId
+                    ? 'Waktu verifikasi habis. Silakan coba masuk kembali dengan Google.'
+                    : 'Verification timed out. Please try signing in with Google again.'
+                );
               }
             }
           }, 4000);
-          return;
-        }
-
-        if (!supabaseAccessToken) {
-          setErrorMessage('Token verifikasi Google tidak ditemukan. Silakan masuk kembali.');
           return;
         }
 
@@ -115,17 +130,20 @@ function AuthCallbackContent() {
         console.error('Supabase auth callback error:', err);
         if (isMounted) {
           setErrorMessage(
-            err?.message || 'Gagal menyinkronkan akun Google dengan FoCient. Silakan coba lagi.'
+            err?.message ||
+              (isId
+                ? 'Gagal menghubungkan akun Google dengan FoCient. Silakan coba lagi.'
+                : 'Could not connect your Google account with FoCient. Please try again.')
           );
         }
       }
     }
 
     async function synchronizeUser(accessToken: string) {
-      // 5. Post verified Supabase access token to backend so server validates identity directly with Supabase Auth
       try {
         const res = await fetch('/api/auth/google', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             supabaseAccessToken: accessToken,
@@ -155,13 +173,20 @@ function AuthCallbackContent() {
 
         if (isMounted) {
           setErrorMessage(
-            data?.message || 'Gagal memverifikasi akun Google Anda. Silakan coba masuk kembali.'
+            data?.message ||
+              (isId
+                ? 'Gagal memverifikasi akun Google Anda. Silakan coba masuk kembali.'
+                : 'Could not verify your Google account. Please try signing in again.')
           );
         }
       } catch (apiErr) {
         console.error('Backend Google sync failed:', apiErr);
         if (isMounted) {
-          setErrorMessage('Gagal menghubungkan akun Google dengan server. Silakan coba kembali.');
+          setErrorMessage(
+            isId
+              ? 'Gagal menghubungkan akun Google. Silakan periksa koneksi lalu coba lagi.'
+              : 'Could not connect your Google account. Please check your connection and try again.'
+          );
         }
       }
     }
@@ -171,7 +196,7 @@ function AuthCallbackContent() {
     return () => {
       isMounted = false;
     };
-  }, [router, searchParams]);
+  }, [router, searchParams, lang]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center px-4 py-8">
@@ -191,17 +216,19 @@ function AuthCallbackContent() {
               onClick={() => router.replace('/login')}
               className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-xs transition-all flex items-center justify-center cursor-pointer shadow-xs"
             >
-              Kembali ke Halaman Masuk
+              {lang === 'id' ? 'Kembali ke Halaman Masuk' : 'Back to Sign In'}
             </button>
           </div>
         ) : (
           <div className="space-y-3">
             <div className="inline-block w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
             <h2 className="text-sm font-semibold text-slate-800">
-              Menghubungkan Akun Google
+              {lang === 'id' ? 'Menghubungkan Akun Google' : 'Connecting Google Account'}
             </h2>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Mohon tunggu sebentar, kami sedang menyiapkan sesi fokus harianmu...
+              {lang === 'id'
+                ? 'Mohon tunggu sebentar, kami sedang menyiapkan ruang fokus harianmu...'
+                : 'Please wait a moment while we prepare your daily focus workspace...'}
             </p>
           </div>
         )}

@@ -57,7 +57,7 @@ export const OnboardingFlow: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
             <span className="font-bold">
-              {language === 'id' ? 'Mode Demonstrasi Onboarding' : 'Onboarding Demo Mode'}
+              {language === 'id' ? 'Mode Demo Pengaturan Awal' : 'Interactive Setup Demo'}
             </span>
           </div>
           <button
@@ -65,7 +65,7 @@ export const OnboardingFlow: React.FC = () => {
             onClick={handleSkipToDashboard}
             className="font-semibold text-blue-700 hover:text-blue-900 hover:underline flex items-center gap-1 cursor-pointer transition-colors"
           >
-            <span>{language === 'id' ? 'Lewati ke Dashboard' : 'Skip to Dashboard'}</span>
+            <span>{language === 'id' ? 'Lewati ke Beranda' : 'Skip to Dashboard'}</span>
             <span>&rarr;</span>
           </button>
         </div>

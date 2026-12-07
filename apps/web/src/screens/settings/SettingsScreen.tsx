@@ -91,8 +91,8 @@ export const SettingsScreen: React.FC = () => {
       if (params.get('synced') === 'google') {
         showToast(
           language === 'id'
-            ? 'Akun Google berhasil ditautkan! Foto profil dan SSO kini aktif.'
-            : 'Google account linked successfully! Profile picture and SSO are now active.',
+            ? 'Akun Google berhasil terhubung! Foto profil dan akses masuk Google kini aktif.'
+            : 'Google account connected! Your profile photo and Google sign-in are now active.',
           'success'
         );
         const cleanUrl = window.location.pathname;
@@ -531,7 +531,7 @@ export const SettingsScreen: React.FC = () => {
       await refreshTasksFromDb();
       await loadSettingsFromDb();
       showToast(
-        language === 'id' ? 'Data berhasil disinkronkan dari database' : 'Data synchronized from database',
+        language === 'id' ? 'Data Anda berhasil diperbarui.' : 'Your data is up to date.',
         'success'
       );
     } finally {
@@ -578,14 +578,14 @@ export const SettingsScreen: React.FC = () => {
       id: 'Structured',
       titleEn: 'Structured',
       titleId: 'Terstruktur',
-      descEn: 'Deep work first: high-focus tasks are grouped early in your peak hours, with full freedom to set rest buffers per task.',
+      descEn: 'Deep work first: high-focus tasks are grouped early in your peak hours, with full freedom to set rest breaks per task.',
       descId: 'Fokus utama di awal: tugas penting dikelompokkan pada awal jam puncak. Anda bebas mengatur jeda istirahat per tugas sesuai kebutuhan.',
     },
     {
       id: 'Flexible',
       titleEn: 'Flexible',
       titleId: 'Fleksibel',
-      descEn: 'Spaced pacing: balances heavy and light tasks across the day with full control over your rest buffers.',
+      descEn: 'Spaced pacing: balances heavy and light tasks across the day with full control over your rest breaks.',
       descId: 'Ritme mengalir: tugas berat dan ringan diselingi secara seimbang sepanjang hari dengan kendali penuh atas durasi jeda istirahat Anda.',
     },
   ];
@@ -633,7 +633,7 @@ export const SettingsScreen: React.FC = () => {
           )}
           {saveStatus === 'error' && (
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 animate-fade-in">
-              {language === 'id' ? 'Belum tersinkronisasi, silakan simpan ulang' : 'Sync issue, please save again'}
+              {language === 'id' ? 'Perubahan belum tersimpan — silakan coba simpan lagi' : 'Could not save yet — please try saving again'}
             </span>
           )}
           {hasUnsavedChanges && saveStatus !== 'saving' && (
@@ -703,7 +703,7 @@ export const SettingsScreen: React.FC = () => {
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            {language === 'id' ? 'Kelola Kategori' : 'Categories'}
+            {language === 'id' ? 'Kategori' : 'Categories'}
           </button>
 
           <button
@@ -727,7 +727,7 @@ export const SettingsScreen: React.FC = () => {
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            {language === 'id' ? 'Referensi Tampilan' : 'Display Preferences'}
+            {language === 'id' ? 'Preferensi Tampilan' : 'Display Preferences'}
           </button>
 
           <button
@@ -814,10 +814,10 @@ export const SettingsScreen: React.FC = () => {
                   </select>
                 </div>
 
-                {/* Google Account Linking / Sync Status */}
+                {/* Google Account Connection Status */}
                 <div className="sm:col-span-2 pt-2 border-t border-slate-100">
                   <label className="block text-xs font-semibold text-slate-700 mb-2">
-                    {language === 'id' ? 'Tautan & Sinkronisasi Akun' : 'Account Link & Sync'}
+                    {language === 'id' ? 'Akun Terhubung' : 'Connected Account'}
                   </label>
                   {user?.provider === 'google' ? (
                     <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
@@ -832,15 +832,15 @@ export const SettingsScreen: React.FC = () => {
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
-                            <span>Google SSO</span>
+                            <span>{language === 'id' ? 'Akun Google' : 'Google Account'}</span>
                             <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded-full border border-emerald-300">
-                              {language === 'id' ? 'Tersinkronisasi' : 'Connected'}
+                              {language === 'id' ? 'Terhubung' : 'Connected'}
                             </span>
                           </div>
                           <p className="text-[11px] text-emerald-700 mt-0.5">
                             {language === 'id'
-                              ? 'Foto profil dan autentikasi tersinkronisasi otomatis dengan akun Google Anda.'
-                              : 'Profile picture and authentication are automatically synced with your Google account.'}
+                              ? 'Foto profil dan akses masuk terhubung otomatis dengan akun Google Anda.'
+                              : 'Your profile photo and sign-in are automatically connected with your Google account.'}
                           </p>
                         </div>
                       </div>
@@ -858,12 +858,12 @@ export const SettingsScreen: React.FC = () => {
                         </div>
                         <div>
                           <div className="text-xs font-bold text-slate-800">
-                            {language === 'id' ? 'Sinkronisasi Akun Google' : 'Sync with Google Account'}
+                            {language === 'id' ? 'Hubungkan Akun Google' : 'Connect Google Account'}
                           </div>
                           <p className="text-[11px] text-slate-500 mt-0.5">
                             {language === 'id'
-                              ? 'Tautkan akun Google untuk menyinkronkan foto profil Google dan mengaktifkan login instan SSO.'
-                              : 'Link your Google account to sync your Google profile picture and enable instant SSO.'}
+                              ? 'Hubungkan akun Google Anda untuk memakai foto profil Google dan masuk lebih cepat.'
+                              : 'Connect your Google account to use your Google profile photo and sign in faster.'}
                           </p>
                         </div>
                       </div>
@@ -1026,22 +1026,22 @@ export const SettingsScreen: React.FC = () => {
                     <div>
                       <div className="flex items-center gap-1.5">
                         <label className="block text-xs font-semibold text-slate-800">
-                          {language === 'id' ? 'Jeda Istirahat Otomatis per Tugas' : 'Automatic Rest Buffer per Task'}
+                          {language === 'id' ? 'Jeda Istirahat Bawaan per Tugas' : 'Default Rest Break per Task'}
                         </label>
                         <InfoTooltip
                           align="left"
-                          label={language === 'id' ? 'Tentang jeda istirahat otomatis' : 'About automatic rest buffer'}
+                          label={language === 'id' ? 'Tentang jeda istirahat bawaan' : 'About default rest break'}
                           text={
                             language === 'id'
-                              ? 'Durasi jeda bawaan yang otomatis disisipkan di antara tugas saat penjadwalan ulang untuk mencegah kelelahan mental.'
-                              : 'Default recovery gap inserted between tasks during scheduling and rebalancing to prevent fatigue.'
+                              ? 'Durasi jeda bawaan yang otomatis disisipkan di antara tugas agar Anda tetap segar dan tidak cepat lelah.'
+                              : 'Default rest break added between tasks during scheduling so you stay refreshed and avoid fatigue.'
                           }
                         />
                       </div>
                       <p className="text-[11px] text-slate-500">
                         {language === 'id'
-                          ? 'Waktu jeda antar tugas untuk pemulihan kognitif dan mencegah kelelahan.'
-                          : 'Buffer pause between tasks for cognitive recovery and burnout prevention.'}
+                          ? 'Jeda singkat di antara tugas untuk memulihkan energi dan mencegah kelelahan.'
+                          : 'Short break between tasks to recharge and prevent fatigue.'}
                       </p>
                     </div>
                     <span className="text-xs font-bold text-blue-700 tabular-nums">
@@ -1099,7 +1099,7 @@ export const SettingsScreen: React.FC = () => {
                             setRestTimePerTask(parsed);
                           }
                         }}
-                        placeholder={language === 'id' ? 'Masukkan jeda (menit)' : 'Enter buffer (minutes)'}
+                        placeholder={language === 'id' ? 'Masukkan jeda (menit)' : 'Enter break (minutes)'}
                         className="w-44 h-9 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                       />
                       <span className="text-xs text-slate-500 font-medium">
@@ -1128,8 +1128,8 @@ export const SettingsScreen: React.FC = () => {
                     </div>
                     <p className="text-[11px] text-slate-500">
                       {language === 'id'
-                        ? 'Puncak fokus kognitif yang selaras dengan ritme biologis harian Anda.'
-                        : 'Your biological peak energy window for deep cognitive work.'}
+                        ? 'Jam energi terbaik Anda untuk pekerjaan yang membutuhkan fokus.'
+                        : 'Your natural peak energy hours for focused work.'}
                     </p>
                   </div>
 
@@ -1258,7 +1258,7 @@ export const SettingsScreen: React.FC = () => {
                           {language === 'id' ? 'Senin (Sen - Min)' : 'Monday (Mon - Sun)'}
                         </div>
                         <p className="text-[11px] text-slate-500">
-                          {language === 'id' ? 'Pekan kerja standar (ISO)' : 'Standard work week cycle'}
+                          {language === 'id' ? 'Pekan kerja standar' : 'Standard work week'}
                         </p>
                       </div>
                       {selectedWeekStart === 'monday' && (
@@ -1493,89 +1493,6 @@ export const SettingsScreen: React.FC = () => {
                 </p>
               </div>
 
-              {/* PWA & Web Push Notification Status */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-xs font-bold text-slate-800">
-                      {language === 'id' ? 'Notifikasi PWA & Browser' : 'PWA & Browser Notifications'}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {language === 'id'
-                        ? 'Pengingat latar belakang untuk desktop dan perangkat mobile PWA.'
-                        : 'Background system reminders across desktop and mobile PWA installations.'}
-                    </p>
-                  </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-xs font-bold border ${
-                      pwaPermission === 'granted'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : pwaPermission === 'denied'
-                        ? 'bg-slate-100 text-slate-600 border-slate-300'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                    }`}
-                  >
-                    {pwaPermission === 'granted'
-                      ? (language === 'id' ? 'Aktif' : 'Active')
-                      : pwaPermission === 'denied'
-                      ? (language === 'id' ? 'Diblokir' : 'Blocked')
-                      : (language === 'id' ? 'Perlu Izin' : 'Needs Permission')}
-                  </span>
-                </div>
-
-                {pwaPermission === 'granted' ? (
-                  <div className="pt-2 flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isPushTesting}
-                      onClick={async () => {
-                        setIsPushTesting(true);
-                        try {
-                          const res = await triggerWebPushTest();
-                          showToast(
-                            language === 'id'
-                              ? res.success
-                                ? 'Notifikasi Web Push berhasil dikirim ke OS!'
-                                : 'Pengingat uji coba terkirim secara lokal.'
-                              : res.success
-                              ? 'Web Push test notification sent to OS!'
-                              : 'Test notification triggered locally.',
-                            'success'
-                          );
-                        } finally {
-                          setIsPushTesting(false);
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50"
-                    >
-                      {isPushTesting
-                        ? (language === 'id' ? 'Mengirim...' : 'Sending...')
-                        : (language === 'id' ? 'Uji Web Push Latar Belakang' : 'Test Background Push')}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const result = await requestPwaPermission();
-                        if (result === 'granted') {
-                          showToast(
-                            language === 'id'
-                              ? 'Notifikasi PWA berhasil diaktifkan!'
-                              : 'PWA notifications enabled successfully!',
-                            'success'
-                          );
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs"
-                    >
-                      {language === 'id' ? 'Aktifkan Notifikasi Browser / PWA' : 'Enable Browser / PWA Notifications'}
-                    </button>
-                  </div>
-                )}
-              </div>
-
               <div className="space-y-4">
                 <label className="flex items-start justify-between p-3 rounded-xl border border-slate-200 hover:bg-slate-50/50 cursor-pointer">
                   <div className="pr-4">
@@ -1662,11 +1579,11 @@ export const SettingsScreen: React.FC = () => {
               <div className="border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-1.5">
                   <h2 className="text-base font-bold text-slate-900">
-                    {language === 'id' ? 'Referensi Tampilan' : 'Display Preferences'}
+                    {language === 'id' ? 'Preferensi Tampilan' : 'Display Preferences'}
                   </h2>
                   <InfoTooltip
                     align="left"
-                    label={language === 'id' ? 'Tentang referensi tampilan' : 'About display preferences'}
+                    label={language === 'id' ? 'Tentang preferensi tampilan' : 'About display preferences'}
                     text={
                       language === 'id'
                         ? 'Atur mode warna dan tema antarmuka agar nyaman di mata sepanjang hari tanpa efek neon atau kontras berlebihan.'
@@ -1888,10 +1805,10 @@ export const SettingsScreen: React.FC = () => {
                 </div>
               </div>
 
-              {/* Google Account Linking / Sync Status */}
+              {/* Google Account Connection Status */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {language === 'id' ? 'Tautan & Sinkronisasi Akun' : 'Account Link & Sync'}
+                  {language === 'id' ? 'Akun Terhubung' : 'Connected Account'}
                 </label>
                 {user?.provider === 'google' ? (
                   <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between">
@@ -1906,15 +1823,15 @@ export const SettingsScreen: React.FC = () => {
                       </div>
                       <div>
                         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
-                          <span>Google SSO</span>
+                          <span>{language === 'id' ? 'Akun Google' : 'Google Account'}</span>
                           <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded-full border border-emerald-300">
-                            {language === 'id' ? 'Tersinkronisasi' : 'Connected'}
+                            {language === 'id' ? 'Terhubung' : 'Connected'}
                           </span>
                         </div>
                         <p className="text-[11px] text-emerald-700 mt-0.5">
                           {language === 'id'
-                            ? 'Foto profil dan autentikasi tersinkronisasi otomatis dengan akun Google Anda.'
-                            : 'Profile picture and authentication are automatically synced with your Google account.'}
+                            ? 'Foto profil dan akses masuk terhubung otomatis dengan akun Google Anda.'
+                            : 'Your profile photo and sign-in are automatically connected with your Google account.'}
                         </p>
                       </div>
                     </div>
@@ -1932,12 +1849,12 @@ export const SettingsScreen: React.FC = () => {
                       </div>
                       <div>
                         <div className="text-xs font-bold text-slate-800">
-                          {language === 'id' ? 'Sinkronisasi Akun Google' : 'Sync with Google Account'}
+                          {language === 'id' ? 'Hubungkan Akun Google' : 'Connect Google Account'}
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">
                           {language === 'id'
-                            ? 'Tautkan akun Google untuk menyinkronkan foto profil Google dan mengaktifkan login instan SSO.'
-                            : 'Link your Google account to sync your Google profile picture and enable instant SSO.'}
+                            ? 'Hubungkan akun Google Anda untuk memakai foto profil Google dan masuk lebih cepat.'
+                            : 'Connect your Google account to use your Google profile photo and sign in faster.'}
                         </p>
                       </div>
                     </div>

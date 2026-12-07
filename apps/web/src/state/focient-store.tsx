@@ -1808,6 +1808,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       setDbSyncStatus('syncing');
       const token = authClient.getToken();
       const res = await fetch('/api/tasks', {
+        credentials: 'include',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
@@ -1825,65 +1826,32 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             focusType: (t.focusType === 'Deep Focus' ? 'High' : t.focusType === 'Light' ? 'Low' : t.focusType || 'High') as FocusType,
             restMinutes: t.restMinutes ?? 10,
             dateDisplay: t.dateDisplay || formatCurrentDate(new Date(), language),
-            startHourDisplay: t.startHourDisplay || '10:00 AM',
+            startHourDisplay: t.startHourDisplay || '',
             needRestAfter: true,
             isBacklog: Boolean(t.isBacklog),
           }));
 
-          if (mapped.length > 0) {
-            const activeTasks = mapped.filter((t) => !t.isBacklog);
-            const backlog = mapped.filter((t) => t.isBacklog);
+          const backlog = mapped.filter((t) => t.isBacklog);
+          const mappedBacklogItems = backlog.map((t) => ({
+            id: t.id,
+            title: t.title,
+            durationMinutes: t.durationMinutes,
+            categoryName: t.categoryName,
+            categoryColor: t.categoryColor,
+            focusType: t.focusType,
+            restMinutes: t.restMinutes,
+          }));
 
-            setTasks(mapped);
-            const mappedBacklogItems = backlog.map((t) => ({
-              id: t.id,
-              title: t.title,
-              durationMinutes: t.durationMinutes,
-              categoryName: t.categoryName,
-              categoryColor: t.categoryColor,
-              focusType: t.focusType,
-              restMinutes: t.restMinutes,
-            }));
-            setBacklogTasks(mappedBacklogItems);
+          // Always reconcile state & local cache with authoritative server response
+          // (including empty list [] so deleted tasks are never resurrected as ghost badges).
+          setTasks(mapped);
+          setBacklogTasks(mappedBacklogItems);
 
-            if (typeof window !== 'undefined') {
-              const activeUserId = user?.id || authClient.getUser()?.id;
-              const storageKey = activeUserId ? `focient_web_tasks_${activeUserId}` : 'focient_web_tasks';
-              window.localStorage.setItem(storageKey, JSON.stringify(mapped));
-              window.localStorage.setItem('focient_web_backlog', JSON.stringify(mappedBacklogItems));
-            }
-          } else if (typeof window !== 'undefined') {
-            const activeUser = user || authClient.getUser();
-            // NEVER recover old sample tasks into an onboarding user session
-            if (!activeUser || activeUser.isOnboardingCompleted === false) {
-              setTasks([]);
-              setBacklogTasks([]);
-              setDbSyncStatus('connected');
-              return;
-            }
-            const activeUserId = activeUser.id;
-            const storageKey = activeUserId ? `focient_web_tasks_${activeUserId}` : null;
-            if (storageKey) {
-              const cached = window.localStorage.getItem(storageKey);
-              if (cached) {
-                try {
-                  const parsed = JSON.parse(cached);
-                  if (Array.isArray(parsed) && parsed.length > 0) {
-                    setTasks(parsed);
-                    for (const t of parsed) {
-                      fetch('/api/tasks', {
-                        method: 'POST',
-                        headers: {
-                          'Content-Type': 'application/json',
-                          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                        },
-                        body: JSON.stringify(t),
-                      }).catch(() => {});
-                    }
-                  }
-                } catch {}
-              }
-            }
+          if (typeof window !== 'undefined') {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            const storageKey = activeUserId ? `focient_web_tasks_${activeUserId}` : 'focient_web_tasks';
+            window.localStorage.setItem(storageKey, JSON.stringify(mapped));
+            window.localStorage.setItem('focient_web_backlog', JSON.stringify(mappedBacklogItems));
           }
           setDbSyncStatus('connected');
         } else {
@@ -3714,7 +3682,19 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   const removeTask = useCallback(
     (id: string) => {
       const target = tasks.find((t) => t.id === id);
-      setTasks((prev) => prev.filter((t) => t.id !== id));
+      setTasks((prev) => {
+        const next = prev.filter((t) => t.id !== id);
+        if (typeof window !== 'undefined') {
+          try {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            if (activeUserId) {
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+            }
+            window.localStorage.setItem('focient_web_tasks', JSON.stringify(next));
+          } catch {}
+        }
+        return next;
+      });
       setBacklogTasks((prev) => {
         const next = prev.filter((b) => b.id !== id);
         if (typeof window !== 'undefined') {
@@ -3733,6 +3713,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         const token = authClient.getToken();
         fetch(`/api/tasks/${id}`, {
           method: 'DELETE',
+          credentials: 'include',
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         }).catch(() => {});
       }
@@ -4613,19 +4594,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   // Dynamic Badge Counts
   const badgeCounts = useMemo(() => {
     const today = new Date();
-    const selDate = new Date(today.getFullYear(), today.getMonth(), selectedCalendarDay);
-    const todayActive = tasks.filter((t) => !t.isBacklog && t.status !== 'completed' && isTaskOnDate(t.dateDisplay, today, t)).length;
-    const selectedActive = tasks.filter((t) => !t.isBacklog && t.status !== 'completed' && isTaskOnDate(t.dateDisplay, selDate, t)).length;
+    const todayActive = tasks.filter(
+      (t) => !t.isBacklog && t.status !== 'completed' && isTaskOnDate(t.dateDisplay, today, t)
+    ).length;
 
-    // Synchronize todayPlan badge with the active planning context:
-    // If today has active tasks, count today's tasks.
-    // If today has 0 tasks, count the tasks of the active planned day (e.g. tomorrow / selected day).
-    const todayPlanCount =
-      todayActive > 0
-        ? todayActive
-        : selectedActive > 0
-        ? selectedActive
-        : tasks.filter((t) => !t.isBacklog && t.status !== 'completed').length;
+    // Strictly reflect today's active non-backlog tasks (0 when today has no remaining tasks)
+    const todayPlanCount = todayActive;
 
     const tasksCount = tasks.filter((t) => !t.isBacklog && t.status !== 'completed').length + allBacklogTasks.length;
     const rescheduleCount = rebalanceProposal && !rescheduleAlertResolved && !rescheduleAlertDismissed ? 1 : 0;

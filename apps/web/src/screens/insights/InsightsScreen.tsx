@@ -183,7 +183,7 @@ export const InsightsScreen: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
-            {language === 'id' ? 'Refleksi Mingguan' : 'Weekly Insights & Reflection'}
+            {language === 'id' ? 'Refleksi Mingguan' : 'Weekly Reflection'}
           </h2>
           <p className="text-xs text-slate-500">
             {language === 'id'
@@ -226,11 +226,11 @@ export const InsightsScreen: React.FC = () => {
           <div className="flex items-center justify-between text-slate-500">
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-bold uppercase tracking-wider">
-                {language === 'id' ? 'Waktu Fokus' : 'Focus Hours'}
+                {language === 'id' ? 'Waktu Fokus' : 'Focus Time'}
               </span>
               <InfoTooltip
                 align="left"
-                label={language === 'id' ? 'Tentang waktu fokus' : 'About focus hours'}
+                label={language === 'id' ? 'Tentang waktu fokus' : 'About focus time'}
                 text={
                   language === 'id'
                     ? 'Total durasi tugas yang Anda alokasikan sepanjang pekan terpilih.'
@@ -256,15 +256,15 @@ export const InsightsScreen: React.FC = () => {
           <div className="flex items-center justify-between text-slate-500">
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-bold uppercase tracking-wider">
-                {language === 'id' ? 'Jeda Istirahat' : 'Rest Buffers'}
+                {language === 'id' ? 'Jeda Istirahat' : 'Rest Breaks'}
               </span>
               <InfoTooltip
                 align="left"
-                label={language === 'id' ? 'Tentang jeda istirahat' : 'About rest buffers'}
+                label={language === 'id' ? 'Tentang jeda istirahat' : 'About rest breaks'}
                 text={
                   language === 'id'
-                    ? 'Akumulasi waktu jeda pemulihan di antara tugas agar stamina fokus tetap terjaga.'
-                    : 'Total recovery breaks scheduled between tasks to sustain cognitive energy.'
+                    ? 'Total waktu jeda istirahat di antara tugas agar stamina fokus tetap terjaga.'
+                    : 'Total rest breaks scheduled between tasks to sustain your focus energy.'
                 }
               />
             </div>
@@ -285,7 +285,7 @@ export const InsightsScreen: React.FC = () => {
         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-bold uppercase tracking-wider">
-              {language === 'id' ? 'Tugas Selesai' : 'Completed'}
+              {language === 'id' ? 'Tugas Selesai' : 'Tasks Completed'}
             </span>
             <CheckIcon size="xs" />
           </div>
@@ -319,7 +319,7 @@ export const InsightsScreen: React.FC = () => {
             )}
           </div>
           <p className="text-[11px] text-violet-600 font-semibold">
-            {language === 'id' ? 'Estimasi waktu yang dihemat' : 'Saved via adaptive scheduling'}
+            {language === 'id' ? 'Estimasi waktu dihemat lewat jadwal otomatis' : 'Estimated time saved by smart scheduling'}
           </p>
         </div>
       </div>

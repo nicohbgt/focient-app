@@ -18,7 +18,7 @@ export const TermsModal: React.FC = () => {
       <div className="bg-white rounded-2xl shadow-focient-3 max-w-lg w-full max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">
-            {language === 'id' ? 'Syarat & Ketentuan Layanan FoCient' : 'FoCient Terms & Privacy Philosophy'}
+            {language === 'id' ? 'Ketentuan & Privasi FoCient' : 'FoCient Terms & Privacy'}
           </h2>
           <button
             type="button"
@@ -48,8 +48,8 @@ export const TermsModal: React.FC = () => {
             </h3>
             <p>
               {language === 'id'
-                ? 'Sistem kami mendorong batas kapasitas harian yang sehat dengan jeda istirahat teratur untuk melindungi energi mental dan mencegah kelelahan kognitif.'
-                : 'Our algorithm encourages a healthy daily ceiling with mandatory buffer intervals to prevent cognitive fatigue.'}
+                ? 'FoCient mendorong batas kerja harian yang sehat dengan jeda istirahat teratur untuk melindungi energi dan mencegah kelelahan mental.'
+                : 'FoCient encourages healthy daily work limits with regular rest breaks to protect your energy and prevent mental fatigue.'}
             </p>
           </section>
 

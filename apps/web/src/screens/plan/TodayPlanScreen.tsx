@@ -494,7 +494,7 @@ export const TodayPlanScreen: React.FC = () => {
           </div>
           <div className="p-2 rounded-xl bg-slate-50">
             <span className="text-[11px] text-slate-500 block">
-              {language === 'id' ? 'Jeda Istirahat' : 'Buffer Hours'}
+              {language === 'id' ? 'Jeda Istirahat' : 'Rest Breaks'}
             </span>
             <span className="text-sm font-extrabold text-teal-700 tabular-nums">
               {formatMinutes(weeklyBufferMinutes)}
@@ -524,8 +524,8 @@ export const TodayPlanScreen: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 {language === 'id'
-                  ? 'Penjadwalan Ritme Energi & Penyesuaian'
-                  : 'Energy Rhythm Auto-Scheduler'}
+                  ? 'Penjadwalan Ritme Energi'
+                  : 'Energy Rhythm Scheduling'}
               </h3>
               <InfoTooltip
                 align="left"
@@ -564,7 +564,7 @@ export const TodayPlanScreen: React.FC = () => {
               </span>
               <span>•</span>
               <span>
-                {language === 'id' ? 'Jeda Bawaan:' : 'Rest Buffer:'}{' '}
+                {language === 'id' ? 'Jeda Bawaan:' : 'Default Break:'}{' '}
                 <strong className="text-slate-700">
                   {configuredRest} {language === 'id' ? 'menit' : 'min'}
                 </strong>
@@ -638,7 +638,7 @@ export const TodayPlanScreen: React.FC = () => {
                       {prop.priorityAction === 'prioritized'
                         ? (language === 'id' ? 'Didahulukan' : 'Prioritized')
                         : prop.priorityAction === 'deferred'
-                        ? (language === 'id' ? 'Dikesampingkan' : 'Suggested to Defer')
+                        ? (language === 'id' ? 'Disarankan Digeser' : 'Move for Later')
                         : (language === 'id' ? 'Diseimbangkan' : 'Balanced')}
                     </span>
                   </div>
@@ -687,8 +687,8 @@ export const TodayPlanScreen: React.FC = () => {
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all"
               >
                 {language === 'id'
-                  ? `Terapkan Jadwal Otomatis (${energyAnalysis.changedProposals.length} Tugas)`
-                  : `Apply Auto-Schedule (${energyAnalysis.changedProposals.length} Tasks)`}
+                  ? `Terapkan Saran Jadwal (${energyAnalysis.changedProposals.length} Tugas)`
+                  : `Apply Suggested Schedule (${energyAnalysis.changedProposals.length} Tasks)`}
               </button>
             </div>
           </div>
@@ -737,15 +737,15 @@ export const TodayPlanScreen: React.FC = () => {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <h3 className="text-sm font-bold text-slate-900">
-              {language === 'id' ? 'Antrean Tugas' : 'Backlog Tasks'} ({backlogTasks.length})
+              {language === 'id' ? 'Antrean Tugas' : 'Later List'} ({backlogTasks.length})
             </h3>
             <InfoTooltip
               align="left"
-              label={language === 'id' ? 'Tentang antrean tugas' : 'About backlog tasks'}
+              label={language === 'id' ? 'Tentang antrean tugas' : 'About later list'}
               text={
                 language === 'id'
-                  ? 'Menyimpan tugas yang belum memiliki jadwal tetap. Klik Atur Otomatis agar sistem memilihkan jam terbaik sesuai ritme energi Anda, atau Jadwalkan untuk menentukan waktu sendiri.'
-                  : 'Stores unscheduled tasks for later. Click Auto-Schedule to place them in your best rhythm slot, or Set Time to pick manually.'
+                  ? 'Menyimpan tugas yang belum memiliki jadwal tetap. Klik Pilih Jam Terbaik agar FoCient memilihkan waktu sesuai ritme energi Anda, atau Jadwalkan untuk menentukan waktu sendiri.'
+                  : 'Keeps tasks without a fixed time yet. Click Pick Best Time so FoCient can place them in your best rhythm slot, or Set Time to choose manually.'
               }
             />
           </div>
@@ -756,7 +756,7 @@ export const TodayPlanScreen: React.FC = () => {
 
         {backlogTasks.length === 0 ? (
           <div className="p-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl">
-            {language === 'id' ? 'Belum ada tugas di antrean.' : 'No backlog tasks yet.'}
+            {language === 'id' ? 'Belum ada tugas di antrean.' : 'No unscheduled tasks yet.'}
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -801,7 +801,7 @@ export const TodayPlanScreen: React.FC = () => {
                         : `Auto-schedule into your optimal ${activeRhythmLabel} slot`
                     }
                   >
-                    {language === 'id' ? 'Atur Otomatis' : 'Auto-Schedule'}
+                    {language === 'id' ? 'Pilih Jam Terbaik' : 'Pick Best Time'}
                   </button>
                   <button
                     type="button"

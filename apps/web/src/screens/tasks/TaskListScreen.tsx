@@ -193,7 +193,7 @@ export const TaskListScreen: React.FC = () => {
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-teal-500 shrink-0" />
-            <span>{language === 'id' ? 'Jeda istirahat regeneratif otomatis' : 'Automated restorative rest buffers'}</span>
+            <span>{language === 'id' ? 'Jeda istirahat otomatis antar tugas' : 'Automatic rest breaks between tasks'}</span>
           </div>
         </div>
       </div>
@@ -328,7 +328,7 @@ export const TaskListScreen: React.FC = () => {
                       <span>
                         {language === 'id'
                           ? `Jeda istirahat ${t.restMinutes} menit setelah ${t.title}`
-                          : `${t.restMinutes}-min rest buffer after ${t.title}`}
+                          : `${t.restMinutes}-min rest break after ${t.title}`}
                       </span>
                     </div>
                   )}

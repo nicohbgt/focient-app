@@ -600,7 +600,7 @@ export const AddTaskModal: React.FC = () => {
                         : 'Auto-schedule slot based on your energy rhythm'
                     }
                   >
-                    {language === 'id' ? 'Atur Otomatis' : 'Auto-Schedule'}
+                    {language === 'id' ? 'Pilih Jam Terbaik' : 'Pick Best Time'}
                   </button>
                 </div>
                 <TimePicker24
@@ -621,7 +621,7 @@ export const AddTaskModal: React.FC = () => {
               <span>
                 {language === 'id'
                   ? 'Antrean Tugas: Tanggal dan jam mulai tidak diperlukan sekarang. Tugas tersimpan rapi di antrean Anda.'
-                  : 'Backlog Task: Start date and hour are not needed now. Task is saved to your backlog queue.'}
+                  : 'Unscheduled Task: No date or start time needed right now. It will be saved to your Later List.'}
               </span>
             </div>
           )}
@@ -631,7 +631,7 @@ export const AddTaskModal: React.FC = () => {
             <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
               <div>
                 <span className="font-semibold text-slate-800 block">
-                  {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save to Backlog'}
+                  {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save for Later'}
                 </span>
                 <span className="text-[11px] text-slate-500">
                   {language === 'id'
@@ -652,12 +652,12 @@ export const AddTaskModal: React.FC = () => {
               <label className="flex items-center justify-between cursor-pointer">
                 <div>
                   <span className="font-semibold text-slate-800 block text-xs">
-                    {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Buffer After Task'}
+                    {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Break After Task'}
                   </span>
                   <span className="text-[11px] text-slate-500">
                     {language === 'id'
-                      ? `Sistem menyisipkan jeda ${needRestAfter ? restDuration : 0} menit setelah tugas untuk memulihkan energi`
-                      : `System inserts a ${needRestAfter ? restDuration : 0}-min buffer after the task to sustain energy`}
+                      ? `Menyisipkan jeda ${needRestAfter ? restDuration : 0} menit setelah tugas untuk memulihkan energi`
+                      : `Adds a ${needRestAfter ? restDuration : 0}-min break after this task to help you recharge`}
                   </span>
                 </div>
                 <input
@@ -678,7 +678,7 @@ export const AddTaskModal: React.FC = () => {
                 <div className="pt-2 border-t border-slate-200/80 animate-fade-in space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="block text-[11px] font-semibold text-slate-600">
-                      {language === 'id' ? 'Durasi Jeda Istirahat' : 'Rest Buffer Duration'}
+                      {language === 'id' ? 'Durasi Jeda Istirahat' : 'Rest Break Duration'}
                     </span>
                     <span className="text-xs font-bold text-teal-700 tabular-nums">
                       {restDuration} {language === 'id' ? 'Menit' : 'Minutes'}
@@ -735,7 +735,7 @@ export const AddTaskModal: React.FC = () => {
                             setRestDuration(parsed);
                           }
                         }}
-                        placeholder={language === 'id' ? 'Jeda istirahat (menit)' : 'Rest buffer (minutes)'}
+                        placeholder={language === 'id' ? 'Jeda istirahat (menit)' : 'Rest break (minutes)'}
                         className="w-40 h-9 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
                       />
                       <span className="text-xs text-slate-500 font-medium">
@@ -756,8 +756,8 @@ export const AddTaskModal: React.FC = () => {
                   </span>
                   <span className="text-[11px] text-slate-500 block">
                     {language === 'id'
-                      ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisi ulang'
-                      : 'Repeats automatically on schedule to reduce cognitive load'}
+                      ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisinya ulang'
+                      : 'Repeats automatically on schedule so you do not have to re-enter it'}
                   </span>
                 </div>
                 <input

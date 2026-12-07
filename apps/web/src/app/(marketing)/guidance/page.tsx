@@ -19,37 +19,37 @@ export default function GuidancePage() {
   const steps = [
     {
       step: '01',
-      titleId: 'Pilih Maksimal 3 Tugas Utama (Top 3)',
-      titleEn: 'Select Maximum 3 Priorities (Top 3)',
-      descId: 'Di pagi hari, pilih maksimal 3 tugas terpenting yang ingin kamu selesaikan. Tugas-tugas lainnya biarkan tersimpan aman di Backlog tanpa mengaburkan pandanganmu.',
-      descEn: 'Each morning, isolate up to 3 high-impact tasks. The rest safely reside in your calm backlog without cluttering your cognitive viewport.',
+      titleId: 'Pilih Maksimal 3 Prioritas Utama',
+      titleEn: 'Choose Up to 3 Top Priorities',
+      descId: 'Setiap pagi, pilih maksimal 3 tugas terpenting untuk dikerjakan. Tugas lainnya tersimpan rapi di Antrean Tugas agar pandangan Anda tetap jernih.',
+      descEn: 'Each morning, choose up to 3 important tasks to focus on. Keep the rest safely in your Later List so your day stays clear and uncluttered.',
       icon: <TargetIcon size="md" />,
       color: 'bg-blue-50 text-blue-600',
     },
     {
       step: '02',
-      titleId: 'Perhatikan Meter Kapasitas Harian',
+      titleId: 'Pantau Meter Kapasitas Harian',
       titleEn: 'Monitor Your Daily Capacity Meter',
-      descId: 'FoCient secara otomatis menghitung durasi tugas ditambah jeda istirahat. Jika total waktu mendekati atau melebihi 8 jam, meter akan menyarankanmu memindahkan tugas ke hari lain.',
-      descEn: 'FoCient automatically computes total duration plus buffer breaks. If scheduled work approaches the 8-hour cap, the capacity meter suggests delegating or deferring.',
+      descId: 'FoCient otomatis menghitung durasi tugas beserta jeda istirahat. Saat jadwal mendekati batas kerja harian, meter kapasitas dengan lembut menyarankan memindahkan tugas tambahan ke hari lain.',
+      descEn: 'FoCient automatically totals your task time plus rest breaks. When your day approaches your daily work limit, the capacity meter gently suggests moving extra tasks to another day.',
       icon: <ClockIcon size="md" />,
       color: 'bg-emerald-50 text-emerald-600',
     },
     {
       step: '03',
-      titleId: 'Eksekusi Satu Tugas Sekaligus (Single-Task Flow)',
-      titleEn: 'Execute in Single-Task Flow',
-      descId: 'Gunakan mode fokus untuk menyelesaikan tugas secara terisolasi. Hilangkan multitasking yang menguras energi kognitif dan nikmati kepuasan menyelesaikan pekerjaan satu per satu.',
-      descEn: 'Use focused execution for uninterrupted work blocks. Eliminate cognitive context switching and enjoy the satisfaction of completing tasks one by one.',
+      titleId: 'Fokus pada Satu Tugas Sekaligus',
+      titleEn: 'Focus on One Task at a Time',
+      descId: 'Kerjakan satu tugas hingga tuntas tanpa harus berpindah-pindah. Hindari multitasking yang melelahkan dan nikmati kepuasan menyelesaikan setiap langkah dengan tenang.',
+      descEn: 'Work through one task at a time without juggling multiple tabs. Avoid tiring multitasking and enjoy finishing each step calmly.',
       icon: <SparklesIcon size="md" />,
       color: 'bg-purple-50 text-purple-600',
     },
     {
       step: '04',
-      titleId: 'Geser Jadwal Tanpa Rasa Bersalah Saat Hari Berubah',
-      titleEn: 'Adaptively Reschedule Without Guilt',
-      descId: 'Ada telepon mendadak atau rapat darurat? Cukup klik "Penyesuaian Jadwal". FoCient akan mencari slot kosong berikutnya tanpa menempelkan label "Terlambat".',
-      descEn: 'Unexpected meeting or urgent call? Simply trigger adaptive rescheduling. FoCient recalculates your timeline to the next free slot without punitive labels.',
+      titleId: 'Sesuaikan Jadwal Tanpa Rasa Bersalah',
+      titleEn: 'Reschedule Calmly Without Guilt',
+      descId: 'Ada rapat mendadak atau keperluan darurat? Cukup klik "Penyesuaian Jadwal" dan FoCient akan mencarikan waktu kosong berikutnya tanpa label "Terlambat".',
+      descEn: 'Unexpected meeting or urgent call? Tap "Reschedule" and FoCient will find the next open slot without any "Overdue" labels.',
       icon: <ActivityIcon size="md" />,
       color: 'bg-amber-50 text-amber-600',
     },
@@ -59,20 +59,20 @@ export default function GuidancePage() {
     {
       qId: 'Mengapa FoCient membatasi hanya 3 tugas utama?',
       qEn: 'Why does FoCient limit to only 3 top priorities?',
-      aId: 'Riset neurosains menunjukkan bahwa otak manusia mengalami kelelahan keputusan jika dihadapkan pada terlalu banyak pilihan. Tiga prioritas utama adalah titik optimal antara pencapaian tinggi dan stabilitas mental.',
-      aEn: 'Neuroscience research indicates the brain suffers severe cognitive fatigue when juggling too many parallel commitments. Three priorities represent the sweet spot between high achievement and emotional equilibrium.',
+      aId: 'Riset menunjukkan pikiran cepat lelah saat dihadapkan pada terlalu banyak pilihan sekaligus. Tiga prioritas utama menjaga keseimbangan antara pencapaian bermakna dan ketenangan pikiran.',
+      aEn: 'Research shows our minds tire quickly when juggling too many choices at once. Three main priorities strike a healthy balance between meaningful progress and peace of mind.',
     },
     {
       qId: 'Bagaimana jika saya memiliki lebih dari 3 tugas?',
       qEn: 'What if I have more than 3 tasks to do today?',
-      aId: 'Kamu tetap bisa menambahkan tugas tambahan dengan prioritas Normal atau Ringan. Tugas tersebut akan tersusun rapi setelah Top 3 selesai dikerjakan.',
-      aEn: 'You can add additional tasks marked as Normal or Light priority. They will be scheduled systematically once your Top 3 tasks are underway or completed.',
+      aId: 'Anda tetap dapat menambahkan tugas tambahan dengan prioritas Normal atau Rendah. Tugas tersebut akan tersusun rapi setelah 3 prioritas utama Anda selesai dikerjakan.',
+      aEn: 'You can add extra tasks marked as Normal or Low priority. They stay neatly organized right after your Top 3 priorities.',
     },
     {
       qId: 'Apakah data tugas saya aman dan bisa dipakai offline?',
       qEn: 'Are my tasks safe and accessible offline?',
-      aId: 'Ya! FoCient menggunakan arsitektur Local-First. Semua data tersimpan aman di browser perangkatmu secara instan dan akan otomatis disinkronkan ke cloud saat online.',
-      aEn: 'Yes! FoCient is engineered with a Local-First architecture. All entries are cached instantly on your local device and sync to the cloud automatically whenever online.',
+      aId: 'Ya! Tugas Anda langsung tersimpan aman di perangkat, sehingga FoCient tetap dapat digunakan saat offline dan otomatis tercadangkan kembali saat Anda terhubung ke internet.',
+      aEn: 'Yes! Your tasks are saved directly on your device right away, so you can keep using FoCient offline and they will back up automatically once you are back online.',
     },
   ];
 
@@ -88,19 +88,19 @@ export default function GuidancePage() {
         <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight max-w-3xl mx-auto">
           {language === 'id' ? (
             <>
-              Cara Menggunakan FoCient untuk <span className="text-blue-600">Fokus Maksimal</span>
+              Cara Menggunakan FoCient untuk <span className="text-blue-600">Fokus Tenang Tanpa Beban</span>
             </>
           ) : (
             <>
-              How to Master FoCient for <span className="text-blue-600">Peak Guilt-Free Flow</span>
+              How to Use FoCient for <span className="text-blue-600">Calm, Guilt-Free Focus</span>
             </>
           )}
         </h1>
 
         <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
           {language === 'id'
-            ? 'Pelajari alur kerja terstruktur yang dirancang untuk membantumu menyelesaikan pekerjaan penting setiap hari dengan ritme yang tenang dan konsisten.'
-            : 'Master our structured focus workflow designed to help you conquer high-leverage work every day with calm consistency.'}
+            ? 'Pelajari alur kerja sederhana yang dirancang untuk membantu Anda menyelesaikan pekerjaan penting setiap hari dengan ritme tenang dan konsisten.'
+            : 'Learn a simple daily workflow designed to help you finish meaningful work every day at a calm, steady pace.'}
         </p>
       </section>
 
@@ -138,7 +138,7 @@ export default function GuidancePage() {
             {language === 'id' ? 'Pertanyaan yang Sering Diajukan' : 'Frequently Asked Questions'}
           </h2>
           <p className="text-sm text-slate-500 mt-2">
-            {language === 'id' ? 'Jawaban cepat untuk memaksimalkan pengalaman penggunaanmu.' : 'Quick answers to clarify the FoCient philosophy.'}
+            {language === 'id' ? 'Jawaban cepat untuk membantu Anda memaksimalkan penggunaan FoCient.' : 'Quick answers to help you get the most out of FoCient.'}
           </p>
         </div>
 
@@ -174,12 +174,12 @@ export default function GuidancePage() {
         <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl p-8 sm:p-12 text-white shadow-xl relative overflow-hidden">
           <div className="relative z-10 space-y-4 max-w-xl mx-auto">
             <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {language === 'id' ? 'Coba Sekarang Tanpa Komitmen' : 'Try FoCient Live in Seconds'}
+              {language === 'id' ? 'Coba FoCient Gratis Tanpa Daftar' : 'Try FoCient Free, No Sign-Up Needed'}
             </h3>
             <p className="text-xs sm:text-sm text-blue-100 leading-relaxed">
               {language === 'id'
-                ? 'Langsung coba demonstrasi interaktif dengan data realistis atau mulai atur harimu sekarang.'
-                : 'Instantly experiment with our interactive demo loaded with realistic task data.'}
+                ? 'Jelajahi demo interaktif dengan contoh tugas, atau buat akun untuk mulai merencanakan hari Anda.'
+                : 'Explore our interactive demo with sample tasks, or create an account to start planning your day.'}
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-3">
               <button
@@ -193,7 +193,7 @@ export default function GuidancePage() {
                 href="/register"
                 className="w-full sm:w-auto px-6 py-3 rounded-xl border border-white/30 bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-all text-center"
               >
-                {language === 'id' ? 'Daftar Akun Baru' : 'Create Free Account'}
+                {language === 'id' ? 'Daftar Gratis' : 'Sign Up Free'}
               </Link>
             </div>
           </div>

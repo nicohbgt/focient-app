@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@focient/database';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../../../lib/supabase';
 import {
   createSession,
   findLocalUserByEmail,
@@ -94,9 +95,10 @@ async function verifyGoogleIdToken(idToken: string): Promise<VerifiedGoogleIdent
  * Ensures the identity was genuinely issued by Supabase Google OAuth rather than forged client JSON.
  */
 async function verifySupabaseAccessToken(accessToken: string): Promise<VerifiedGoogleIdentity | null> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || SUPABASE_PUBLISHABLE_KEY;
   if (!supabaseUrl || !supabaseAnonKey) {
+    console.warn('[GoogleAuth] Supabase URL or publishable key is not configured.');
     return null;
   }
 
@@ -108,12 +110,26 @@ async function verifySupabaseAccessToken(accessToken: string): Promise<VerifiedG
     cache: 'no-store',
   });
 
-  if (!res.ok) return null;
+  if (!res.ok) {
+    console.warn(`[GoogleAuth] Supabase /auth/v1/user rejected token (HTTP ${res.status}).`);
+    return null;
+  }
   const supaUser = await res.json();
 
   const email = typeof supaUser?.email === 'string' ? supaUser.email.toLowerCase().trim() : '';
-  const isVerified = Boolean(supaUser?.email_confirmed_at || supaUser?.user_metadata?.email_verified);
-  if (!email || !isVerified) return null;
+  const hasGoogleIdentity =
+    Array.isArray(supaUser?.identities) &&
+    supaUser.identities.some((ident: any) => ident?.provider === 'google');
+  const isVerified = Boolean(
+    supaUser?.email_confirmed_at ||
+      supaUser?.confirmed_at ||
+      supaUser?.user_metadata?.email_verified ||
+      hasGoogleIdentity
+  );
+  if (!email || !isVerified) {
+    console.warn('[GoogleAuth] Supabase user missing verified email.');
+    return null;
+  }
 
   return {
     email,

@@ -1027,7 +1027,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-purple-600 shrink-0" />
-                  <span>{language === 'id' ? 'Penjadwalan otomatis menyesuaikan pilihan ritme Anda' : 'Work start and end times automatically adjust to your pace'}</span>
+                  <span>{language === 'id' ? 'Penjadwalan otomatis menyesuaikan ritme energi pilihan Anda' : 'Smart scheduling adapts to your chosen energy rhythm'}</span>
                 </div>
               </div>
             </div>
@@ -1036,9 +1036,9 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
               <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200 shadow-sm space-y-4 hover:shadow-md transition-shadow">
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'early' as const, label: language === 'id' ? 'Pagi' : 'Early Bird', time: '06:00 - 14:00', icon: <SunIcon size="sm" className="text-amber-500 mx-auto mb-1" /> },
-                    { id: 'steady' as const, label: language === 'id' ? 'Normal' : 'Steady Pacer', time: '09:00 - 17:00', icon: <ClockIcon size="sm" className="text-blue-500 mx-auto mb-1" /> },
-                    { id: 'night' as const, label: language === 'id' ? 'Malam' : 'Night Owl', time: '14:00 - 22:00', icon: <MoonIcon size="sm" className="text-indigo-500 mx-auto mb-1" /> },
+                    { id: 'early' as const, label: language === 'id' ? 'Ritme Pagi' : 'Early Bird', time: '06:00 - 14:00', icon: <SunIcon size="sm" className="text-amber-500 mx-auto mb-1" /> },
+                    { id: 'steady' as const, label: language === 'id' ? 'Ritme Stabil' : 'Steady Pacer', time: '09:00 - 17:00', icon: <ClockIcon size="sm" className="text-blue-500 mx-auto mb-1" /> },
+                    { id: 'night' as const, label: language === 'id' ? 'Ritme Malam' : 'Night Owl', time: '14:00 - 22:00', icon: <MoonIcon size="sm" className="text-indigo-500 mx-auto mb-1" /> },
                   ].map((c) => (
                     <button
                       key={c.id}
@@ -1139,19 +1139,23 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                 {/* 7-Day Mini Chart with Interactive Clickable Day Bars */}
                 <div className="grid grid-cols-7 gap-2 pt-2 items-end h-28">
                   {[
-                    { day: 'Sen', fullDay: language === 'id' ? 'Senin' : 'Monday', pct: 65, buffer: language === 'id' ? '1j' : '1.0h' },
-                    { day: 'Sel', fullDay: language === 'id' ? 'Selasa' : 'Tuesday', pct: 70, buffer: language === 'id' ? '1j 10m' : '1.2h' },
-                    { day: 'Rab', fullDay: language === 'id' ? 'Rabu' : 'Wednesday', pct: 85, buffer: language === 'id' ? '48m' : '0.8h' },
-                    { day: 'Kam', fullDay: language === 'id' ? 'Kamis' : 'Thursday', pct: 60, buffer: language === 'id' ? '1j 30m' : '1.5h' },
-                    { day: 'Jum', fullDay: language === 'id' ? 'Jumat' : 'Friday', pct: 55, buffer: language === 'id' ? '1j 30m' : '1.5h' },
-                    { day: 'Sab', fullDay: language === 'id' ? 'Sabtu' : 'Saturday', pct: 20, buffer: language === 'id' ? '2j' : '2.0h' },
-                    { day: 'Min', fullDay: language === 'id' ? 'Minggu' : 'Sunday', pct: 15, buffer: language === 'id' ? '2j' : '2.0h' },
+                    { day: language === 'id' ? 'Sen' : 'Mon', fullDay: language === 'id' ? 'Senin' : 'Monday', pct: 65, buffer: language === 'id' ? '1j' : '1.0h' },
+                    { day: language === 'id' ? 'Sel' : 'Tue', fullDay: language === 'id' ? 'Selasa' : 'Tuesday', pct: 70, buffer: language === 'id' ? '1j 10m' : '1.2h' },
+                    { day: language === 'id' ? 'Rab' : 'Wed', fullDay: language === 'id' ? 'Rabu' : 'Wednesday', pct: 85, buffer: language === 'id' ? '48m' : '0.8h' },
+                    { day: language === 'id' ? 'Kam' : 'Thu', fullDay: language === 'id' ? 'Kamis' : 'Thursday', pct: 60, buffer: language === 'id' ? '1j 30m' : '1.5h' },
+                    { day: language === 'id' ? 'Jum' : 'Fri', fullDay: language === 'id' ? 'Jumat' : 'Friday', pct: 55, buffer: language === 'id' ? '1j 30m' : '1.5h' },
+                    { day: language === 'id' ? 'Sab' : 'Sat', fullDay: language === 'id' ? 'Sabtu' : 'Saturday', pct: 20, buffer: language === 'id' ? '2j' : '2.0h' },
+                    { day: language === 'id' ? 'Min' : 'Sun', fullDay: language === 'id' ? 'Minggu' : 'Sunday', pct: 15, buffer: language === 'id' ? '2j' : '2.0h' },
                   ].map((d, i) => (
                     <div
                       key={i}
                       onClick={() => setSelectedDayIndex(i)}
                       className="flex flex-col items-center gap-1 h-full justify-end cursor-pointer group"
-                      title={`${d.fullDay}: ${d.pct}% workload, ${d.buffer} rest buffer`}
+                      title={
+                        language === 'id'
+                          ? `${d.fullDay}: ${d.pct}% beban kerja, ${d.buffer} jeda istirahat`
+                          : `${d.fullDay}: ${d.pct}% workload, ${d.buffer} rest break`
+                      }
                     >
                       <span className={`text-[10px] transition-colors tabular-nums ${selectedDayIndex === i ? 'text-blue-600 font-bold' : 'text-slate-400 group-hover:text-slate-700'}`}>
                         {d.pct}%
@@ -1180,7 +1184,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                       {language === 'id' ? 'Total Fokus' : 'Total Focus'}
                     </span>
                     <span className="text-xs font-bold text-slate-900 tabular-nums">
-                      24j 15m
+                      {language === 'id' ? '24j 15m' : '24h 15m'}
                     </span>
                   </div>
                   <div>
@@ -1188,7 +1192,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                       {language === 'id' ? 'Total Istirahat' : 'Total Rest'}
                     </span>
                     <span className="text-xs font-bold text-emerald-600 tabular-nums">
-                      6j 30m
+                      {language === 'id' ? '6j 30m' : '6h 30m'}
                     </span>
                   </div>
                   <div>
@@ -1206,8 +1210,8 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                     <CheckIcon size="xs" className="text-emerald-700 shrink-0" />
                     <span className="font-semibold">
                       {selectedDayIndex === 2
-                        ? (language === 'id' ? 'Rabu: 85% fokus dengan 48m waktu istirahat terjaga.' : 'Wednesday: 85% peak flow with 48m protected rest buffer.')
-                        : (language === 'id' ? 'Ritme harian seimbang tanpa kelelahan berlebih.' : 'Sustainable daily pace with protected rest buffers.')}
+                        ? (language === 'id' ? 'Rabu: 85% fokus dengan 48m waktu istirahat terjaga.' : 'Wednesday: 85% focus with 48m rest break protected.')
+                        : (language === 'id' ? 'Ritme harian seimbang tanpa kelelahan berlebih.' : 'Balanced daily pace with protected rest breaks.')}
                     </span>
                   </div>
                   <span className="text-[11px] text-emerald-700 font-bold tabular-nums shrink-0">
@@ -1256,7 +1260,7 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     {language === 'id'
                       ? 'Tentukan jam mulai kerja, jam selesai, dan durasi jeda istirahat yang Anda butuhkan di antara tugas.'
-                      : 'Set your ideal work hours and choose how much rest buffer you need between tasks.'}
+                      : 'Set your work hours and choose how much rest break you need between tasks.'}
                   </p>
                 </div>
               </div>
@@ -1272,8 +1276,8 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
                   </h4>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     {language === 'id'
-                      ? 'Pilih 3 prioritas utama yang ingin Anda selesaikan hari ini. Tugas lainnya tersimpan rapi di backlog.'
-                      : 'Pick only the 3 key priorities for today. Keep the rest safely tucked away in your calm backlog.'}
+                      ? 'Pilih 3 prioritas utama yang ingin Anda selesaikan hari ini. Tugas lainnya tersimpan rapi di antrean tugas.'
+                      : 'Pick only the 3 main priorities for today. Keep the rest neatly saved in your Later List.'}
                   </p>
                 </div>
               </div>

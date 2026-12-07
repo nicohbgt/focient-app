@@ -422,8 +422,8 @@ export const Step4TaskScreen: React.FC = () => {
               <ClockIcon size="xs" className="shrink-0 text-blue-600" />
               <span>
                 {language === 'id'
-                  ? 'Tugas Backlog: Tanggal dan jam mulai tidak diperlukan. Tugas disimpan di antrean backlog Anda.'
-                  : 'Backlog Task: Start date and hour are not needed. Task is saved to your backlog queue.'}
+                  ? 'Antrean Tugas: Tanggal dan jam mulai tidak diperlukan sekarang. Tugas disimpan di antrean Anda.'
+                  : 'Unscheduled Task: No date or start time needed right now. Task is saved to your Later List.'}
               </span>
             </div>
           )}
@@ -434,12 +434,12 @@ export const Step4TaskScreen: React.FC = () => {
             <label className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-slate-50 transition-colors">
               <div>
                 <span className="text-xs font-semibold text-slate-800 block">
-                  {language === 'id' ? 'Simpan ke Backlog' : 'Backlog Task'}
+                  {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save for Later'}
                 </span>
                 <span className="text-[11px] text-slate-500">
                   {language === 'id'
-                    ? 'Tugas disimpan tanpa slot waktu tetap di jadwal aktif'
-                    : 'Save for later without fixed scheduling'}
+                    ? 'Simpan di antrean tanpa jadwal tetap'
+                    : 'Keep in your Later List without a fixed time'}
                 </span>
               </div>
               <input
@@ -458,12 +458,12 @@ export const Step4TaskScreen: React.FC = () => {
               <label className="flex items-center justify-between cursor-pointer">
                 <div>
                   <span className="text-xs font-semibold text-slate-800 block">
-                    {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Need to Rest After Task'}
+                    {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Break After Task'}
                   </span>
                   <span className="text-[11px] text-slate-500">
                     {language === 'id'
-                      ? `Sistem menyisipkan jeda ${needRestAfter ? restDuration : 0}m pasca-tugas untuk memulihkan energi`
-                      : `System suggests a ${needRestAfter ? restDuration : 0}m buffer to sustain energy`}
+                      ? `Menyisipkan jeda ${needRestAfter ? restDuration : 0} menit setelah tugas untuk memulihkan energi`
+                      : `Adds a ${needRestAfter ? restDuration : 0}-min break after this task to recharge`}
                   </span>
                 </div>
                 <input
@@ -484,7 +484,7 @@ export const Step4TaskScreen: React.FC = () => {
                 <div className="pt-2 border-t border-slate-100 animate-fade-in space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="block text-[11px] font-semibold text-slate-600">
-                      {language === 'id' ? 'Durasi Jeda Istirahat' : 'Rest Buffer Duration'}
+                      {language === 'id' ? 'Durasi Jeda Istirahat' : 'Rest Break Duration'}
                     </span>
                     <span className="text-xs font-bold text-teal-700 tabular-nums">
                       {restDuration} {language === 'id' ? 'Menit' : 'Minutes'}
@@ -541,7 +541,7 @@ export const Step4TaskScreen: React.FC = () => {
                             setRestDuration(parsed);
                           }
                         }}
-                        placeholder={language === 'id' ? 'Jeda istirahat (menit)' : 'Rest buffer (minutes)'}
+                        placeholder={language === 'id' ? 'Jeda istirahat (menit)' : 'Rest break (minutes)'}
                         className="w-40 h-9 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
                       />
                       <span className="text-xs text-slate-500 font-medium">
@@ -558,12 +558,12 @@ export const Step4TaskScreen: React.FC = () => {
               <label className="flex items-center justify-between cursor-pointer">
                 <div>
                   <span className="text-xs font-semibold text-slate-800 block">
-                    {language === 'id' ? 'Tugas Berulang (Repetitif)' : 'Recurring Task (Repetitive)'}
+                    {language === 'id' ? 'Tugas Berulang' : 'Recurring Task'}
                   </span>
                   <span className="text-[11px] text-slate-500 block">
                     {language === 'id'
-                      ? 'Otomatis diulang agar tidak perlu input berulang kali, meringankan beban kognitif'
-                      : 'Automatically repeats without manual re-entry to reduce cognitive fatigue'}
+                      ? 'Diulang otomatis agar Anda tidak perlu menambahkannya berulang kali'
+                      : 'Repeats automatically so you do not have to add it again'}
                   </span>
                 </div>
                 <input
@@ -656,7 +656,7 @@ export const Step4TaskScreen: React.FC = () => {
             className="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-1.5"
           >
             <PlusIcon size="xs" />
-            <span>{language === 'id' ? 'Tambahkan Tugas Ini' : 'Add Focus Task'}</span>
+            <span>{language === 'id' ? 'Tambahkan Tugas Ini' : 'Add This Task'}</span>
           </button>
         </form>
 
@@ -689,7 +689,7 @@ export const Step4TaskScreen: React.FC = () => {
                         <span>{t.title}</span>
                         {t.isBacklog && (
                           <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
-                            Backlog
+                            {language === 'id' ? 'Antrean' : 'Later'}
                           </span>
                         )}
                         {t.isRecurring && (
@@ -715,7 +715,9 @@ export const Step4TaskScreen: React.FC = () => {
                           </>
                         )}
                         {t.restMinutes > 0 && (
-                          <span className="text-teal-600 font-medium">+{t.restMinutes}m rest</span>
+                          <span className="text-teal-600 font-medium">
+                            +{t.restMinutes}{language === 'id' ? 'm jeda' : 'm break'}
+                          </span>
                         )}
                       </div>
                     </div>

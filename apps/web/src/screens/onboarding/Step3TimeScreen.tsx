@@ -289,8 +289,8 @@ export const Step3TimeScreen: React.FC = () => {
 
                 <p className="text-[10px] text-slate-500 italic">
                   {language === 'id'
-                    ? '*Sistem akan menolak penambahan atau penjadwalan tugas pada rentang waktu ini untuk memastikan waktu istirahat Anda terlindungi.'
-                    : '*The system will prevent scheduling tasks within this window to ensure your rest is protected.'}
+                    ? '*FoCient akan menjaga rentang waktu ini tetap kosong agar waktu istirahat Anda terlindungi.'
+                    : '*FoCient will keep this window clear of tasks so your rest stays protected.'}
                 </p>
               </div>
             )}
@@ -302,13 +302,13 @@ export const Step3TimeScreen: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-teal-600 shrink-0" />
                   <span className="text-xs font-bold text-teal-950">
-                    {language === 'id' ? 'Jeda Istirahat' : 'Rest Buffer'}
+                    {language === 'id' ? 'Jeda Istirahat' : 'Rest Break'}
                   </span>
                 </div>
                 <p className="text-[11px] text-teal-800 mt-0.5">
                   {language === 'id'
-                    ? 'Jeda yang disediakan di antara alokasi pekerjaan.'
-                    : 'Buffer provided between work task allocations.'}
+                    ? 'Jeda singkat di antara tugas yang dijadwalkan.'
+                    : 'A short break between your scheduled tasks.'}
                 </p>
               </div>
 
@@ -372,7 +372,7 @@ export const Step3TimeScreen: React.FC = () => {
                       setRestMinutes(parsed);
                     }
                   }}
-                  placeholder={language === 'id' ? 'Jeda istirahat (menit)' : 'Rest buffer (minutes)'}
+                  placeholder={language === 'id' ? 'Jeda istirahat (menit)' : 'Rest break (minutes)'}
                   className="w-44 px-3 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
                 />
                 <span className="text-xs text-slate-500 font-medium">

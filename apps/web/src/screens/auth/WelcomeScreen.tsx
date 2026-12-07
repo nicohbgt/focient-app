@@ -17,7 +17,7 @@ export const WelcomeScreen: React.FC = () => {
           onClick={() => setAuthView('landing')}
           className="text-xs font-semibold text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-1"
         >
-          <span>← {language === 'id' ? 'Halaman Utama' : 'Landing Page'}</span>
+          <span>← {language === 'id' ? 'Halaman Utama' : 'Home'}</span>
         </button>
 
         <div className="inline-flex items-center p-1 bg-slate-100 rounded-full border border-slate-200 shadow-sm text-xs font-semibold">
@@ -49,8 +49,8 @@ export const WelcomeScreen: React.FC = () => {
         </div>
         <p className="text-base text-slate-600 max-w-sm mx-auto font-medium">
           {language === 'id'
-            ? 'Fokus kerja lebih tenang tanpa beban dan tanpa rasa bersalah.'
-            : 'Focus on your work with ease and peace of mind.'}
+            ? 'Fokus bekerja lebih tenang tanpa beban dan tanpa rasa bersalah.'
+            : 'Focus on your work calmly, without overwhelm or guilt.'}
         </p>
       </div>
 
@@ -105,7 +105,7 @@ export const WelcomeScreen: React.FC = () => {
           onClick={() => setAuthView('login')}
           className="w-full py-3.5 px-6 rounded-xl bg-white hover:bg-slate-50 active:scale-[0.98] text-slate-800 border border-slate-200 font-semibold text-base transition-all text-center"
         >
-          {language === 'id' ? 'Sudah punya akun? Masuk' : 'Already have an account? Login'}
+          {language === 'id' ? 'Sudah punya akun? Masuk' : 'Already have an account? Log In'}
         </button>
 
         <div className="pt-2 text-center">
@@ -114,7 +114,7 @@ export const WelcomeScreen: React.FC = () => {
             onClick={() => loginAsGuest()}
             className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
           >
-            {language === 'id' ? 'Atau coba langsung demo Mode Tamu' : 'Or try immediate demo with Guest Session'}
+            {language === 'id' ? 'Atau coba demo langsung dengan Mode Tamu' : 'Or try the demo in Guest Mode'}
           </button>
         </div>
       </div>

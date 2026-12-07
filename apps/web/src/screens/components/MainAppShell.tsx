@@ -110,7 +110,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       return language === 'id' ? 'Daftar Tugas' : 'Task List';
     }
     if (isInsightsActive) {
-      return language === 'id' ? 'Refleksi' : 'Insights & Reflection';
+      return language === 'id' ? 'Refleksi' : 'Insights';
     }
     if (isSettingsActive) {
       return language === 'id' ? 'Pengaturan' : 'Settings';

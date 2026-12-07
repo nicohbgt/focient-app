@@ -51,8 +51,8 @@ export default function AboutPage() {
           </h2>
           <p className="text-sm text-slate-500 mt-2 max-w-xl mx-auto">
             {language === 'id'
-              ? 'Prinsip panduan yang kami sematkan ke dalam setiap interaksi dan baris kode FoCient.'
-              : 'The foundational tenets guiding every single interaction and line of code in FoCient.'}
+              ? 'Prinsip panduan yang kami sematkan ke dalam setiap pengalaman di FoCient.'
+              : 'The guiding principles woven into every experience in FoCient.'}
           </p>
         </div>
 
@@ -63,12 +63,12 @@ export default function AboutPage() {
               <TargetIcon size="md" />
             </div>
             <h3 className="text-lg font-bold text-slate-900">
-              {language === 'id' ? '1. Isolasi Fokus Top 3' : '1. Top 3 Focus Isolation'}
+              {language === 'id' ? '1. 3 Prioritas Utama Harian' : '1. Top 3 Daily Priorities'}
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               {language === 'id'
-                ? 'Daftar panjang dengan 50 tugas hanya melumpuhkan keputusan. FoCient mengisolasi maksimal 3 tugas prioritas utama per hari agar kamu bisa mengerjakannya dengan tenang dan tuntas.'
-                : 'A 50-item task list paralyzes decision making. FoCient isolates a maximum of 3 top priorities per day so you can execute with calm clarity.'}
+                ? 'Daftar panjang berisi puluhan tugas hanya melumpuhkan keputusan. FoCient memfokuskan Anda pada maksimal 3 prioritas utama per hari agar dapat dikerjakan dengan tenang dan tuntas.'
+                : 'A long list of dozens of tasks paralyzes decision making. FoCient focuses you on at most 3 top priorities per day so you can finish them calmly and clearly.'}
             </p>
           </div>
 
@@ -82,8 +82,8 @@ export default function AboutPage() {
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               {language === 'id'
-                ? 'Kapasitas manusia memiliki batas nyata (maksimal 8 jam kerja). Sistem kami secara otomatis menyertakan jeda istirahat antar-tugas agar energimu tetap stabil sepanjang hari.'
-                : 'Human capacity has real biological limits (maximum 8 work hours). Our engine automatically schedules buffer intervals so your energy remains sustainable.'}
+                ? 'Kapasitas manusia memiliki batas nyata (maksimal 8 jam kerja). FoCient secara otomatis menyertakan jeda istirahat antar tugas agar energi Anda tetap stabil sepanjang hari.'
+                : 'Human capacity has real limits (up to 8 work hours). FoCient automatically includes rest breaks between tasks so your energy stays steady throughout the day.'}
             </p>
           </div>
 
@@ -129,8 +129,8 @@ export default function AboutPage() {
               </h4>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
                 {language === 'id'
-                  ? 'Kami mewawancarai ratusan profesional dan pelajar yang merasa kewalahan dengan to-do list mereka. Hasilnya: notifikasi merah dan kata "Overdue" menimbulkan stres neurobiologis yang menurunkan daya fokus.'
-                  : 'We interviewed hundreds of professionals struggling with overwhelming to-do lists. The verdict: red overdue alerts cause neurobiological stress that directly inhibits deep focus.'}
+                  ? 'Kami berdiskusi dengan ratusan profesional dan pelajar yang kewalahan dengan daftar tugas mereka. Hasilnya jelas: tanda merah "terlambat" memicu stres yang justru membuat fokus semakin sulit.'
+                  : 'We spoke with hundreds of professionals and students overwhelmed by their to-do lists. The takeaway was clear: red overdue alerts trigger stress that makes it harder to focus.'}
               </p>
             </div>
           </div>
@@ -141,15 +141,15 @@ export default function AboutPage() {
             </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex-1">
               <div className="text-xs font-bold text-blue-600 uppercase tracking-wide">
-                {language === 'id' ? 'Fase 2 • Desain Sistem & Local-First' : 'Phase 2 • Local-First Architecture'}
+                {language === 'id' ? 'Fase 2 • Cepat & Andal' : 'Phase 2 • Fast & Reliable'}
               </div>
               <h4 className="text-base font-bold text-slate-900 mt-1">
-                {language === 'id' ? 'Penyimpanan Lokal Super Cepat & Offline' : 'Lightning-Fast Local Storage & Offline Capability'}
+                {language === 'id' ? 'Respons Cepat, Online Maupun Offline' : 'Instant Speed, Online or Offline'}
               </h4>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
                 {language === 'id'
-                  ? 'Membangun arsitektur local-first dengan enkripsi sesi PBKDF2 dan sinkronisasi PostgreSQL Supabase yang tangguh, memastikan aplikasi tetap responsif seketika tanpa loading spinner yang mengganggu.'
-                  : 'Engineered a resilient local-first architecture with PBKDF2 encryption and Supabase sync, ensuring zero latency and instant task manipulation.'}
+                  ? 'Kami merancang FoCient agar tugas tersimpan seketika di perangkat Anda dengan keamanan tinggi dan pencadangan otomatis—tanpa jeda yang mengganggu fokus.'
+                  : 'We built FoCient so your tasks save instantly on your device with strong security and automatic cloud backup—no waiting or interruptions while you focus.'}
               </p>
             </div>
           </div>
@@ -160,15 +160,15 @@ export default function AboutPage() {
             </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex-1">
               <div className="text-xs font-bold text-blue-600 uppercase tracking-wide">
-                {language === 'id' ? 'Fase 3 • Next.js App Router Resmi' : 'Phase 3 • Canonical Next.js App Router'}
+                {language === 'id' ? 'Fase 3 • Pengalaman Mulus' : 'Phase 3 • Seamless Experience'}
               </div>
               <h4 className="text-base font-bold text-slate-900 mt-1">
-                {language === 'id' ? 'Navigasi Kanonikal & Deep-Linking Penuh' : 'Canonical Navigation & True URL Deep-Linking'}
+                {language === 'id' ? 'Navigasi Rapi di Setiap Perangkat' : 'Clean Navigation Across Every Device'}
               </h4>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
                 {language === 'id'
-                  ? 'Migrasi penuh ke Next.js File-Based Routing dengan canonical URL di address bar browser (/today, /tasks, /insights, /settings), tombol Back/Forward native, dan bookmarking yang mulus.'
-                  : 'Fully migrated to canonical Next.js File-Based Routing with proper URL paths (/today, /tasks, /insights, /settings), full browser history, and deep linking.'}
+                  ? 'Setiap halaman—Rencana Hari Ini, Daftar Tugas, Refleksi, dan Pengaturan—memiliki alamat yang jelas agar mudah ditandai, dibuka kembali, dan dinavigasi dengan lancar.'
+                  : 'Every view—Today’s Plan, Task List, Insights, and Settings—has its own clear page so you can bookmark, switch tabs, and pick up right where you left off.'}
               </p>
             </div>
           </div>
@@ -184,8 +184,8 @@ export default function AboutPage() {
             </h3>
             <p className="text-xs sm:text-sm text-blue-100 leading-relaxed">
               {language === 'id'
-                ? 'Mulai hari ini secara gratis. Coba versi demo langsung atau daftar untuk sinkronisasi akunmu.'
-                : 'Start today for free. Experience the interactive demo or create an account for cloud synchronization.'}
+                ? 'Mulai hari ini secara gratis. Coba versi demo langsung atau buat akun untuk menyimpan progres Anda di semua perangkat.'
+                : 'Start today for free. Try the interactive demo or create an account to save your progress across devices.'}
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-3">
               <button

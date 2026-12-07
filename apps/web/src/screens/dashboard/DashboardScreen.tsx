@@ -205,7 +205,7 @@ export const DashboardScreen: React.FC = () => {
     workloadBadgeColor = 'bg-amber-50 text-amber-800 border-amber-200';
     barColor = 'bg-amber-500';
   } else {
-    workloadStatus = language === 'id' ? 'Kapasitas Penuh' : 'Heavy Load';
+    workloadStatus = language === 'id' ? 'Kapasitas Penuh' : 'Full Capacity';
     workloadBadgeColor = 'bg-amber-100 text-amber-900 border-amber-300';
     barColor = 'bg-amber-600';
   }
@@ -878,7 +878,7 @@ export const DashboardScreen: React.FC = () => {
                         : `Auto-fill slot matching ${activeRhythmLabel} rhythm`
                     }
                   >
-                    {language === 'id' ? 'Atur Otomatis' : 'Auto-Schedule'}
+                    {language === 'id' ? 'Pilih Jam Terbaik' : 'Pick Best Time'}
                   </button>
                 </div>
                 <TimePicker24
@@ -899,12 +899,12 @@ export const DashboardScreen: React.FC = () => {
             <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/60 transition-colors">
               <div>
                 <span className="text-xs font-semibold text-slate-800 block">
-                  {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Buffer After Task'}
+                  {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Break After Task'}
                 </span>
                 <span className="text-[11px] text-slate-500">
                   {language === 'id'
-                    ? `Sistem menyisipkan jeda ${configuredRestMinutes} menit untuk memulihkan energi`
-                    : `System inserts a ${configuredRestMinutes}-min buffer to sustain energy`}
+                    ? `Menyisipkan jeda ${configuredRestMinutes} menit untuk memulihkan energi`
+                    : `Adds a ${configuredRestMinutes}-min break to help you recharge`}
                 </span>
               </div>
               <input
@@ -979,15 +979,15 @@ export const DashboardScreen: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold text-slate-500">
-                {language === 'id' ? 'Ritme Energi Kognitif' : 'Cognitive Energy Rhythm'}
+                {language === 'id' ? 'Ritme Energi Harian' : 'Daily Energy Rhythm'}
               </span>
               <InfoTooltip
                 align="right"
-                label={language === 'id' ? 'Tentang ritme energi kognitif' : 'About cognitive energy rhythm'}
+                label={language === 'id' ? 'Tentang ritme energi harian' : 'About daily energy rhythm'}
                 text={
                   language === 'id'
-                    ? 'Ringkasan pengaturan ritme fokus, rentang jam kerja, dan jeda istirahat Anda. Skor keselarasan mengukur kecocokan jadwal hari ini terhadap jam puncak energi Anda.'
-                    : 'Summary of your focus rhythm, work window, and rest buffer. Alignment score tracks how well today’s tasks match your peak energy hours.'
+                    ? 'Ringkasan ritme fokus, jam kerja, dan jeda istirahat Anda. Skor keselarasan mengukur kecocokan jadwal hari ini dengan jam puncak energi Anda.'
+                    : 'Summary of your focus rhythm, work hours, and rest breaks. The alignment score tracks how well today’s tasks match your peak energy hours.'
                 }
               />
             </div>
@@ -1000,7 +1000,7 @@ export const DashboardScreen: React.FC = () => {
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2 text-slate-700">
                 <span className="w-2.5 h-2.5 rounded-full bg-teal-500" />
-                <span className="font-semibold">{language === 'id' ? 'Jeda Istirahat Otomatis' : 'Auto Rest Buffer'}</span>
+                <span className="font-semibold">{language === 'id' ? 'Jeda Istirahat Bawaan' : 'Default Rest Break'}</span>
               </div>
               <span className="font-bold text-slate-900 tabular-nums">
                 {configuredRestMinutes} {language === 'id' ? 'menit / tugas' : 'min / task'}
@@ -1010,7 +1010,7 @@ export const DashboardScreen: React.FC = () => {
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2 text-slate-700">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                <span className="font-semibold">{language === 'id' ? 'Rentang Jam Kerja' : 'Schedule Window'}</span>
+                <span className="font-semibold">{language === 'id' ? 'Jam Kerja' : 'Work Hours'}</span>
               </div>
               <span className="font-bold text-slate-900 tabular-nums">
                 {activeWorkStart} - {activeWorkEnd}

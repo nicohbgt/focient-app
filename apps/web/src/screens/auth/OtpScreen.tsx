@@ -110,10 +110,10 @@ export const OtpScreen: React.FC = () => {
           window.location.href = '/';
         }
       } else {
-        setError(language === 'id' ? 'Kode OTP tidak cocok. Periksa kembali email Anda.' : 'Invalid OTP code. Please check your email.');
+        setError(language === 'id' ? 'Kode verifikasi tidak cocok. Periksa kembali email Anda.' : 'Verification code does not match. Please check your email.');
       }
     } catch {
-      setError(language === 'id' ? 'Gagal memverifikasi OTP. Silakan coba kembali.' : 'Failed to verify OTP. Please try again.');
+      setError(language === 'id' ? 'Verifikasi belum berhasil. Silakan coba kembali.' : 'Could not verify the code right now. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -171,7 +171,7 @@ export const OtpScreen: React.FC = () => {
       {/* Authentication & Verification Card */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 text-center">
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-1.5">
-          {language === 'id' ? 'Verifikasi Kode OTP' : 'Verify Your Email'}
+          {language === 'id' ? 'Verifikasi Email Anda' : 'Verify Your Email'}
         </h1>
         <p className="text-xs text-slate-500 mb-6 max-w-xs mx-auto leading-relaxed">
           {language === 'id' ? 'Masukkan 6 digit kode yang dikirimkan ke ' : 'Enter the 6-digit code sent to '}
