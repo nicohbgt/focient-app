@@ -509,4 +509,86 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
       'removeCategory must enforce keeping at least 1 category'
     );
   });
+
+  it('harmonizes Light and Dark color palettes across Landing, Marketing, Auth, Onboarding, Error, and Core App pages', () => {
+    const readRel = (rel: string) => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+
+    const globalsCss = readRel('../src/app/globals.css');
+    const requiredDarkSelectors = [
+      'section.bg-white',
+      '.bg-blue-50\\/50',
+      '.bg-rose-100\\/60',
+      '.bg-rose-200',
+      '.bg-red-100',
+      '.bg-slate-100\\/90',
+      '.bg-white\\/60',
+      '.bg-slate-300',
+      '.text-amber-600',
+      '.text-amber-950',
+      '.text-red-900',
+      '.ring-\\[\\#F8FAFC\\]',
+      '.ring-white',
+      '.before\\:bg-slate-200::before',
+      '.active\\:bg-slate-100:active',
+      '.focient-command-palette-search',
+      '.focient-tooltip-bubble',
+      '.focient-marketing-footer',
+      '.focient-cta-banner',
+      '--tw-ring-offset-color',
+    ];
+    for (const selector of requiredDarkSelectors) {
+      assert.ok(
+        globalsCss.includes(selector),
+        `globals.css must harmonize ${selector} for cohesive Light & Dark mode rendering`
+      );
+    }
+
+    const marketingFooter = readRel('../src/screens/landing/MarketingFooter.tsx');
+    const landingFooter = readRel('../src/screens/landing/sections/LandingFooter.tsx');
+    for (const [label, src] of [
+      ['MarketingFooter', marketingFooter],
+      ['LandingFooter', landingFooter],
+    ] as const) {
+      assert.ok(src.includes('focient-marketing-footer'), `${label} must use adaptive .focient-marketing-footer`);
+      assert.equal(src.includes('bg-slate-950'), false, `${label} must not hardcode pitch-black bg-slate-950`);
+      assert.equal(src.includes('bg-slate-900'), false, `${label} must not hardcode inverted bg-slate-900`);
+      assert.equal(src.includes('brightness-0 invert'), false, `${label} must not force-invert wordmark`);
+    }
+
+    const marketingHeader = readRel('../src/screens/landing/MarketingHeader.tsx');
+    const landingScreen = readRel('../src/screens/landing/LandingPageScreen.tsx');
+    assert.ok(marketingHeader.includes('setThemeMode'), 'MarketingHeader must expose a Light/Dark theme toggle');
+    assert.ok(landingScreen.includes('setThemeMode'), 'LandingPageScreen must expose a Light/Dark theme toggle');
+
+    const aboutPage = readRel('../src/app/(marketing)/about/page.tsx');
+    const guidancePage = readRel('../src/app/(marketing)/guidance/page.tsx');
+    for (const [label, src] of [
+      ['AboutPage', aboutPage],
+      ['GuidancePage', guidancePage],
+    ] as const) {
+      assert.ok(src.includes('focient-cta-banner'), `${label} must use theme-adaptive .focient-cta-banner`);
+      assert.ok(src.includes('focient-cta-primary-btn'), `${label} must use theme-adaptive .focient-cta-primary-btn`);
+      assert.equal(src.includes('from-blue-600 to-indigo-700'), false, `${label} must not hardcode light-only gradient banner`);
+    }
+
+    const authLayout = readRel('../src/app/(auth)/layout.tsx');
+    const appLayout = readRel('../src/app/(app)/layout.tsx');
+    assert.ok(authLayout.includes('bg-slate-50'), 'Auth layout must use bg-slate-50 so dark cards elevate cleanly above canvas');
+    assert.equal(authLayout.includes('bg-slate-100'), false, 'Auth layout must not invert dark elevation with bg-slate-100');
+    assert.equal(appLayout.includes('bg-slate-100'), false, 'Onboarding layout must not invert dark elevation with bg-slate-100');
+
+    const rootLayout = readRel('../src/app/layout.tsx');
+    const storeSource = readRel('../src/state/focient-store.tsx');
+    const globalError = readRel('../src/app/global-error.tsx');
+    assert.ok(rootLayout.includes('meta[name="theme-color"]'), 'RootLayout boot script must sync theme-color meta tag');
+    assert.ok(storeSource.includes('meta[name="theme-color"]'), 'applyThemeToDom must sync theme-color meta tag');
+    assert.ok(globalError.includes("localStorage.getItem('focient-theme')"), 'global-error.tsx must honor saved theme preference');
+
+    const skeletonSrc = readRel('../src/components/organism/CapacityMeterSkeleton.tsx');
+    const taskCardSrc = readRel('../src/components/organism/TaskCard.tsx');
+    const navBarSrc = readRel('../src/components/organism/NavBar.tsx');
+    assert.ok(skeletonSrc.includes('var(--color-surface'), 'CapacityMeterSkeleton must use CSS surface variable');
+    assert.ok(taskCardSrc.includes('var(--color-primary-text-bold'), 'TaskCard must use CSS text variables');
+    assert.ok(navBarSrc.includes('var(--color-warning-text-bold'), 'NavBar overtime label must use CSS warning text variable');
+  });
 });

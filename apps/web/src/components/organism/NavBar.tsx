@@ -381,7 +381,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                 style={{
                   fontSize: '12px',
                   fontWeight: 700,
-                  color: isOvertime ? '#B45309' : 'var(--color-text-main, #0F172A)',
+                  color: isOvertime ? 'var(--color-warning-text-bold, #B45309)' : 'var(--color-text-main, #0F172A)',
                 }}
               >
                 {workloadPercent}%
@@ -403,7 +403,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
               <span>{totalCapacityMinutes}m</span>
             </div>
             {overtimeMinutes > 0 && (
-              <div style={{ fontSize: '10px', fontWeight: 700, color: '#B45309' }}>
+              <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--color-warning-text-bold, #B45309)' }}>
                 {locale === 'id'
                   ? `Lembur +${overtimeMinutes}m di luar jam aktif`
                   : `Overtime +${overtimeMinutes}m outside active hours`}

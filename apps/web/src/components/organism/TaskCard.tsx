@@ -135,7 +135,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           <Badge variant="focus" size="sm">
             {copywriting.status.inProgress}
           </Badge>
-          <span className="focient-tnum" style={{ fontWeight: 700, fontSize: '15px', color: '#1E3A8A' }}>
+          <span className="focient-tnum" style={{ fontWeight: 700, fontSize: '15px', color: 'var(--color-primary-text-bold, #1E3A8A)' }}>
             {timerDisplay}
           </span>
         </div>
@@ -226,15 +226,15 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               {copywriting.adaptive.rescheduleNotice}
             </Badge>
             {duration && (
-              <span className="focient-tnum" style={{ fontSize: '11px', color: '#92400E' }}>
+              <span className="focient-tnum" style={{ fontSize: '11px', color: 'var(--color-warning-text-bold, #92400E)' }}>
                 {duration}
               </span>
             )}
           </div>
-          <h4 className="focient-task-card-title" style={{ color: '#92400E' }}>
+          <h4 className="focient-task-card-title" style={{ color: 'var(--color-warning-text-bold, #92400E)' }}>
             {title}
           </h4>
-          <p className="focient-task-card-notes" style={{ color: '#B45309' }}>
+          <p className="focient-task-card-notes" style={{ color: 'var(--color-warning-text-bold, #B45309)', opacity: 0.9 }}>
             {copywriting.adaptive.rescheduleDescription}
           </p>
         </div>

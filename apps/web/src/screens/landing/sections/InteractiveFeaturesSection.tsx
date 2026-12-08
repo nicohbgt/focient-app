@@ -388,7 +388,7 @@ export const InteractiveFeaturesSection: React.FC<InteractiveFeaturesSectionProp
             </div>
 
             <div className="lg:col-span-6 lg:order-1">
-              <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200 shadow-sm space-y-4 hover:shadow-md transition-shadow">
+              <div className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4 hover:shadow-md transition-shadow">
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { id: 'early' as const, label: language === 'id' ? 'Ritme Pagi' : 'Morning Rhythm', time: '06:00 - 14:00', icon: <SunIcon size="sm" className="text-amber-500 mx-auto mb-1" /> },
@@ -401,8 +401,8 @@ export const InteractiveFeaturesSection: React.FC<InteractiveFeaturesSectionProp
                       onClick={() => setActiveChronotype(c.id)}
                       className={`p-3 rounded-2xl text-center border transition-all cursor-pointer ${
                         activeChronotype === c.id
-                          ? 'bg-white border-purple-500 shadow-sm text-purple-900 font-bold ring-2 ring-purple-100'
-                          : 'bg-white/60 border-slate-200 text-slate-600 hover:bg-white'
+                          ? 'bg-purple-50/80 border-purple-500 shadow-sm text-purple-900 font-bold ring-2 ring-purple-100'
+                          : 'bg-slate-50/70 border-slate-200 text-slate-600 hover:bg-slate-100'
                       }`}
                     >
                       <div>{c.icon}</div>
@@ -412,7 +412,7 @@ export const InteractiveFeaturesSection: React.FC<InteractiveFeaturesSectionProp
                   ))}
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white border border-slate-200 text-xs space-y-2">
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-2">
                   <div className="font-bold text-slate-900 flex items-center gap-1.5">
                     {activeChronotype === 'early' && (
                       <>

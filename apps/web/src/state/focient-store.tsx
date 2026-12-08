@@ -4312,6 +4312,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       root.removeAttribute('data-theme');
       root.classList.remove('dark');
     }
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', effective === 'dark' ? '#0B1120' : '#F8FAFC');
+    }
     setResolvedTheme(effective);
   }, []);
 

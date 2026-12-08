@@ -15,6 +15,12 @@
     --secondary: #0D9488;
     --accent: #7C3AED;
     --warning: #D97706;
+    --color-footer-bg: #F1F5F9;
+    --color-footer-border: #E2E8F0;
+    --color-footer-text: #475569;
+    --color-footer-heading: #0F172A;
+    --color-footer-muted: #64748B;
+    --color-footer-link-hover: #2563EB;
   }
 
   [data-theme="dark"],
@@ -29,6 +35,13 @@
     --secondary: #14B8A6; /* Calm Teal */
     --accent: #8B5CF6; /* Calibrated Soft Violet */
     --warning: #D97706; /* Warm Muted Amber */
+    --color-footer-bg: #080E1B;
+    --color-footer-border: #1E2B42;
+    --color-footer-text: #94A3B8;
+    --color-footer-heading: #EEF2F7;
+    --color-footer-muted: #889AB3;
+    --color-footer-link-hover: #93C5FD;
+    --tw-ring-offset-color: #131C2E;
 
     /* Design System Component Variables (Syncs NavBar, Buttons, Inputs, Badges, Modals, Tooltips) */
     --color-canvas: #0B1120;
@@ -226,6 +239,101 @@
   display: inline-block !important;
 }
 
+/* Adaptive Marketing Footer & CTA Banner (Harmonized Light & Dark Modes) */
+.focient-marketing-footer {
+  background-color: var(--color-footer-bg, #F1F5F9);
+  color: var(--color-footer-text, #475569);
+  border-top: 1px solid var(--color-footer-border, #E2E8F0);
+}
+
+.focient-footer-heading {
+  color: var(--color-footer-heading, #0F172A);
+}
+
+.focient-footer-link {
+  color: var(--color-footer-text, #475569);
+  transition: color 150ms ease;
+}
+
+.focient-footer-link:hover {
+  color: var(--color-footer-link-hover, #2563EB);
+}
+
+.focient-footer-divider {
+  border-color: var(--color-footer-border, #E2E8F0);
+}
+
+.focient-footer-meta {
+  color: var(--color-footer-muted, #64748B);
+}
+
+.focient-cta-banner {
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(29, 78, 216, 0.25);
+}
+
+.focient-cta-subtitle {
+  color: #DBEAFE;
+}
+
+.focient-cta-primary-btn {
+  background-color: #FFFFFF;
+  color: #1D4ED8;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.focient-cta-primary-btn:hover {
+  background-color: #EFF6FF;
+}
+
+.focient-cta-secondary-btn {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.focient-cta-secondary-btn:hover {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+[data-theme="dark"] .focient-cta-banner,
+.dark .focient-cta-banner {
+  background: linear-gradient(135deg, #162A52 0%, #1B3363 100%) !important;
+  color: #EEF2F7 !important;
+  border: 1px solid #2B4C8C !important;
+  box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.5) !important;
+}
+
+[data-theme="dark"] .focient-cta-subtitle,
+.dark .focient-cta-subtitle {
+  color: #C7D8F5 !important;
+}
+
+[data-theme="dark"] .focient-cta-primary-btn,
+.dark .focient-cta-primary-btn {
+  background-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .focient-cta-primary-btn:hover,
+.dark .focient-cta-primary-btn:hover {
+  background-color: #2563EB !important;
+}
+
+[data-theme="dark"] .focient-cta-secondary-btn,
+.dark .focient-cta-secondary-btn {
+  border-color: rgba(147, 197, 253, 0.35) !important;
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] .focient-cta-secondary-btn:hover,
+.dark .focient-cta-secondary-btn:hover {
+  background-color: rgba(255, 255, 255, 0.15) !important;
+}
+
 /* ==========================================================================
    FOCIENT CALM DARK MODE — MATTE ARCHITECTURAL SLATE (ZERO NEON EFFECTS)
    Strictly scoped to [data-theme="dark"] so Light Mode stays 100% untouched.
@@ -236,11 +344,22 @@
   color: #E8EEF6;
 }
 
-/* 1. Core Surfaces (Canvas, Cards, Nested Panels, Headers, Nav) */
+[data-theme="dark"] ::selection,
+.dark ::selection {
+  background-color: rgba(59, 130, 246, 0.35);
+  color: #F8FAFC;
+}
+
+/* 1. Core Surfaces (Canvas, Alternating Sections, Cards, Nested Panels, Headers, Nav) */
 [data-theme="dark"] .bg-neutral-canvas,
 [data-theme="dark"] .bg-slate-50,
 [data-theme="dark"] .bg-\[\#F8FAFC\] {
   background-color: #0B1120 !important;
+}
+
+/* Subtle alternating band surface for landing sections using bg-white */
+[data-theme="dark"] section.bg-white {
+  background-color: #0F172A !important;
 }
 
 [data-theme="dark"] .bg-white,
@@ -249,20 +368,51 @@
   background-color: #131C2E !important;
 }
 
-/* Nested subtle surfaces inside cards (e.g., bg-slate-50 inside bg-white) */
+[data-theme="dark"] section.bg-white .bg-white {
+  background-color: #152036 !important;
+}
+
+[data-theme="dark"] .bg-white\/60 {
+  background-color: rgba(24, 36, 58, 0.72) !important;
+}
+
+/* Standalone translucent subtle slate surfaces */
+[data-theme="dark"] .bg-slate-50\/80,
+[data-theme="dark"] .bg-slate-50\/70,
+[data-theme="dark"] .bg-slate-50\/60,
+[data-theme="dark"] .bg-slate-50\/50,
+[data-theme="dark"] .bg-slate-50\/40 {
+  background-color: #162136 !important;
+}
+
+/* Nested subtle surfaces inside cards & white sections */
 [data-theme="dark"] .bg-white .bg-slate-50,
 [data-theme="dark"] .bg-white .bg-slate-50\/80,
 [data-theme="dark"] .bg-white .bg-slate-50\/70,
 [data-theme="dark"] .bg-white .bg-slate-50\/60,
 [data-theme="dark"] .bg-white .bg-slate-50\/50,
-[data-theme="dark"] .bg-white .bg-slate-50\/40 {
+[data-theme="dark"] .bg-white .bg-slate-50\/40,
+[data-theme="dark"] section.bg-white .bg-slate-50,
+[data-theme="dark"] section.bg-white .bg-slate-50\/60 {
   background-color: #182338 !important;
 }
 
+/* Deepest inner box inside nested card (e.g., Hero focus timer control box) */
+[data-theme="dark"] section.bg-white .bg-slate-50\/60 .bg-white,
+[data-theme="dark"] section.bg-white .bg-slate-50 .bg-white {
+  background-color: #111A2C !important;
+}
+
 [data-theme="dark"] .bg-slate-100,
+[data-theme="dark"] .bg-slate-100\/90,
 [data-theme="dark"] .bg-slate-100\/80,
 [data-theme="dark"] .bg-slate-100\/60 {
   background-color: #1D2940 !important;
+}
+
+/* Active pill inside pill navigation bars */
+[data-theme="dark"] .bg-slate-100\/90 .bg-white {
+  background-color: #263654 !important;
 }
 
 [data-theme="dark"] .bg-slate-200,
@@ -270,15 +420,37 @@
   background-color: #273652 !important;
 }
 
-/* Hover surface transitions */
+[data-theme="dark"] .bg-slate-300 {
+  background-color: #2E3F5E !important;
+}
+
+[data-theme="dark"] .bg-slate-700 {
+  background-color: #94A3B8 !important;
+}
+
+/* Hover & active surface transitions */
+[data-theme="dark"] .hover\:bg-white:hover,
+[data-theme="dark"] .hover\:bg-white\/60:hover,
 [data-theme="dark"] .hover\:bg-slate-50:hover,
+[data-theme="dark"] .hover\:bg-slate-50\/80:hover,
 [data-theme="dark"] .hover\:bg-slate-50\/50:hover,
 [data-theme="dark"] .hover\:bg-slate-100:hover,
-[data-theme="dark"] .hover\:bg-slate-100\/60:hover {
+[data-theme="dark"] .hover\:bg-slate-100\/60:hover,
+[data-theme="dark"] .active\:bg-slate-100:active {
   background-color: #1E2B44 !important;
 }
 
-/* 2. Borders (Crisp Matte Slate Hairlines — Zero Glow) */
+[data-theme="dark"] .hover\:bg-slate-200:hover,
+[data-theme="dark"] .hover\:bg-slate-200\/60:hover,
+[data-theme="dark"] .group:hover .group-hover\:bg-slate-200 {
+  background-color: #2A3B59 !important;
+}
+
+[data-theme="dark"] .hover\:bg-black:hover {
+  background-color: #334A70 !important;
+}
+
+/* 2. Borders, Dividers & Rings (Crisp Matte Slate Hairlines — Zero Glow) */
 [data-theme="dark"] .border-slate-100 {
   border-color: #1E2B42 !important;
 }
@@ -291,14 +463,82 @@
   border-color: #26344C !important;
 }
 
+[data-theme="dark"] .before\:bg-slate-200::before {
+  background-color: #26344C !important;
+}
+
 [data-theme="dark"] .border-slate-300 {
   border-color: #3B4F70 !important;
 }
 
 [data-theme="dark"] .border-slate-400,
+[data-theme="dark"] .border-slate-900,
 [data-theme="dark"] .hover\:border-slate-300:hover,
 [data-theme="dark"] .hover\:border-slate-400:hover {
   border-color: #526B94 !important;
+}
+
+[data-theme="dark"] .hover\:border-blue-300:hover,
+[data-theme="dark"] .hover\:border-blue-400:hover {
+  border-color: #3B82F6 !important;
+}
+
+[data-theme="dark"] .hover\:border-emerald-300:hover {
+  border-color: #10B981 !important;
+}
+
+[data-theme="dark"] .hover\:border-red-300:hover {
+  border-color: #E11D48 !important;
+}
+
+[data-theme="dark"] .hover\:border-sky-300:hover {
+  border-color: #0EA5E9 !important;
+}
+
+[data-theme="dark"] .hover\:border-teal-300:hover {
+  border-color: #14B8A6 !important;
+}
+
+[data-theme="dark"] .ring-offset-1,
+[data-theme="dark"] .ring-offset-2,
+[data-theme="dark"] .ring-offset-4 {
+  --tw-ring-offset-color: #131C2E !important;
+}
+
+[data-theme="dark"] .focient-mobile-bottom-nav .ring-offset-1 {
+  --tw-ring-offset-color: #101828 !important;
+}
+
+[data-theme="dark"] .ring-\[\#F8FAFC\] {
+  --tw-ring-color: #0B1120 !important;
+}
+
+[data-theme="dark"] .ring-white {
+  --tw-ring-color: #131C2E !important;
+}
+
+[data-theme="dark"] .ring-slate-300 {
+  --tw-ring-color: #3B4F70 !important;
+}
+
+[data-theme="dark"] .ring-slate-900\/20 {
+  --tw-ring-color: rgba(148, 163, 184, 0.28) !important;
+}
+
+[data-theme="dark"] .ring-emerald-100 {
+  --tw-ring-color: rgba(16, 185, 129, 0.25) !important;
+}
+
+[data-theme="dark"] .ring-purple-100 {
+  --tw-ring-color: rgba(139, 92, 246, 0.28) !important;
+}
+
+[data-theme="dark"] .ring-blue-200 {
+  --tw-ring-color: rgba(59, 130, 246, 0.30) !important;
+}
+
+[data-theme="dark"] .ring-red-100 {
+  --tw-ring-color: rgba(225, 29, 72, 0.25) !important;
 }
 
 /* 3. Typography & Icons (Crisp High-Contrast Matte Ink — Zero Harsh Pure White Glare) */
@@ -334,6 +574,18 @@
   color: #94A3B8 !important;
 }
 
+[data-theme="dark"] .text-slate-300 {
+  color: #556B8D !important;
+}
+
+[data-theme="dark"] .text-slate-200 {
+  color: #2E3F5E !important;
+}
+
+[data-theme="dark"] .hover\:text-slate-300:hover {
+  color: #CBD5E1 !important;
+}
+
 [data-theme="dark"] .hover\:text-slate-600:hover,
 [data-theme="dark"] .hover\:text-slate-700:hover,
 [data-theme="dark"] .hover\:text-slate-800:hover,
@@ -344,22 +596,47 @@
   color: #F1F5F9 !important;
 }
 
+[data-theme="dark"] .hover\:text-blue-600:hover,
+[data-theme="dark"] .hover\:text-blue-700:hover,
+[data-theme="dark"] .hover\:text-blue-900:hover,
+[data-theme="dark"] .group:hover .group-hover\:text-blue-600 {
+  color: #93C5FD !important;
+}
+
+[data-theme="dark"] .hover\:text-red-500:hover,
+[data-theme="dark"] .hover\:text-red-600:hover,
+[data-theme="dark"] .hover\:text-red-700:hover {
+  color: #FDA4AF !important;
+}
+
 [data-theme="dark"] .hover\:bg-blue-50:hover,
+[data-theme="dark"] .hover\:bg-blue-50\/30:hover,
+[data-theme="dark"] .hover\:bg-blue-100:hover,
 [data-theme="dark"] .hover\:bg-blue-200:hover {
   background-color: rgba(37, 99, 235, 0.24) !important;
 }
 
 [data-theme="dark"] .hover\:bg-red-50:hover,
+[data-theme="dark"] .hover\:bg-red-50\/40:hover,
+[data-theme="dark"] .hover\:bg-red-100:hover,
+[data-theme="dark"] .hover\:bg-red-200:hover,
 [data-theme="dark"] .hover\:bg-rose-50:hover {
-  background-color: rgba(225, 29, 72, 0.20) !important;
+  background-color: rgba(225, 29, 72, 0.22) !important;
 }
 
-[data-theme="dark"] .hover\:bg-amber-50:hover {
-  background-color: rgba(217, 119, 6, 0.20) !important;
+[data-theme="dark"] .hover\:bg-amber-50:hover,
+[data-theme="dark"] .hover\:bg-amber-100:hover {
+  background-color: rgba(217, 119, 6, 0.22) !important;
 }
 
-[data-theme="dark"] .hover\:bg-emerald-50:hover {
-  background-color: rgba(16, 185, 129, 0.20) !important;
+[data-theme="dark"] .hover\:bg-emerald-50:hover,
+[data-theme="dark"] .hover\:bg-emerald-50\/40:hover,
+[data-theme="dark"] .hover\:bg-emerald-100:hover {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+}
+
+[data-theme="dark"] .hover\:bg-sky-50\/40:hover {
+  background-color: rgba(2, 132, 199, 0.22) !important;
 }
 
 /* 4. Semantic Tints (Matte, Muted, Zero Neon) */
@@ -368,6 +645,7 @@
 [data-theme="dark"] .bg-blue-50\/80,
 [data-theme="dark"] .bg-blue-50\/70,
 [data-theme="dark"] .bg-blue-50\/60,
+[data-theme="dark"] .bg-blue-50\/50,
 [data-theme="dark"] .bg-blue-50\/40,
 [data-theme="dark"] .bg-blue-50\/20 {
   background-color: rgba(37, 99, 235, 0.14) !important;
@@ -381,10 +659,16 @@
 
 [data-theme="dark"] .border-blue-100,
 [data-theme="dark"] .border-blue-200,
-[data-theme="dark"] .border-blue-200\/80 {
+[data-theme="dark"] .border-blue-200\/80,
+[data-theme="dark"] .border-blue-200\/60 {
   border-color: #244273 !important;
 }
 
+[data-theme="dark"] .border-blue-400 {
+  border-color: #3B82F6 !important;
+}
+
+[data-theme="dark"] .text-blue-500,
 [data-theme="dark"] .text-blue-600,
 [data-theme="dark"] .text-blue-700,
 [data-theme="dark"] .text-blue-800,
@@ -461,15 +745,23 @@
   background-color: rgba(217, 119, 6, 0.22) !important;
 }
 
+[data-theme="dark"] .border-amber-100,
 [data-theme="dark"] .border-amber-200,
 [data-theme="dark"] .border-amber-200\/70,
 [data-theme="dark"] .border-amber-300 {
   border-color: #5C431C !important;
 }
 
+[data-theme="dark"] .border-amber-400 {
+  border-color: #8A6326 !important;
+}
+
+[data-theme="dark"] .text-amber-500,
+[data-theme="dark"] .text-amber-600,
 [data-theme="dark"] .text-amber-700,
 [data-theme="dark"] .text-amber-800,
-[data-theme="dark"] .text-amber-900 {
+[data-theme="dark"] .text-amber-900,
+[data-theme="dark"] .text-amber-950 {
   color: #EBC374 !important;
 }
 
@@ -501,16 +793,26 @@
   background-color: rgba(225, 29, 72, 0.14) !important;
 }
 
+[data-theme="dark"] .bg-red-100,
+[data-theme="dark"] .bg-rose-100\/60,
+[data-theme="dark"] .bg-rose-200 {
+  background-color: rgba(225, 29, 72, 0.22) !important;
+}
+
 [data-theme="dark"] .border-red-200,
+[data-theme="dark"] .border-red-200\/70,
+[data-theme="dark"] .border-red-200\/60,
 [data-theme="dark"] .border-rose-100,
 [data-theme="dark"] .border-rose-200,
 [data-theme="dark"] .border-rose-200\/80 {
   border-color: #5E2635 !important;
 }
 
+[data-theme="dark"] .text-red-500,
 [data-theme="dark"] .text-red-600,
 [data-theme="dark"] .text-red-700,
 [data-theme="dark"] .text-red-800,
+[data-theme="dark"] .text-red-900,
 [data-theme="dark"] .text-rose-700,
 [data-theme="dark"] .text-rose-800,
 [data-theme="dark"] .text-rose-800\/80,
@@ -520,7 +822,8 @@
 }
 
 /* Purple & Indigo */
-[data-theme="dark"] .bg-purple-50 {
+[data-theme="dark"] .bg-purple-50,
+[data-theme="dark"] .bg-purple-50\/80 {
   background-color: rgba(124, 58, 237, 0.15) !important;
 }
 
@@ -536,6 +839,7 @@
 [data-theme="dark"] .text-purple-700,
 [data-theme="dark"] .text-purple-800,
 [data-theme="dark"] .text-purple-900,
+[data-theme="dark"] .text-indigo-500,
 [data-theme="dark"] .text-indigo-600,
 [data-theme="dark"] .text-violet-600 {
   color: #BFA8F5 !important;
@@ -715,4 +1019,111 @@
   border-color: #344663 !important;
   color: #E2E8F0 !important;
   box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* 8. Design System Component Overrides (CommandPalette, Tooltips, Cards, Toasts, Keyboard) */
+[data-theme="dark"] .focient-btn:focus-visible,
+[data-theme="dark"] .focient-input:focus-visible,
+[data-theme="dark"] .focient-checkbox-wrapper:focus-visible,
+[data-theme="dark"] .focient-radio-wrapper:focus-visible,
+[data-theme="dark"] .focient-toggle-wrapper:focus-visible,
+[data-theme="dark"] .focient-chip:focus-visible,
+[data-theme="dark"] .focient-nav-item:focus-visible,
+[data-theme="dark"] .focient-lang-btn:focus-visible {
+  outline-color: #60A5FA !important;
+}
+
+[data-theme="dark"] .focient-tooltip-bubble,
+[data-theme="dark"] .focient-tooltip--neutral {
+  background-color: #18243A !important;
+  border-color: #344663 !important;
+  color: #E2E8F0 !important;
+}
+
+[data-theme="dark"] .focient-date-nav-btn:hover {
+  background-color: #1D2940 !important;
+}
+
+[data-theme="dark"] .focient-command-palette-search {
+  background-color: #131C2E !important;
+  border-bottom-color: #26344C !important;
+}
+
+[data-theme="dark"] .focient-command-palette-input {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] .focient-command-palette-item:hover,
+[data-theme="dark"] .focient-command-palette-item--selected {
+  background-color: #1C2A42 !important;
+}
+
+[data-theme="dark"] .focient-command-palette-kbd,
+[data-theme="dark"] .focient-command-palette-shortcut,
+[data-theme="dark"] .focient-command-palette-kbd-inline {
+  background-color: #1D2940 !important;
+  border-color: #334563 !important;
+  color: #A8B8CE !important;
+}
+
+[data-theme="dark"] .focient-command-palette-footer {
+  background-color: #0E1626 !important;
+  border-top-color: #26344C !important;
+  color: #94A3B8 !important;
+}
+
+[data-theme="dark"] .focient-toast--danger .focient-toast-action-btn:hover {
+  color: #FECDD3 !important;
+}
+
+[data-theme="dark"] .focient-toast--success .focient-toast-action-btn:hover {
+  color: #A7F3D0 !important;
+}
+
+[data-theme="dark"] .focient-success-banner-body {
+  color: #A7F3D0 !important;
+}
+
+[data-theme="dark"] .focient-focus-progress-track {
+  background-color: #1E3354 !important;
+}
+
+[data-theme="dark"] .focient-card--top-3 {
+  background-color: #131C2E !important;
+  border-color: #26344C !important;
+}
+
+[data-theme="dark"] .focient-card--completed {
+  border-color: #1E2B42 !important;
+}
+
+[data-theme="dark"] .focient-capacity-track {
+  background-color: #22304A !important;
+}
+
+[data-theme="dark"] .focient-capacity-track--light {
+  background-color: rgba(13, 148, 136, 0.22) !important;
+}
+
+[data-theme="dark"] .focient-keyboard-sheet,
+[data-theme="dark"] .focient-keyboard--docked {
+  background-color: #0E1626 !important;
+  border-color: #26344C !important;
+}
+
+[data-theme="dark"] .focient-keyboard-preset-chip,
+[data-theme="dark"] .focient-key {
+  background-color: #1A263D !important;
+  border-color: #2E3F5C !important;
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] .focient-key--special,
+[data-theme="dark"] .focient-key--shift,
+[data-theme="dark"] .focient-key--backspace,
+[data-theme="dark"] .focient-key--mode {
+  background-color: #243452 !important;
+  color: #E2E8F0 !important;
 }

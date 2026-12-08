@@ -5,12 +5,12 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useFocient } from '../../state/focient-store';
 import { FoCientWordmark } from '../../components/brand/FoCientWordmark';
-import { XIcon } from '../../components/icons';
+import { XIcon, SunIcon, MoonIcon } from '../../components/icons';
 
 export const MarketingHeader: React.FC = () => {
   const router = useRouter();
   const pathname = usePathname();
-  const { language, setLanguage, loginAsGuest } = useFocient();
+  const { language, setLanguage, loginAsGuest, resolvedTheme, setThemeMode } = useFocient();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isDemoLoading, setIsDemoLoading] = useState(false);
 
@@ -62,8 +62,27 @@ export const MarketingHeader: React.FC = () => {
           })}
         </nav>
 
-        {/* Right Action Controls: demo - masuk - daftar */}
-        <div className="flex items-center gap-2.5">
+        {/* Right Action Controls: theme - language - demo - masuk - daftar */}
+        <div className="flex items-center gap-2">
+          {/* Color Mode Switcher */}
+          <button
+            type="button"
+            onClick={() => setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-95 transition-all flex items-center justify-center"
+            title={
+              resolvedTheme === 'dark'
+                ? language === 'id' ? 'Ganti ke Mode Terang' : 'Switch to Light Mode'
+                : language === 'id' ? 'Ganti ke Mode Gelap' : 'Switch to Dark Mode'
+            }
+            aria-label={
+              resolvedTheme === 'dark'
+                ? language === 'id' ? 'Ganti ke Mode Terang' : 'Switch to Light Mode'
+                : language === 'id' ? 'Ganti ke Mode Gelap' : 'Switch to Dark Mode'
+            }
+          >
+            {resolvedTheme === 'dark' ? <SunIcon size="xs" /> : <MoonIcon size="xs" />}
+          </button>
+
           {/* Language Switcher */}
           <button
             type="button"

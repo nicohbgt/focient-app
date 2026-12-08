@@ -171,12 +171,12 @@ export default function GuidancePage() {
 
       {/* 4. Bottom CTA Section */}
       <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 mt-20 sm:mt-24 text-center">
-        <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl p-8 sm:p-12 text-white shadow-xl relative overflow-hidden">
+        <div className="focient-cta-banner rounded-3xl p-8 sm:p-12 shadow-xl relative overflow-hidden">
           <div className="relative z-10 space-y-4 max-w-xl mx-auto">
             <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               {language === 'id' ? 'Coba FoCient Gratis Tanpa Daftar' : 'Try FoCient Free, No Sign-Up Needed'}
             </h3>
-            <p className="text-xs sm:text-sm text-blue-100 leading-relaxed">
+            <p className="text-xs sm:text-sm focient-cta-subtitle leading-relaxed">
               {language === 'id'
                 ? 'Jelajahi demo interaktif dengan contoh tugas, atau buat akun untuk mulai merencanakan hari Anda.'
                 : 'Explore our interactive demo with sample tasks, or create an account to start planning your day.'}
@@ -185,13 +185,13 @@ export default function GuidancePage() {
               <button
                 type="button"
                 onClick={handleDemo}
-                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white text-blue-700 font-bold text-xs hover:bg-blue-50 active:scale-95 transition-all shadow-sm"
+                className="w-full sm:w-auto px-6 py-3 rounded-xl focient-cta-primary-btn font-bold text-xs active:scale-95 shadow-sm"
               >
                 {language === 'id' ? 'Buka Versi Demo' : 'Open Live Demo'}
               </button>
               <Link
                 href="/register"
-                className="w-full sm:w-auto px-6 py-3 rounded-xl border border-white/30 bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-all text-center"
+                className="w-full sm:w-auto px-6 py-3 rounded-xl focient-cta-secondary-btn font-bold text-xs text-center"
               >
                 {language === 'id' ? 'Daftar Gratis' : 'Sign Up Free'}
               </Link>

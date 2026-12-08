@@ -338,7 +338,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen: propIsOp
               {locale === 'id' ? 'Tutup' : 'Close'}
             </span>
           </div>
-          <span style={{ fontSize: '11px', color: '#64748B' }}>FoCient Quick Flow</span>
+          <span style={{ fontSize: '11px', color: 'var(--color-text-muted, #64748B)' }}>FoCient Quick Flow</span>
         </div>
       </div>
     </div>

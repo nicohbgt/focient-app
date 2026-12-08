@@ -16,7 +16,7 @@ export default function AppLayout({
 
   if (isOnboarding) {
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col justify-center items-center font-sans antialiased text-slate-900 selection:bg-blue-100 selection:text-blue-900">
+      <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center font-sans antialiased text-slate-900 selection:bg-blue-100 selection:text-blue-900">
         <main className="w-full max-w-2xl px-4 py-8">
           {children}
         </main>

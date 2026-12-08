@@ -21,8 +21,8 @@ export const CapacityMeterSkeleton: React.FC<CapacityMeterSkeletonProps> = ({
       aria-label="Memuat kapasitas harian..."
       className={['focient-capacity-card', className].filter(Boolean).join(' ')}
       style={{
-        backgroundColor: '#FFFFFF',
-        border: '1px solid #CBD5E1',
+        backgroundColor: 'var(--color-surface, #FFFFFF)',
+        border: '1px solid var(--color-border, #CBD5E1)',
         borderRadius: '12px',
         padding: '16px',
         display: 'flex',
