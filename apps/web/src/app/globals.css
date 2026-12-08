@@ -682,7 +682,8 @@
 }
 
 [data-theme="dark"] .focient-top-nav,
-[data-theme="dark"] .focient-bottom-nav {
+[data-theme="dark"] .focient-bottom-nav,
+[data-theme="dark"] .focient-mobile-bottom-nav {
   background-color: #101828 !important;
   border-color: #24324A !important;
   color: #EEF2F7 !important;

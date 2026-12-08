@@ -1392,6 +1392,12 @@
   transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
+@media (min-width: 768px) {
+  .focient-bottom-nav {
+    display: none !important;
+  }
+}
+
 .focient-bottom-nav--hidden {
   transform: translateY(100%);
   pointer-events: none;

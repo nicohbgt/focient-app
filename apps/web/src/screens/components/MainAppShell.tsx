@@ -354,17 +354,17 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       </div>
 
       {/* -------------------------------------------------------------
-          5. MOBILE THUMB-ZONE FLOATING ACTION BUTTON (Fitts's Law & Jakob's Law)
-          Separated from the 5-tab navigation bar so navigation stays
-          a clean, standard 5-icon grid while Add Task stays 1 tap away.
+          5. MOBILE-ONLY THUMB-ZONE FLOATING ACTION BUTTON (< 768px)
+          Strictly hidden on tablet/desktop (md:hidden) where the
+          Sidebar + Sticky Top Bar "+ Add Task" button already exist.
           ------------------------------------------------------------- */}
       {!isSettingsActive && (
         <button
           type="button"
           onClick={() => openAddTaskModal()}
-          className={`fixed right-4 bottom-[84px] z-40 w-14 h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex items-center justify-center shadow-lg shadow-blue-600/25 transition-all focus-visible:outline-2 focus-visible:outline-blue-400 ${
-            isForcedMobile ? 'flex' : 'md:hidden'
-          } ${isMobileKeyboardActive ? 'opacity-0 pointer-events-none translate-y-4' : 'opacity-100 translate-y-0'}`}
+          className={`fixed right-4 bottom-[84px] z-40 w-14 h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex md:hidden items-center justify-center shadow-lg shadow-blue-600/25 transition-all focus-visible:outline-2 focus-visible:outline-blue-400 ${
+            isMobileKeyboardActive ? 'opacity-0 pointer-events-none translate-y-4' : 'opacity-100 translate-y-0'
+          }`}
           aria-label={language === 'id' ? 'Tambah Tugas' : 'Add Task'}
           title={language === 'id' ? 'Tambah Tugas' : 'Add Task'}
         >
@@ -373,15 +373,15 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       )}
 
       {/* -------------------------------------------------------------
-          6. MOBILE FIXED BOTTOM NAVIGATION BAR (Standard 5-Tab Grid)
-          Jakob's Law + Fitts's Law + Hick's Law + Nielsen #4:
-          Exactly 5 evenly spaced destinations matching Desktop Sidebar,
-          52px touch-safe targets, active indicator, keyboard auto-hide.
+          6. MOBILE-ONLY FIXED BOTTOM NAVIGATION BAR (< 768px)
+          Strictly hidden on tablet/desktop (md:hidden) where the
+          Desktop SideNavBar is active. Uses a standard 5-tab grid
+          (Jakob's Law + Fitts's Law + Hick's Law + Nielsen #4).
           ------------------------------------------------------------- */}
       <nav
-        className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pt-1.5 grid grid-cols-5 items-center z-40 shadow-lg transition-transform duration-200 focient-bottom-nav ${
-          isForcedMobile ? 'grid' : 'md:hidden'
-        } ${isMobileKeyboardActive ? 'translate-y-full pointer-events-none' : 'translate-y-0'}`}
+        className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pt-1.5 grid grid-cols-5 md:hidden items-center z-40 shadow-lg transition-transform duration-200 focient-mobile-bottom-nav ${
+          isMobileKeyboardActive ? 'translate-y-full pointer-events-none' : 'translate-y-0'
+        }`}
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}
         aria-label="Mobile Navigation"
       >

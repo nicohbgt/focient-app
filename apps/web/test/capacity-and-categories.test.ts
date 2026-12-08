@@ -337,7 +337,14 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
       fileURLToPath(new URL('../src/screens/components/MainAppShell.tsx', import.meta.url)),
       'utf8'
     );
-    assert.ok(shellSource.includes('grid grid-cols-5'), 'Mobile bottom navigation must use standard 5-column tab grid');
+    assert.ok(shellSource.includes('grid grid-cols-5 md:hidden'), 'Mobile bottom navigation must use standard 5-column grid and stay hidden on desktop (md:hidden)');
+    assert.equal(shellSource.includes('focient-bottom-nav'), false, 'MainAppShell must not use .focient-bottom-nav display:flex rule that overrides md:hidden on desktop');
+    assert.ok(shellSource.includes('flex md:hidden'), 'Mobile Add Task FAB must stay strictly hidden on desktop');
+    const componentsCss = fs.readFileSync(
+      fileURLToPath(new URL('../src/components/components.css', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(componentsCss.includes('@media (min-width: 768px)'), 'components.css must guard .focient-bottom-nav from appearing on desktop viewports');
     assert.ok(shellSource.includes('bottom-[84px]'), 'Mobile Add Task CTA must float cleanly above the 5-tab navigation bar');
     const navMatch = shellSource.match(/<nav[\s\S]*?aria-label="Mobile Navigation"[\s\S]*?<\/nav>/);
     assert.ok(navMatch, 'Mobile Navigation element must exist');
