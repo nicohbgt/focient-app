@@ -42,10 +42,14 @@ export const Step5ReviewScreen: React.FC = () => {
   let statusColor = 'text-blue-700 bg-blue-50 border-blue-200';
   let barColor = 'bg-blue-600';
 
-  if (percentage === 0) {
+  if (scheduledTasks.length === 0) {
     statusText = language === 'id' ? 'Kosong' : 'Empty';
     statusColor = 'text-slate-600 bg-slate-100 border-slate-200';
     barColor = 'bg-slate-400';
+  } else if (percentage === 0 && outsideCategoryMinutes > 0) {
+    statusText = language === 'id' ? 'Luar Jam Aktif' : 'Outside Active';
+    statusColor = 'text-emerald-700 bg-emerald-50 border-emerald-200';
+    barColor = 'bg-emerald-500';
   } else if (percentage < 50) {
     statusText = language === 'id' ? 'Ringan' : 'Light';
     statusColor = 'text-emerald-700 bg-emerald-50 border-emerald-200';
@@ -137,20 +141,19 @@ export const Step5ReviewScreen: React.FC = () => {
             />
           </div>
 
-          {(overtimeMinutes > 0 || outsideCategoryMinutes > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+          {(allocatedMinutes > 0 || overtimeMinutes > 0 || outsideCategoryMinutes > 0) && (
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-[11px]">
+              <span className="shrink-0 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold border border-blue-200 tabular-nums">
+                {language === 'id' ? `Jam Aktif ${allocatedMinutes} mnt` : `Active ${allocatedMinutes}m`}
+              </span>
               {overtimeMinutes > 0 && (
-                <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-950 font-semibold border border-amber-300">
-                  {language === 'id'
-                    ? `Lembur +${overtimeMinutes} menit di luar jam aktif (${startHour || '09:00'} - ${endHour || '17:00'})`
-                    : `Overtime +${overtimeMinutes} min outside active hours (${startHour || '09:00'} - ${endHour || '17:00'})`}
+                <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-950 font-semibold border border-amber-300 tabular-nums">
+                  {language === 'id' ? `Lembur +${overtimeMinutes} mnt` : `Overtime +${overtimeMinutes}m`}
                 </span>
               )}
               {outsideCategoryMinutes > 0 && (
-                <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
-                  {language === 'id'
-                    ? `${outsideCategoryMinutes} menit di luar jam aktif (non-lembur)`
-                    : `${outsideCategoryMinutes} min outside active hours (non-overtime)`}
+                <span className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200 tabular-nums">
+                  {language === 'id' ? `Luar Jam Aktif ${outsideCategoryMinutes} mnt` : `Outside Active ${outsideCategoryMinutes}m`}
                 </span>
               )}
             </div>

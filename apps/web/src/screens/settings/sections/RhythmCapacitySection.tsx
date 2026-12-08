@@ -112,13 +112,13 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
               {language === 'id' ? 'menit' : 'mins'})
             </span>
           </div>
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-2">
             <span>
               {language === 'id'
-                ? 'Kapasitas harian dihitung secara otomatis dari jam mulai dan selesai kerja Anda tanpa batas artifisial.'
-                : 'Calculated dynamically from your configured working hours without artificial limits.'}
+                ? 'Dihitung otomatis dari rentang jam kerja Anda.'
+                : 'Calculated automatically from your work hours.'}
             </span>
-            <span className="font-bold text-blue-700 ml-2 shrink-0">
+            <span className="font-bold text-blue-700 shrink-0 tabular-nums">
               {startWorkTime || '00:00'} - {endWorkTime || '00:00'}
             </span>
           </div>

@@ -54,15 +54,15 @@ export const Step2RhythmScreen: React.FC = () => {
       id: 'Structured',
       titleEn: 'Structured',
       titleId: 'Terstruktur',
-      descEn: 'Groups high-focus tasks early in your peak energy window in sequential blocks. Rest buffers per task remain fully customizable.',
-      descId: 'Mengelompokkan tugas intensitas tinggi pada awal jam energi puncak secara berurutan. Jeda istirahat per tugas tetap bebas Anda atur.',
+      descEn: 'Groups high-focus tasks early in your peak hours sequentially.',
+      descId: 'Mendahulukan tugas fokus tinggi secara berurutan di jam puncak.',
     },
     {
       id: 'Flexible',
       titleEn: 'Flexible',
       titleId: 'Fleksibel',
-      descEn: 'Distributes workload evenly across the day, alternating heavy and light tasks with complete freedom over rest buffers.',
-      descId: 'Menyebar beban secara seimbang dengan menyelingi tugas berat dan ringan sepanjang hari, sesuai kenyamanan jeda istirahat Anda.',
+      descEn: 'Balances heavy and light tasks evenly across the day.',
+      descId: 'Menyelingi tugas berat dan ringan secara seimbang sepanjang hari.',
     },
   ];
 
@@ -169,11 +169,11 @@ export const Step2RhythmScreen: React.FC = () => {
           </div>
 
           {/* Rhythm Prioritization Note */}
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 leading-relaxed">
+          <p className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 leading-snug">
             {language === 'id'
-              ? 'Jam ritme energi berfungsi sebagai acuan jam fokus utama (tugas intensitas tinggi diprioritaskan pada jam ini). Alokasi tugas Anda tetap mengikuti jam kerja aktif dan Jam Tenang yang Anda tentukan pada langkah berikutnya.'
-              : 'Energy rhythm hours act as a peak-focus reference (high-focus tasks are prioritized during this window). Your actual schedule remains governed by your active work hours and Quiet Hours in the next step.'}
-          </div>
+              ? 'Ritme ini menjadi acuan jam puncak fokus. Alokasi jadwal tetap mengikuti Jam Aktif dan Jam Tenang Anda.'
+              : 'Sets your peak-focus window. Scheduling still respects your Active Hours and Quiet Hours.'}
+          </p>
         </div>
 
         {/* Scheduling Style */}

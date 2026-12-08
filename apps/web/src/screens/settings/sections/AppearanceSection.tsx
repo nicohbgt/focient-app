@@ -92,8 +92,8 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
           </label>
           <p className="text-[11px] text-slate-500">
             {language === 'id'
-              ? 'Seluruh mode warna dirancang bersih, tenang, dan bebas efek neon. Perubahan langsung dipratinjau sebelum Anda klik Simpan Perubahan.'
-              : 'All color modes are clean, calm, and completely free of neon effects. Changes preview live until you click Save Changes.'}
+              ? 'Pratinjau langsung berlaku sebelum Anda klik Simpan Perubahan.'
+              : 'Changes preview live before you click Save Changes.'}
           </p>
         </div>
 

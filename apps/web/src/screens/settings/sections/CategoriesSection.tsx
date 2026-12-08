@@ -74,49 +74,47 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
           </h2>
           <p className="text-xs text-slate-500">
             {language === 'id'
-              ? 'Kelola kategori tugas beserta zona waktunya agar kapasitas harian dan deteksi lembur lebih akurat.'
-              : 'Organize task categories and assign their time zone so daily capacity and overtime feedback stay accurate.'}
+              ? 'Atur kategori tugas dan zona waktunya agar kapasitas harian tetap akurat.'
+              : 'Manage categories and time zones for accurate daily capacity tracking.'}
           </p>
         </div>
       </div>
 
-      {/* 3-Zone Day Model Overview */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
-        <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 space-y-0.5">
-          <div className="font-bold text-blue-900">
-            {language === 'id' ? '1. Jam Aktif' : '1. Active Hours'}
-          </div>
-          <div className="font-semibold text-blue-700 tabular-nums">{workRange}</div>
-          <p className="text-slate-600 leading-snug">
-            {language === 'id'
-              ? 'Zona kerja utama. Tugas kategori ini yang dikerjakan di luar jam aktif terhitung lembur (>100%).'
-              : 'Core work window. Active-hour tasks scheduled outside this range count as overtime (>100%).'}
-          </p>
-        </div>
-
-        <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-0.5">
-          <div className="font-bold text-emerald-900">
-            {language === 'id' ? '2. Di Luar Jam Aktif' : '2. Outside Active Hours'}
-          </div>
-          <div className="font-semibold text-emerald-700">
-            {language === 'id' ? 'Selisih Jam Aktif & Jam Tenang' : 'Between Active & Quiet Hours'}
+      {/* 3-Zone Day Model Overview (Compact horizontal strip on mobile, clean 3-col on desktop) */}
+      <div className="flex sm:grid sm:grid-cols-3 gap-2.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none no-scrollbar touch-pan-x text-[11px]">
+        <div className="min-w-[200px] sm:min-w-0 shrink-0 p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 space-y-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-blue-900">{language === 'id' ? '1. Jam Aktif' : '1. Active Hours'}</span>
+            <span className="font-semibold text-blue-700 tabular-nums">{workRange}</span>
           </div>
           <p className="text-slate-600 leading-snug">
             {language === 'id'
-              ? 'Cocok untuk urusan pribadi atau aktivitas non-kerja tanpa membuat kapasitas kerja dianggap lembur.'
-              : 'Ideal for personal or non-work tasks without pushing your work capacity meter into overtime.'}
+              ? 'Dihitung ke kapasitas harian; di luar rentang ini terhitung lembur.'
+              : 'Counts toward capacity; outside this window counts as overtime.'}
           </p>
         </div>
 
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
-          <div className="font-bold text-slate-800">
-            {language === 'id' ? '3. Jam Tenang' : '3. Quiet Hours'}
+        <div className="min-w-[200px] sm:min-w-0 shrink-0 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-emerald-900">{language === 'id' ? '2. Luar Jam Aktif' : '2. Outside Active'}</span>
+            <span className="font-semibold text-emerald-700">{language === 'id' ? 'Non-lembur' : 'No overtime'}</span>
           </div>
-          <div className="font-semibold text-slate-600 tabular-nums">{quietRange}</div>
+          <p className="text-slate-600 leading-snug">
+            {language === 'id'
+              ? 'Mengisi celah sebelum dan sesudah jam kerja tanpa lembur.'
+              : 'Uses pre-work and post-work gaps without overtime penalty.'}
+          </p>
+        </div>
+
+        <div className="min-w-[200px] sm:min-w-0 shrink-0 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-slate-800">{language === 'id' ? '3. Jam Tenang' : '3. Quiet Hours'}</span>
+            <span className="font-semibold text-slate-600 tabular-nums">{quietRange}</span>
+          </div>
           <p className="text-slate-500 leading-snug">
             {language === 'id'
-              ? 'Waktu istirahat yang dilindungi agar tidak terisi jadwal tugas apa pun.'
-              : 'Protected recovery period kept free from scheduled tasks.'}
+              ? 'Waktu istirahat yang selalu bebas dari jadwal tugas.'
+              : 'Protected recovery period kept free of tasks.'}
           </p>
         </div>
       </div>
@@ -156,7 +154,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
           <div className="text-[11px] font-semibold text-slate-600">
             {language === 'id' ? 'Pilih Warna Kategori' : 'Select Category Color'}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2.5 overflow-x-auto py-1 px-0.5 scrollbar-none no-scrollbar touch-pan-x">
             {categoryColorPresets.map((preset) => {
               const isSelected = newCatColor.toLowerCase() === preset.hex.toLowerCase();
               return (
@@ -165,7 +163,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   type="button"
                   onClick={() => setNewCatColor(preset.hex)}
                   title={language === 'id' ? preset.nameId : preset.nameEn}
-                  className={`w-7 h-7 rounded-full transition-all relative ${
+                  className={`w-7 h-7 rounded-full transition-all relative shrink-0 ${
                     isSelected
                       ? 'scale-110 ring-2 ring-offset-2 ring-blue-600 shadow-xs'
                       : 'hover:scale-105 opacity-90 hover:opacity-100 ring-1 ring-black/10'

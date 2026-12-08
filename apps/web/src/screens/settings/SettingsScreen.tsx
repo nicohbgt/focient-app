@@ -767,8 +767,8 @@ export const SettingsScreen: React.FC = () => {
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {language === 'id'
-              ? 'Kelola profil, ritme fokus, batas kapasitas sehat, kategori, dan preferensi notifikasi Anda.'
-              : 'Manage your profile, focus rhythm, healthy capacity boundaries, categories, and notification preferences.'}
+              ? 'Atur profil, ritme fokus, kategori, tampilan, dan notifikasi.'
+              : 'Manage your profile, focus rhythm, categories, display, and notifications.'}
           </p>
         </div>
 

@@ -38,6 +38,7 @@ export const DashboardScreen: React.FC = () => {
   const {
     user,
     tasks,
+    backlogTasks,
     categories: storeCategories,
     addTask,
     toggleTaskComplete,
@@ -67,6 +68,7 @@ export const DashboardScreen: React.FC = () => {
   } = useFocient();
 
   const [showDetailedTop3, setShowDetailedTop3] = useState(true);
+  const [timelineTab, setTimelineTab] = useState<'today' | 'history'>('today');
   const [quickTitle, setQuickTitle] = useState('');
 
   // Helper to get today's date formatted for HTML date picker (YYYY-MM-DD)
@@ -212,10 +214,14 @@ export const DashboardScreen: React.FC = () => {
   let workloadBadgeColor = 'bg-blue-50 text-blue-700 border-blue-200';
   let barColor = 'bg-blue-600';
 
-  if (workloadPercent === 0) {
+  if (todayTasks.length === 0) {
     workloadStatus = language === 'id' ? 'Kosong' : 'Empty Plan';
     workloadBadgeColor = 'bg-slate-100 text-slate-700 border-slate-200';
     barColor = 'bg-slate-300';
+  } else if (workloadPercent === 0 && outsideCategoryMinutes > 0) {
+    workloadStatus = language === 'id' ? 'Luar Jam Aktif' : 'Outside Active';
+    workloadBadgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    barColor = 'bg-emerald-500';
   } else if (workloadPercent < 50) {
     workloadStatus = language === 'id' ? 'Ringan' : 'Light';
     workloadBadgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
@@ -249,6 +255,22 @@ export const DashboardScreen: React.FC = () => {
   const highCount = todayTasks.filter((t) => t.priority === 'top3' || t.energyLevel === 'high').length;
   const mediumCount = todayTasks.filter((t) => t.priority === 'normal' || t.energyLevel === 'medium').length;
   const lowCount = todayTasks.filter((t) => t.priority === 'low' || t.energyLevel === 'low').length;
+
+  // Complete task visibility & history metrics (Nielsen #1 Visibility of System Status)
+  const completedTodayCount = todayTasks.filter((t) => t.status === 'completed').length;
+  const activeTodayCount = todayTasks.length - completedTodayCount;
+  const recentCompletedHistory = React.useMemo(() => {
+    return tasks
+      .filter((t) => !t.isBacklog && t.status === 'completed')
+      .sort((a, b) => {
+        const dateA = normalizeToISODate(a.dateDisplay || '');
+        const dateB = normalizeToISODate(b.dateDisplay || '');
+        if (dateA !== dateB) return dateB.localeCompare(dateA);
+        return (parseTime24ToMinutes(b.startHourDisplay) ?? 0) - (parseTime24ToMinutes(a.startHourDisplay) ?? 0);
+      })
+      .slice(0, 8);
+  }, [tasks]);
+  const totalCompletedHistoryCount = tasks.filter((t) => !t.isBacklog && t.status === 'completed').length;
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -466,41 +488,62 @@ export const DashboardScreen: React.FC = () => {
         </div>
 
         {/* Capacity Bar */}
-        <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
+        <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
           <div
             className={`h-full transition-all duration-500 rounded-full ${barColor}`}
             style={{ width: `${Math.min(100, workloadPercent)}%` }}
           />
         </div>
 
-        {(overtimeMinutes > 0 || outsideCategoryMinutes > 0) && (
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            {overtimeMinutes > 0 && (
-              <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 font-semibold border border-amber-200">
-                {language === 'id'
-                  ? `Lembur +${overtimeMinutes} menit (tugas Jam Aktif dikerjakan di luar ${activeWorkStart} - ${activeWorkEnd})`
-                  : `Overtime +${overtimeMinutes} min (Active-Hour task scheduled outside ${activeWorkStart} - ${activeWorkEnd})`}
-              </span>
-            )}
-            {outsideCategoryMinutes > 0 && (
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
-                {language === 'id'
-                  ? `${outsideCategoryMinutes} menit tugas di luar jam aktif (non-lembur)`
-                  : `${outsideCategoryMinutes} min outside active hours (non-overtime)`}
-              </span>
-            )}
-          </div>
-        )}
+        {/* Complete Horizontal Scrollable Visibility Strip (Active, Outside-Active, Overtime, Progress, History) */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-[11px]">
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold border border-blue-200 tabular-nums">
+            {language === 'id'
+              ? `Jam Aktif ${allocatedMinutes}/${capacityMinutes} mnt`
+              : `Active ${allocatedMinutes}/${capacityMinutes}m`}
+          </span>
+          {outsideCategoryMinutes > 0 && (
+            <span className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200 tabular-nums">
+              {language === 'id'
+                ? `Luar Jam Aktif ${outsideCategoryMinutes} mnt`
+                : `Outside Active ${outsideCategoryMinutes}m`}
+            </span>
+          )}
+          {overtimeMinutes > 0 && (
+            <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 font-semibold border border-amber-200 tabular-nums">
+              {language === 'id' ? `Lembur +${overtimeMinutes} mnt` : `Overtime +${overtimeMinutes}m`}
+            </span>
+          )}
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold border border-slate-200 tabular-nums">
+            {language === 'id'
+              ? `${activeTodayCount} Berjalan • ${completedTodayCount} Selesai`
+              : `${activeTodayCount} Active • ${completedTodayCount} Done`}
+          </span>
+          {backlogTasks.length > 0 && (
+            <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 font-semibold border border-slate-200 tabular-nums">
+              {backlogTasks.length} {language === 'id' ? 'Antrean' : 'Later'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setTimelineTab('history')}
+            className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 font-semibold border border-teal-200 tabular-nums transition-colors"
+          >
+            {language === 'id'
+              ? `Riwayat Selesai: ${totalCompletedHistoryCount}`
+              : `Completed History: ${totalCompletedHistoryCount}`}
+          </button>
+        </div>
 
-        {/* Intensity breakdown tags: Low = Green, Medium = Blue, High = Red */}
-        <div className="flex items-center gap-2 pt-1 text-xs">
-          <span className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 font-semibold border border-red-200">
+        {/* Intensity breakdown tags: horizontal scrollable strip */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-xs">
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-red-50 text-red-700 font-semibold border border-red-200 tabular-nums">
             {highCount} {language === 'id' ? 'Tinggi' : 'High'}
           </span>
-          <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-semibold border border-sky-200">
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-semibold border border-sky-200 tabular-nums">
             {mediumCount} {language === 'id' ? 'Sedang' : 'Medium'}
           </span>
-          <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200 tabular-nums">
             {lowCount} {language === 'id' ? 'Rendah' : 'Low'}
           </span>
         </div>
@@ -692,70 +735,134 @@ export const DashboardScreen: React.FC = () => {
         )}
       </div>
 
-      {/* Section 4: Today Timeline */}
+      {/* Section 4: Today Timeline & Completed History Switcher */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <h3 className="text-sm font-bold text-slate-900">
-              {language === 'id' ? 'Linimasa Hari Ini' : "Today's Timeline"}
+              {timelineTab === 'today'
+                ? (language === 'id' ? 'Linimasa Hari Ini' : "Today's Timeline")
+                : (language === 'id' ? 'Riwayat Tugas Selesai' : 'Completed History')}
             </h3>
             <InfoTooltip
               align="left"
-              label={language === 'id' ? 'Tentang linimasa hari ini' : "About today's timeline"}
+              label={language === 'id' ? 'Tentang linimasa dan riwayat' : 'About timeline and history'}
               text={
                 language === 'id'
-                  ? 'Urutan jadwal tugas aktif Anda hari ini berdasarkan jam mulai beserta jeda istirahat di antaranya. Klik tugas untuk melihat detail atau mengubahnya.'
-                  : 'Chronological view of your scheduled tasks today with rest buffers in between. Click any task to view or edit details.'
+                  ? 'Pantau urutan tugas hari ini atau tinjau riwayat tugas yang sudah selesai. Klik tugas mana pun untuk melihat detail.'
+                  : 'Track today’s scheduled tasks or review your completed task history. Click any item to inspect details.'
               }
             />
           </div>
-          <button
-            type="button"
-            onClick={() => safeNavigate('tasks')}
-            className="text-xs font-semibold text-blue-600 hover:text-blue-700"
-          >
-            {language === 'id' ? 'Lihat Semua' : 'View All'}
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setTimelineTab('today')}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                  timelineTab === 'today'
+                    ? 'bg-white text-blue-700 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {language === 'id' ? 'Hari Ini' : 'Today'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTimelineTab('history')}
+                className={`px-2.5 py-1 rounded-md font-semibold transition-all tabular-nums ${
+                  timelineTab === 'history'
+                    ? 'bg-white text-blue-700 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {language === 'id' ? `Riwayat (${totalCompletedHistoryCount})` : `History (${totalCompletedHistoryCount})`}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => safeNavigate('tasks')}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+            >
+              {language === 'id' ? 'Lihat Semua' : 'View All'}
+            </button>
+          </div>
         </div>
 
-        <div className="space-y-3">
-          {todayTasks.length === 0 ? (
-            <div className="p-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl">
-              {language === 'id' ? 'Belum ada jadwal tugas untuk hari ini.' : 'No scheduled tasks for today.'}
-            </div>
-          ) : (
-            (scheduledTasks.length > 0 ? scheduledTasks : todayTasks).slice(0, 6).map((t, idx) => (
-              <React.Fragment key={t.id}>
-                <div
-                  onClick={() => setSelectedTaskForDetail(t)}
-                  className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-white hover:border-slate-300 shadow-sm cursor-pointer transition-all"
-                >
-                  <div className="text-xs font-bold text-slate-600 w-12 tabular-nums">
-                    {t.startHourDisplay || '09:00'}
-                  </div>
-                  <div className="w-1 h-8 rounded-full" style={{ backgroundColor: t.categoryColor }} />
-                  <div className="flex-1 truncate">
-                    <div className="text-xs font-bold text-slate-900 truncate">{t.title}</div>
-                    <div className="text-[11px] text-slate-500 flex items-center gap-2">
-                      <span>{t.categoryName}</span>
-                      <span>•</span>
-                      <span className="tabular-nums font-semibold">
-                        {t.durationMinutes} {language === 'id' ? 'menit' : 'min'}
-                      </span>
+        <div className="space-y-2.5">
+          {timelineTab === 'today' ? (
+            todayTasks.length === 0 ? (
+              <div className="p-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl">
+                {language === 'id' ? 'Belum ada jadwal tugas hari ini.' : 'No scheduled tasks for today.'}
+              </div>
+            ) : (
+              (scheduledTasks.length > 0 ? scheduledTasks : todayTasks).slice(0, 6).map((t, idx) => (
+                <React.Fragment key={t.id}>
+                  <div
+                    onClick={() => setSelectedTaskForDetail(t)}
+                    className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-white hover:border-slate-300 shadow-2xs cursor-pointer transition-all"
+                  >
+                    <div className="text-xs font-bold text-slate-600 w-12 tabular-nums">
+                      {t.startHourDisplay || '09:00'}
+                    </div>
+                    <div className="w-1 h-8 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor }} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-bold text-slate-900 truncate">{t.title}</div>
+                      <div className="text-[11px] text-slate-500 flex items-center gap-2">
+                        <span className="truncate">{t.categoryName}</span>
+                        <span>•</span>
+                        <span className="tabular-nums font-semibold shrink-0">
+                          {t.durationMinutes} {language === 'id' ? 'mnt' : 'min'}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Resting buffer representation */}
-                {idx < 5 && t.restMinutes > 0 && (
-                  <div className="flex items-center gap-3 pl-14 text-[11px] text-teal-700 font-semibold py-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
-                    <span>
-                      {t.restMinutes} {language === 'id' ? 'menit jeda istirahat' : 'min rest buffer'}
-                    </span>
+                  {/* Resting buffer representation */}
+                  {idx < 5 && t.restMinutes > 0 && (
+                    <div className="flex items-center gap-3 pl-14 text-[11px] text-teal-700 font-semibold py-0.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
+                      <span>
+                        {t.restMinutes} {language === 'id' ? 'mnt jeda istirahat' : 'min rest buffer'}
+                      </span>
+                    </div>
+                  )}
+                </React.Fragment>
+              ))
+            )
+          ) : recentCompletedHistory.length === 0 ? (
+            <div className="p-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl">
+              {language === 'id' ? 'Belum ada tugas selesai yang tercatat.' : 'No completed tasks recorded yet.'}
+            </div>
+          ) : (
+            recentCompletedHistory.map((t) => (
+              <div
+                key={t.id}
+                onClick={() => setSelectedTaskForDetail(t)}
+                className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-slate-300 cursor-pointer transition-all"
+              >
+                <div className="w-5 h-5 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <CheckIcon size="xs" strokeWidth={3} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-bold text-slate-700 line-through truncate">{t.title}</div>
+                  <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor }} />
+                    <span className="truncate">{t.categoryName}</span>
+                    <span>•</span>
+                    <span className="tabular-nums shrink-0">{t.dateDisplay || '-'}</span>
+                    {t.startHourDisplay && (
+                      <>
+                        <span>•</span>
+                        <span className="tabular-nums shrink-0">{t.startHourDisplay}</span>
+                      </>
+                    )}
                   </div>
-                )}
-              </React.Fragment>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-600 tabular-nums shrink-0">
+                  {t.durationMinutes} {language === 'id' ? 'mnt' : 'min'}
+                </span>
+              </div>
             ))
           )}
         </div>
@@ -856,34 +963,24 @@ export const DashboardScreen: React.FC = () => {
                 const catFocus = chosenCat?.focusType || 'Medium';
                 const catWindow = resolveCategoryScheduleWindow(chosenCat);
                 const focusLabel = getLocalizedFocusLabel(catFocus, language);
-                const isHigh = catFocus === 'High' || catFocus === 'Deep Focus';
-                const isLow = catFocus === 'Low' || catFocus === 'Light';
-                const windowHint =
-                  catWindow === 'outside_active_hours'
-                    ? language === 'id'
-                      ? 'Zona waktu: Di Luar Jam Aktif (tidak terhitung lembur).'
-                      : 'Time zone: Outside Active Hours (does not count as overtime).'
-                    : language === 'id'
-                    ? `Zona waktu: Di Dalam Jam Aktif (${activeWorkStart} - ${activeWorkEnd}).`
-                    : `Time zone: Inside Active Hours (${activeWorkStart} - ${activeWorkEnd}).`;
+                const isOutside = catWindow === 'outside_active_hours';
                 return (
-                  <p className="text-[11px] text-slate-500 mt-1.5 leading-snug">
-                    {language === 'id'
-                      ? `Intensitas bawaan kategori ${focusLabel}. ${
-                          isHigh
-                            ? 'Masuk kandidat 3 Prioritas Utama dan jam puncak.'
-                            : isLow
-                            ? 'Ditempatkan di luar jam puncak agar fokus inti terjaga.'
-                            : 'Dijadwalkan seimbang setelah prioritas utama.'
-                        } ${windowHint}`
-                      : `Default category intensity is ${focusLabel}. ${
-                          isHigh
-                            ? 'Eligible for Top 3 Focus and peak energy hours.'
-                            : isLow
-                            ? 'Placed outside peak hours to protect core focus.'
-                            : 'Scheduled evenly after core priorities.'
-                        } ${windowHint}`}
-                  </p>
+                  <div className="flex items-center gap-1.5 overflow-x-auto pt-1 scrollbar-none no-scrollbar whitespace-nowrap text-[11px]">
+                    <span className="shrink-0 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold">
+                      {language === 'id' ? `Intensitas ${focusLabel}` : `${focusLabel} Focus`}
+                    </span>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-md font-semibold ${
+                        isOutside
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-blue-50 text-blue-700 border border-blue-200'
+                      }`}
+                    >
+                      {isOutside
+                        ? (language === 'id' ? 'Luar Jam Aktif (Non-lembur)' : 'Outside Active (No overtime)')
+                        : (language === 'id' ? `Jam Aktif ${activeWorkStart} - ${activeWorkEnd}` : `Active ${activeWorkStart} - ${activeWorkEnd}`)}
+                    </span>
+                  </div>
                 );
               })()}
             </div>

@@ -689,12 +689,21 @@ export function generateEnergyAlignedSchedule(
     let chosenStart: number | null = null;
     let proposedDateOffsetDays: 0 | 1 = 0;
 
+    const isOngoingOrUpcoming =
+      prevMin !== null &&
+      prevMin !== undefined &&
+      (prevMin >= minTodayStart ||
+        (Boolean(options.isToday) &&
+          typeof options.currentTimeMinutes === 'number' &&
+          prevMin <= options.currentTimeMinutes &&
+          prevMin + duration > options.currentTimeMinutes));
+
     if (windowMode === 'outside_active_hours') {
-      // Preserve an existing valid future slot in the outside-active gap TODAY if it is now free in occupiedToday and avoids Quiet Hours
+      // Preserve an existing valid ongoing/upcoming slot in the outside-active gap TODAY if it is free and avoids Quiet Hours
       if (
         prevMin !== null &&
         prevMin !== undefined &&
-        prevMin >= minTodayStart &&
+        isOngoingOrUpcoming &&
         !wasInsideWorkHours &&
         !quietViolated &&
         isSlotFree(
@@ -846,70 +855,70 @@ export function generateEnergyAlignedSchedule(
     let reason =
       windowMode === 'outside_active_hours'
         ? lang === 'id'
-          ? `Sudah berada di luar jam aktif sesuai zona kategori ${task.categoryName}`
-          : `Already placed outside active hours for the ${task.categoryName} category`
+          ? `Sesuai zona luar jam aktif (${task.categoryName}).`
+          : `Fits outside active hours (${task.categoryName}).`
         : lang === 'id'
-        ? `Sudah selaras dengan ${localizedRhythm}`
-        : `Already aligned with your ${localizedRhythm}`;
+        ? `Selaras dengan ${localizedRhythm}.`
+        : `Aligned with ${localizedRhythm}.`;
 
     if (changed) {
       if (proposedDateOffsetDays === 1 && windowMode === 'active_hours') {
         reasonType = 'outside_work_hours';
         reason =
           lang === 'id'
-            ? `Jam aktif hari ini (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}) sudah berakhir atau penuh. Dialokasikan ke besok pukul ${proposedStart} sesuai ${localizedRhythm}`
-            : `Today's active hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}) have ended or are full. Moved to tomorrow at ${proposedStart} aligned with your ${localizedRhythm}`;
+            ? `Jam aktif hari ini telah berakhir atau penuh. Digeser ke besok ${proposedStart}.`
+            : `Today's active hours ended or are full. Moved to tomorrow at ${proposedStart}.`;
       } else if (proposedDateOffsetDays === 1 && windowMode === 'outside_active_hours') {
         reasonType = 'category_window';
         reason =
           lang === 'id'
-            ? `Slot di luar jam aktif hari ini sudah penuh atau mendekati Jam Tenang. Dialokasikan ke besok pukul ${proposedStart}`
-            : `Today's outside-active slots are full or near Quiet Hours. Moved to tomorrow at ${proposedStart}`;
+            ? `Celah luar jam aktif hari ini penuh. Digeser ke besok ${proposedStart}.`
+            : `Today's outside-active slots are full. Moved to tomorrow at ${proposedStart}.`;
       } else if (quietViolated) {
         reasonType = 'quiet_hours';
         reason =
           lang === 'id'
-            ? `Dipindah keluar dari Jam Tenang (${options.quietHourStart} - ${options.quietHourEnd}) ke ${proposedStart}`
-            : `Moved out of Quiet Hours (${options.quietHourStart} - ${options.quietHourEnd}) to ${proposedStart}`;
+            ? `Dipindah keluar dari Jam Tenang ke ${proposedStart}.`
+            : `Moved out of Quiet Hours to ${proposedStart}.`;
       } else if (windowMode === 'outside_active_hours') {
         reasonType = 'category_window';
         reason = wasInsideWorkHours
           ? lang === 'id'
-            ? `Dipindah ke luar jam aktif (${proposedStart}) sesuai zona waktu kategori ${task.categoryName}`
-            : `Moved outside active hours (${proposedStart}) to match the ${task.categoryName} category zone`
+            ? `Dipindah ke luar jam aktif (${proposedStart}) sesuai kategori ${task.categoryName}.`
+            : `Moved outside active hours (${proposedStart}) for ${task.categoryName}.`
           : lang === 'id'
-          ? `Dialokasikan ke jam di luar jam aktif (${proposedStart}) di antara Jam Aktif dan Jam Tenang`
-          : `Allocated outside active hours (${proposedStart}) between Active Hours and Quiet Hours`;
+          ? `Dialokasikan ke celah luar jam aktif (${proposedStart}).`
+          : `Placed in an outside-active slot (${proposedStart}).`;
       } else if (exceedsWorkWindow && priorityAction === 'deferred') {
         reasonType = 'outside_work_hours';
         reason =
           lang === 'id'
-            ? `Melebihi batas jam kerja (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}); disarankan dikesampingkan ke esok hari`
-            : `Exceeds daily work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}); recommended to defer to tomorrow`;
+            ? `Melebihi batas jam aktif, disarankan geser ke besok.`
+            : `Exceeds active hours, recommended for tomorrow.`;
       } else if (wasOutsideWorkHours && !exceedsWorkWindow) {
         reasonType = 'outside_work_hours';
         reason =
           lang === 'id'
-            ? `Ditarik masuk ke rentang jam kerja aktif (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}) pada ${proposedStart}`
-            : `Moved inside active work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}) at ${proposedStart}`;
+            ? `Dipindah masuk ke Jam Aktif pukul ${proposedStart}.`
+            : `Moved inside Active Hours at ${proposedStart}.`;
       } else if (collided) {
         reasonType = 'collision';
         reason =
           lang === 'id'
-            ? `Digeser ke ${proposedStart} agar tidak bertabrakan, dengan jeda istirahat ${rest} menit`
-            : `Shifted to ${proposedStart} to resolve overlap with a ${rest}-min recovery buffer`;
+            ? `Digeser ke ${proposedStart} agar bebas bentrok (+${rest}m jeda).`
+            : `Shifted to ${proposedStart} to clear overlap (+${rest}m break).`;
       } else if (tier === 'high') {
         reasonType = 'energy_alignment';
         reason =
           lang === 'id'
-            ? `Didahulukan ke jam puncak ${localizedRhythm} (${profile.peakLabel}) untuk fokus tinggi`
-            : `Prioritized into your ${localizedRhythm} peak window (${profile.peakLabel}) for high focus`;
+            ? `Didahulukan ke jam puncak ${localizedRhythm} (${profile.peakLabel}).`
+            : `Prioritized into ${localizedRhythm} peak (${profile.peakLabel}).`;
       } else {
         reasonType = style === 'Flexible' ? 'style_pacing' : 'energy_alignment';
         reason =
           lang === 'id'
-            ? `Ditempatkan pada ${proposedStart} (${style === 'Flexible' ? 'selingan gaya Fleksibel' : 'di luar jam puncak'}) agar energi fokus utama tetap terjaga`
-            : `Placed at ${proposedStart} (${style === 'Flexible' ? 'Flexible pacing' : 'outside peak window'}) to protect primary focus energy`;
+            ? `Ditempatkan di ${proposedStart} agar fokus utama tetap terjaga.`
+            : `Placed at ${proposedStart} to protect peak focus.`;
       }
     }
 
@@ -967,38 +976,38 @@ export function generateEnergyAlignedSchedule(
   if (currentStats.collisionCount > 0) {
     summary =
       lang === 'id'
-        ? `Ditemukan ${currentStats.collisionCount} jadwal yang bertabrakan. Sistem ${localizedRhythm} siap menata ulang ${changedProposals.length} tugas secara otomatis.`
-        : `Detected ${currentStats.collisionCount} schedule overlap(s). Your ${localizedRhythm} engine can automatically rebalance ${changedProposals.length} task(s).`;
+        ? `${currentStats.collisionCount} jadwal bentrok siap dirapikan otomatis.`
+        : `${currentStats.collisionCount} overlap(s) ready to rebalance.`;
   } else if (currentStats.quietHoursConflictCount > 0) {
     summary =
       lang === 'id'
-        ? `${currentStats.quietHoursConflictCount} tugas masuk ke Jam Tenang (${options.quietHourStart} - ${options.quietHourEnd}). Terapkan penjadwalan otomatis untuk melindungi waktu istirahat Anda.`
-        : `${currentStats.quietHoursConflictCount} task(s) overlap with Quiet Hours (${options.quietHourStart} - ${options.quietHourEnd}). Apply auto-schedule to protect your rest window.`;
+        ? `${currentStats.quietHoursConflictCount} tugas masuk Jam Tenang dan siap dipindahkan.`
+        : `${currentStats.quietHoursConflictCount} task(s) overlap Quiet Hours and can be shifted.`;
   } else if (currentStats.misplacedCategoryZoneCount > 0) {
     summary =
       lang === 'id'
-        ? `${currentStats.misplacedCategoryZoneCount} tugas berkategori Di Luar Jam Aktif masih berada di dalam jam kerja (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Terapkan penjadwalan otomatis agar dialokasikan ke jam di luar jam aktif.`
-        : `${currentStats.misplacedCategoryZoneCount} Outside-Active-Hours task(s) are currently inside work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Apply auto-schedule to allocate them outside active hours.`;
+        ? `${currentStats.misplacedCategoryZoneCount} tugas Luar Jam Aktif berada di Jam Aktif.`
+        : `${currentStats.misplacedCategoryZoneCount} Outside-Active task(s) are inside Active Hours.`;
   } else if (currentStats.outsideWorkHoursCount > 0) {
     summary =
       lang === 'id'
-        ? `${currentStats.outsideWorkHoursCount} tugas kategori Jam Aktif berada di luar jam kerja (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Optimalkan agar prioritas utama tetap tertangani dalam batas kerja sehat.`
-        : `${currentStats.outsideWorkHoursCount} Active-Hours task(s) fall outside your work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Optimize to keep key priorities inside healthy boundaries.`;
+        ? `${currentStats.outsideWorkHoursCount} tugas Jam Aktif berada di luar jam kerja.`
+        : `${currentStats.outsideWorkHoursCount} Active-Hours task(s) fall outside work hours.`;
   } else if (currentStats.misalignedHighFocusCount > 0) {
     summary =
       lang === 'id'
-        ? `${currentStats.misalignedHighFocusCount} tugas fokus tinggi berada di luar jam puncak ${localizedRhythm} (${profile.peakLabel}). Optimalkan untuk mencapai keselarasan ${projectedStats.score}%.`
-        : `${currentStats.misalignedHighFocusCount} high-focus task(s) fall outside your ${localizedRhythm} peak window (${profile.peakLabel}). Optimize to reach ${projectedStats.score}% alignment.`;
+        ? `${currentStats.misalignedHighFocusCount} tugas fokus tinggi berada di luar jam puncak.`
+        : `${currentStats.misalignedHighFocusCount} high-focus task(s) sit outside peak hours.`;
   } else if (changedProposals.length > 0) {
     summary =
       lang === 'id'
-        ? `Jadwal dapat ditata lebih selaras dengan gaya ${style === 'Flexible' ? 'Fleksibel' : 'Terstruktur'} dan ${localizedRhythm}.`
-        : `Schedule can be tuned closer to your ${style} style and ${localizedRhythm}.`;
+        ? `${changedProposals.length} tugas dapat dioptimalkan mengikuti ${localizedRhythm}.`
+        : `${changedProposals.length} task(s) can be tuned to your ${localizedRhythm}.`;
   } else {
     summary =
       lang === 'id'
-        ? `Jadwal hari ini sudah selaras penuh (${currentStats.score}%) dengan ${localizedRhythm}, kategori, dan batas kerja Anda.`
-        : `Today's schedule is fully aligned (${currentStats.score}%) with your ${localizedRhythm}, categories, and work boundaries.`;
+        ? `Jadwal hari ini sudah selaras dengan ritme dan zona waktu Anda.`
+        : `Today's schedule aligns cleanly with your rhythm and time zones.`;
   }
 
   return {

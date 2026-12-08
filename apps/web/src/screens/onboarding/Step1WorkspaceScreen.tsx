@@ -226,18 +226,25 @@ export const Step1WorkspaceScreen: React.FC = () => {
           </div>
 
           {/* Section 3: Task Categories */}
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center justify-between mb-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                {language === 'id' ? 'Kategori Tugas' : 'Task Categories'}
-              </label>
+              <div className="flex items-center gap-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  {language === 'id' ? 'Kategori Tugas' : 'Task Categories'}
+                </label>
+                {categories.length > 0 && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 tabular-nums">
+                    {categories.length}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setCategoryToEdit(null);
                   setIsAddOpen(true);
                 }}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 shrink-0"
               >
                 <PlusIcon size="xs" />
                 <span>{language === 'id' ? 'Tambah Kategori' : 'Add Category'}</span>
@@ -247,36 +254,41 @@ export const Step1WorkspaceScreen: React.FC = () => {
             {categories.length === 0 ? (
               <div className="p-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-center text-xs text-slate-400 leading-relaxed">
                 {language === 'id'
-                  ? 'Belum ada kategori aktif. Pilih Pekerjaan / Profesi di atas atau klik Tambah Kategori.'
-                  : 'No active categories yet. Select an Occupation / Job above or click Add Category.'}
+                  ? 'Pilih peran di atas atau tambahkan minimal 1 kategori.'
+                  : 'Select a role above or add at least 1 category.'}
               </div>
             ) : (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="space-y-2 min-w-0">
+                <div
+                  className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap"
+                  role="list"
+                  aria-label={language === 'id' ? 'Daftar kategori tugas' : 'Task categories list'}
+                >
                   {categories.map((cat) => {
                     const isOutsideMode = resolveCategoryScheduleWindow(cat) === 'outside_active_hours';
                     const isLastCategory = categories.length <= 1;
                     return (
                       <div
                         key={cat.id}
+                        role="listitem"
                         onClick={() => {
                           setCategoryToEdit(cat);
                           setIsAddOpen(true);
                         }}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs hover:border-blue-400 hover:bg-blue-50/30 cursor-pointer transition-all"
-                        title={language === 'id' ? 'Klik untuk mengubah kategori dan zona waktunya' : 'Click to edit category and its time zone'}
+                        className="shrink-0 inline-flex items-center gap-2 h-10 px-3 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 shadow-2xs hover:border-blue-400 hover:bg-blue-50/30 cursor-pointer transition-all"
+                        title={language === 'id' ? 'Klik untuk ubah kategori dan zona waktu' : 'Click to edit category and time zone'}
                       >
                         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cat.colorHex }} />
                         <span>{cat.name}</span>
                         <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
                             isOutsideMode
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : 'bg-blue-50 text-blue-700 border border-blue-200'
                           }`}
                         >
                           {isOutsideMode
-                            ? language === 'id' ? 'Di Luar Jam Aktif' : 'Outside Active'
+                            ? language === 'id' ? 'Luar Jam Aktif' : 'Outside Active'
                             : language === 'id' ? 'Jam Aktif' : 'Active Hours'}
                         </span>
                         <button
@@ -295,10 +307,10 @@ export const Step1WorkspaceScreen: React.FC = () => {
                             setError(null);
                             removeCategory(cat.id);
                           }}
-                          className={`ml-0.5 p-0.5 rounded-full transition-colors ${
+                          className={`ml-0.5 p-1 rounded-full transition-colors ${
                             isLastCategory
                               ? 'text-slate-300 cursor-not-allowed'
-                              : 'text-slate-400 hover:text-red-500 cursor-pointer'
+                              : 'text-slate-400 hover:text-red-500 hover:bg-red-50 cursor-pointer'
                           }`}
                           title={
                             isLastCategory
@@ -316,10 +328,10 @@ export const Step1WorkspaceScreen: React.FC = () => {
                     );
                   })}
                 </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
+                <p className="text-[11px] text-slate-500 leading-snug">
                   {language === 'id'
-                    ? 'Anda dapat menghapus kategori bawaan selama tersisa minimal 1 kategori. Klik kategori untuk mengatur mode Jam Aktif atau Di Luar Jam Aktif.'
-                    : 'You can remove default categories as long as at least 1 remains. Click any category to switch between Active Hours and Outside Active Hours.'}
+                    ? 'Geser untuk melihat semua kategori. Klik untuk mengatur zona waktu (minimal 1 kategori).'
+                    : 'Scroll to view all categories. Click any item to adjust its time zone (min. 1 required).'}
                 </p>
               </div>
             )}

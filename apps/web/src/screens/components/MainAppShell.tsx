@@ -315,41 +315,23 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
               <button
                 type="button"
                 onClick={openNotificationPanel}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative"
+                className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative min-w-[40px] min-h-[40px] flex items-center justify-center"
                 title={language === 'id' ? 'Notifikasi' : 'Notifications'}
                 aria-label="Notifications"
               >
                 <BellIcon size="xs" />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 px-0.5 rounded-full bg-blue-600 text-white text-[8px] font-bold flex items-center justify-center">
+                  <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-blue-600 text-white text-[8px] font-bold flex items-center justify-center">
                     {unreadNotificationCount}
                   </span>
                 )}
               </button>
 
-              {/* Dedicated Mobile PWA Settings Trigger */}
-              <Link
-                href="/settings"
-                onClick={(e) => safeNavigate('settings', e)}
-                className={`p-1.5 rounded-lg transition-colors ${
-                  isSettingsActive
-                    ? 'bg-blue-50 text-blue-600'
-                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
-                }`}
-                title={language === 'id' ? 'Pengaturan' : 'Settings'}
-                aria-label={language === 'id' ? 'Pengaturan' : 'Settings'}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </svg>
-              </Link>
-
               {/* Avatar & Settings Trigger */}
               <Link
                 href="/settings"
                 onClick={(e) => safeNavigate('settings', e)}
-                className="w-7 h-7 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer transition-colors overflow-hidden"
+                className="w-8 h-8 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center justify-center cursor-pointer transition-colors overflow-hidden"
                 title={language === 'id' ? 'Pengaturan Akun' : 'Account Settings'}
                 aria-label="Account Settings"
               >
@@ -372,124 +354,148 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       </div>
 
       {/* -------------------------------------------------------------
-          5. MOBILE FIXED BOTTOM NAVIGATION BAR
-          48px touch-safe hit area.
-          Physical touch haptic feedback.
-          Active Cobalt 4px micro-dot.
-          Virtual keyboard auto-hide.
+          5. MOBILE THUMB-ZONE FLOATING ACTION BUTTON (Fitts's Law & Jakob's Law)
+          Separated from the 5-tab navigation bar so navigation stays
+          a clean, standard 5-icon grid while Add Task stays 1 tap away.
+          ------------------------------------------------------------- */}
+      {!isSettingsActive && (
+        <button
+          type="button"
+          onClick={() => openAddTaskModal()}
+          className={`fixed right-4 bottom-[84px] z-40 w-14 h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex items-center justify-center shadow-lg shadow-blue-600/25 transition-all focus-visible:outline-2 focus-visible:outline-blue-400 ${
+            isForcedMobile ? 'flex' : 'md:hidden'
+          } ${isMobileKeyboardActive ? 'opacity-0 pointer-events-none translate-y-4' : 'opacity-100 translate-y-0'}`}
+          aria-label={language === 'id' ? 'Tambah Tugas' : 'Add Task'}
+          title={language === 'id' ? 'Tambah Tugas' : 'Add Task'}
+        >
+          <PlusIcon size="md" strokeWidth={2.5} />
+        </button>
+      )}
+
+      {/* -------------------------------------------------------------
+          6. MOBILE FIXED BOTTOM NAVIGATION BAR (Standard 5-Tab Grid)
+          Jakob's Law + Fitts's Law + Hick's Law + Nielsen #4:
+          Exactly 5 evenly spaced destinations matching Desktop Sidebar,
+          52px touch-safe targets, active indicator, keyboard auto-hide.
           ------------------------------------------------------------- */}
       <nav
-        className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-1.5 py-1.5 flex items-center justify-around z-40 shadow-lg transition-transform duration-200 ${
-          isForcedMobile ? 'flex' : 'md:hidden'
+        className={`fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pt-1.5 grid grid-cols-5 items-center z-40 shadow-lg transition-transform duration-200 focient-bottom-nav ${
+          isForcedMobile ? 'grid' : 'md:hidden'
         } ${isMobileKeyboardActive ? 'translate-y-full pointer-events-none' : 'translate-y-0'}`}
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 8px)' }}
         aria-label="Mobile Navigation"
       >
-        {/* Dashboard Tab */}
+        {/* 1. Home / Dashboard Tab */}
         <Link
           href="/dashboard"
           onClick={(e) => safeNavigate('dashboard', e)}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
-            isDashboardActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
+          aria-current={isDashboardActive ? 'page' : undefined}
+          className={`flex flex-col items-center justify-center min-h-[52px] rounded-xl text-[10px] transition-all active:scale-95 ${
+            isDashboardActive ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium hover:text-slate-800'
           }`}
-          aria-label="Dashboard"
+          aria-label={language === 'id' ? 'Beranda' : 'Home'}
         >
-          <LayoutDashboardIcon size="sm" />
-          <span className="mt-0.5">{language === 'id' ? 'Beranda' : 'Home'}</span>
-          {isDashboardActive && (
-            <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
-          )}
+          <span
+            className={`px-3 py-1 rounded-full transition-colors ${
+              isDashboardActive ? 'bg-blue-50 text-blue-600' : ''
+            }`}
+          >
+            <LayoutDashboardIcon size="sm" />
+          </span>
+          <span className="mt-0.5 truncate max-w-full px-0.5">{language === 'id' ? 'Beranda' : 'Home'}</span>
         </Link>
 
-        {/* Plan Tab */}
+        {/* 2. Plan Tab */}
         <Link
           href="/today"
           onClick={(e) => safeNavigate('plan', e)}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 relative ${
-            isTodayActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
+          aria-current={isTodayActive ? 'page' : undefined}
+          className={`flex flex-col items-center justify-center min-h-[52px] rounded-xl text-[10px] transition-all active:scale-95 relative ${
+            isTodayActive ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium hover:text-slate-800'
           }`}
-          aria-label="Today Plan"
+          aria-label={language === 'id' ? 'Rencana' : 'Plan'}
         >
-          <div className="relative">
+          <span
+            className={`relative px-3 py-1 rounded-full transition-colors ${
+              isTodayActive ? 'bg-blue-50 text-blue-600' : ''
+            }`}
+          >
             <SparklesIcon size="sm" />
             {(badgeCounts.todayPlan + badgeCounts.reschedule) > 0 && (
-              <span className="absolute -top-1 -right-2 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[14px] text-center">
+              <span className="absolute -top-0.5 right-0.5 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[15px] h-[15px] flex items-center justify-center leading-none">
                 {badgeCounts.todayPlan + badgeCounts.reschedule}
               </span>
             )}
-          </div>
-          <span className="mt-0.5">{language === 'id' ? 'Rencana' : 'Plan'}</span>
-          {isTodayActive && (
-            <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
-          )}
+          </span>
+          <span className="mt-0.5 truncate max-w-full px-0.5">{language === 'id' ? 'Rencana' : 'Plan'}</span>
         </Link>
 
-        {/* Central Add Task Action Button (48px hit target with tactility) */}
-        <button
-          type="button"
-          onClick={() => openAddTaskModal()}
-          className="w-11 h-11 -mt-4 rounded-full bg-blue-600 hover:bg-blue-700 active:scale-90 text-white flex items-center justify-center shadow-lg transition-transform focus-visible:outline-2 focus-visible:outline-blue-400 shrink-0"
-          aria-label={language === 'id' ? 'Tambah Tugas' : 'Add Task'}
-        >
-          <PlusIcon size="md" strokeWidth={2.5} />
-        </button>
-
-        {/* Task List Tab */}
+        {/* 3. Tasks Tab */}
         <Link
           href="/tasks"
           onClick={(e) => safeNavigate('tasks', e)}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 relative ${
-            isTasksActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
+          aria-current={isTasksActive ? 'page' : undefined}
+          className={`flex flex-col items-center justify-center min-h-[52px] rounded-xl text-[10px] transition-all active:scale-95 relative ${
+            isTasksActive ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium hover:text-slate-800'
           }`}
-          aria-label="Tasks"
+          aria-label={language === 'id' ? 'Tugas' : 'Tasks'}
         >
-          <div className="relative">
+          <span
+            className={`relative px-3 py-1 rounded-full transition-colors ${
+              isTasksActive ? 'bg-blue-50 text-blue-600' : ''
+            }`}
+          >
             <CalendarIcon size="sm" />
             {badgeCounts.tasks > 0 && (
-              <span className="absolute -top-1 -right-2 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[14px] text-center">
+              <span className="absolute -top-0.5 right-0.5 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[15px] h-[15px] flex items-center justify-center leading-none">
                 {badgeCounts.tasks}
               </span>
             )}
-          </div>
-          <span className="mt-0.5">{language === 'id' ? 'Tugas' : 'Tasks'}</span>
-          {isTasksActive && (
-            <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
-          )}
+          </span>
+          <span className="mt-0.5 truncate max-w-full px-0.5">{language === 'id' ? 'Tugas' : 'Tasks'}</span>
         </Link>
 
-        {/* Insights Tab */}
+        {/* 4. Insights Tab */}
         <Link
           href="/insights"
           onClick={(e) => safeNavigate('insights', e)}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
-            isInsightsActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
+          aria-current={isInsightsActive ? 'page' : undefined}
+          className={`flex flex-col items-center justify-center min-h-[52px] rounded-xl text-[10px] transition-all active:scale-95 ${
+            isInsightsActive ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium hover:text-slate-800'
           }`}
-          aria-label="Insights"
+          aria-label={language === 'id' ? 'Refleksi' : 'Insights'}
         >
-          <ActivityIcon size="sm" />
-          <span className="mt-0.5">{language === 'id' ? 'Refleksi' : 'Insights'}</span>
-          {isInsightsActive && (
-            <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
-          )}
+          <span
+            className={`px-3 py-1 rounded-full transition-colors ${
+              isInsightsActive ? 'bg-blue-50 text-blue-600' : ''
+            }`}
+          >
+            <ActivityIcon size="sm" />
+          </span>
+          <span className="mt-0.5 truncate max-w-full px-0.5">{language === 'id' ? 'Refleksi' : 'Insights'}</span>
         </Link>
 
-        {/* Settings Tab (Direct Mobile PWA Access) */}
+        {/* 5. Settings Tab */}
         <Link
           href="/settings"
           onClick={(e) => safeNavigate('settings', e)}
-          className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] text-[10px] font-medium transition-transform active:scale-95 ${
-            isSettingsActive ? 'text-blue-600 font-semibold' : 'text-slate-500'
+          aria-current={isSettingsActive ? 'page' : undefined}
+          className={`flex flex-col items-center justify-center min-h-[52px] rounded-xl text-[10px] transition-all active:scale-95 ${
+            isSettingsActive ? 'text-blue-600 font-bold' : 'text-slate-500 font-medium hover:text-slate-800'
           }`}
-          aria-label="Settings"
+          aria-label={language === 'id' ? 'Pengaturan' : 'Settings'}
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-          <span className="mt-0.5">{language === 'id' ? 'Pengaturan' : 'Settings'}</span>
-          {isSettingsActive && (
-            <span className="w-1 h-1 rounded-full bg-blue-600 mt-0.5" aria-hidden="true" />
-          )}
+          <span
+            className={`px-3 py-1 rounded-full transition-colors ${
+              isSettingsActive ? 'bg-blue-50 text-blue-600' : ''
+            }`}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </span>
+          <span className="mt-0.5 truncate max-w-full px-0.5">{language === 'id' ? 'Pengaturan' : 'Settings'}</span>
         </Link>
       </nav>
 

@@ -4,6 +4,15 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-08 (UX & Visual Refinement)] — Navigasi Mobile 5 Tab, Strip Horizontal, Visibilitas & Riwayat Tugas, Visualisasi Refleksi Mingguan
+- **Navigasi Mobile Standar 5 Tab + Thumb-Zone FAB (`MainAppShell.tsx`):** Merapikan bottom navigation bar responsif dari 6 item menjadi standar industri **5 tab simetris** (`Beranda`, `Rencana`, `Tugas`, `Refleksi`, `Pengaturan`) dengan target sentuh `52px` (*Fitts's Law*, *Jakob's Law*, *Hick's Law*, *Nielsen #4*) serta memindahkan CTA `+ Tambah Tugas` ke *Floating Action Button* di sudut kanan bawah; menghapus duplikasi ikon pengaturan di header mobile.
+- **List Horizontal Rapi & Scrollable per Section (`Step1WorkspaceScreen.tsx`, `Step5ReviewScreen.tsx`, `CategoriesSection.tsx`, `DashboardScreen.tsx`, `TodayPlanScreen.tsx`, `InsightsScreen.tsx`):** Mengganti seluruh kumpulan tag/chip/pill bertumpuk (`flex-wrap`) dengan strip horizontal 1 baris rapi yang hanya scroll di dalam section terkait (*Miller's Law*, *Nielsen #8*).
+- **Visibilitas Beban Kerja & Riwayat Tugas Dashboard (`DashboardScreen.tsx`):** Memperbaiki status `Kosong (0%)` menjadi `Luar Jam Aktif` bila ada tugas non-lembur, melengkapi strip pill dengan `Jam Aktif`, `Luar Jam Aktif`, `Lembur`, `Berjalan & Selesai`, `Antrean`, dan `Riwayat Selesai`, serta menambahkan tab switcher `Hari Ini | Riwayat` pada kartu Linimasa (*Nielsen #1 & #6*).
+- **Visualisasi Refleksi Mingguan Lengkap (`InsightsScreen.tsx`):** Menambahkan grafik **Ritme Energi Mingguan** (7 hari *Jam Puncak* vs *Di Luar Puncak* + skor keselarasan harian), **Alokasi per Kategori Mingguan** (dengan status zona & rasio selesai), serta **Riwayat Tugas Selesai Mingguan**.
+- **Penyederhanaan Kartu & Copy Efektif (`TodayPlanScreen.tsx`, `energy-scheduler.ts`, Onboarding & Settings):** Meringkas subjudul padat pada kartu *Penjadwalan Ritme Energi* menjadi strip chip horizontal bersih, menyederhanakan salinan kartu lintas layar, serta menjaga tugas yang sedang berjalan (`20:00 - 22:00` pada `20:08`) agar tidak digeser 10 menit secara tidak perlu.
+
+---
+
 ## [2026-12-08 (Feature & Logic Fix)] — Mode Zona Waktu Kategori, Kapasitas Meter Lembur (>100%), Perbaikan Badge & Quick Add
 > Arsip lengkap: [`docs/changelogs/2026-12-08-category-zones-overtime-and-ux-fixes.md`](docs/changelogs/2026-12-08-category-zones-overtime-and-ux-fixes.md)
 

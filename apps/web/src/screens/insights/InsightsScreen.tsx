@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useFocient } from '../../state/focient-store';
 import {
-  SparklesIcon,
+  useFocient,
+  resolveCategoryScheduleWindow,
+} from '../../state/focient-store';
+import {
   ClockIcon,
   CalendarIcon,
   CheckIcon,
@@ -15,7 +17,14 @@ import {
   getDayOfWeekName,
   getWeekRangeBadge,
   isTaskOnDate,
+  parseTime24ToMinutes,
+  normalizeToISODate,
 } from '../../lib/date-utils';
+import {
+  computeEnergyAlignmentScore,
+  getEnergyRhythmProfile,
+  getLocalizedRhythmLabel,
+} from '../../lib/energy-scheduler';
 import { InfoTooltip } from '../../components/primitive/InfoTooltip';
 
 const formatCardDuration = (minutes: number, lang: 'id' | 'en') => {
@@ -80,12 +89,44 @@ const formatCompactTime = (minutes: number, lang: 'id' | 'en'): string => {
 };
 
 export const InsightsScreen: React.FC = () => {
-  const { language, user, tasks, weekStartDay } = useFocient();
+  const {
+    language,
+    user,
+    tasks,
+    categories,
+    weekStartDay,
+    selectedRhythm,
+    selectedStyle,
+    startHour,
+    endHour,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
+    restMinutesPerTask,
+  } = useFocient();
   const [selectedRange, setSelectedRange] = useState<'thisWeek' | 'lastWeek'>('thisWeek');
 
+  const activeWorkStart = user?.workHourStart || user?.startWorkTime || startHour || '09:00';
+  const activeWorkEnd = user?.workHourEnd || user?.endWorkTime || endHour || '17:00';
+  const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
+  const activeRhythmLabel = getLocalizedRhythmLabel(activeRhythm, language);
+  const activeStyle = user?.schedulingStyle || selectedStyle || 'Structured';
+  const rhythmProfile = useMemo(
+    () => getEnergyRhythmProfile(activeRhythm, activeWorkStart, activeWorkEnd),
+    [activeRhythm, activeWorkStart, activeWorkEnd]
+  );
+
   // Real user capacity baseline
-  const capacityMinutes = calculateCapacityMinutes(user?.workHourStart, user?.workHourEnd);
+  const capacityMinutes = calculateCapacityMinutes(activeWorkStart, activeWorkEnd);
   const dailyLimitFormatted = formatDurationText(capacityMinutes, language);
+
+  const categoryWindowsMap = useMemo(() => {
+    const map: Record<string, 'active_hours' | 'outside_active_hours'> = {};
+    for (const c of categories) {
+      map[c.name.trim().toLowerCase()] = resolveCategoryScheduleWindow(c);
+    }
+    return map;
+  }, [categories]);
 
   // Reference date for range ('thisWeek' or 'lastWeek')
   const referenceDate = useMemo(() => {
@@ -176,6 +217,169 @@ export const InsightsScreen: React.FC = () => {
   const lowMinutes = lowTasks.reduce((s, t) => s + (t.durationMinutes || 0), 0);
   const medMinutes = mediumTasks.reduce((s, t) => s + (t.durationMinutes || 0), 0);
   const highMinutes = highTasks.reduce((s, t) => s + (t.durationMinutes || 0), 0);
+
+  // Weekly Category Allocation Breakdown
+  const weeklyCategoryAllocation = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        name: string;
+        colorHex: string;
+        minutes: number;
+        totalTasks: number;
+        completedTasks: number;
+        scheduleWindow: 'active_hours' | 'outside_active_hours';
+      }
+    >();
+
+    for (const t of currentRangeTasks) {
+      const catName = t.categoryName || (language === 'id' ? 'Umum' : 'General');
+      const existing = map.get(catName);
+      const matchedCat = categories.find((c) => c.name.trim().toLowerCase() === catName.trim().toLowerCase());
+      const scheduleWindow = matchedCat
+        ? resolveCategoryScheduleWindow(matchedCat)
+        : categoryWindowsMap[catName.trim().toLowerCase()] || 'active_hours';
+
+      if (existing) {
+        existing.minutes += t.durationMinutes || 0;
+        existing.totalTasks += 1;
+        if (t.status === 'completed') existing.completedTasks += 1;
+      } else {
+        map.set(catName, {
+          name: catName,
+          colorHex: t.categoryColor || matchedCat?.colorHex || '#2563EB',
+          minutes: t.durationMinutes || 0,
+          totalTasks: 1,
+          completedTasks: t.status === 'completed' ? 1 : 0,
+          scheduleWindow,
+        });
+      }
+    }
+
+    return Array.from(map.values())
+      .map((item) => ({
+        ...item,
+        percentage: totalAllocatedMinutes > 0 ? Math.round((item.minutes / totalAllocatedMinutes) * 100) : 0,
+      }))
+      .sort((a, b) => b.minutes - a.minutes);
+  }, [currentRangeTasks, categories, categoryWindowsMap, totalAllocatedMinutes, language]);
+
+  // Weekly Energy Rhythm Alignment Breakdown (7-day peak vs off-peak + daily alignment score)
+  const weeklyRhythmMetrics = useMemo(() => {
+    const days = dayKeys.map((d) => {
+      const weekDayDate = getWeekDayDate(d.index, referenceDate, weekStartDay);
+      const dayTasks = currentRangeTasks.filter((t) => {
+        if (t.isBacklog) return false;
+        return isTaskOnDate(t.dateDisplay, weekDayDate, t);
+      });
+
+      let peakMinutes = 0;
+      let offPeakMinutes = 0;
+      let outsideZoneMinutes = 0;
+
+      for (const t of dayTasks) {
+        const dur = t.durationMinutes || 0;
+        const win = categoryWindowsMap[t.categoryName?.trim().toLowerCase() || ''] || 'active_hours';
+        if (win === 'outside_active_hours') {
+          outsideZoneMinutes += dur;
+        }
+        const startMin = parseTime24ToMinutes(t.startHourDisplay);
+        if (startMin !== null) {
+          const endMin = startMin + dur;
+          const overlapPeak = Math.max(
+            0,
+            Math.min(endMin, rhythmProfile.peakEndMin) - Math.max(startMin, rhythmProfile.peakStartMin)
+          );
+          peakMinutes += overlapPeak;
+          offPeakMinutes += Math.max(0, dur - overlapPeak);
+        } else {
+          offPeakMinutes += dur;
+        }
+      }
+
+      const alignmentScore =
+        dayTasks.length > 0
+          ? computeEnergyAlignmentScore(dayTasks, {
+              rhythm: activeRhythm,
+              schedulingStyle: activeStyle,
+              workHourStart: activeWorkStart,
+              workHourEnd: activeWorkEnd,
+              quietHourStart: quietHourStart || user?.quietHourStart || '',
+              quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
+              quietHourEnabled,
+              defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
+              language,
+              categoryWindows: categoryWindowsMap,
+            }).score
+          : null;
+
+      return {
+        day: d.key,
+        fullDayName: getDayOfWeekName(d.index, language, weekStartDay),
+        taskCount: dayTasks.length,
+        totalMinutes: peakMinutes + offPeakMinutes,
+        peakMinutes,
+        offPeakMinutes,
+        outsideZoneMinutes,
+        alignmentScore,
+      };
+    });
+
+    const scoredDays = days.filter((d) => d.alignmentScore !== null);
+    const avgScore =
+      scoredDays.length > 0
+        ? Math.round(scoredDays.reduce((sum, d) => sum + (d.alignmentScore ?? 0), 0) / scoredDays.length)
+        : 0;
+    const totalPeakMinutes = days.reduce((sum, d) => sum + d.peakMinutes, 0);
+    const totalOffPeakMinutes = days.reduce((sum, d) => sum + d.offPeakMinutes, 0);
+    const totalOutsideZoneMinutes = days.reduce((sum, d) => sum + d.outsideZoneMinutes, 0);
+    const maxDayMinutes = Math.max(60, ...days.map((d) => d.totalMinutes));
+    const peakSharePct =
+      totalPeakMinutes + totalOffPeakMinutes > 0
+        ? Math.round((totalPeakMinutes / (totalPeakMinutes + totalOffPeakMinutes)) * 100)
+        : 0;
+
+    return {
+      days,
+      avgScore,
+      scoredDaysCount: scoredDays.length,
+      totalPeakMinutes,
+      totalOffPeakMinutes,
+      totalOutsideZoneMinutes,
+      maxDayMinutes,
+      peakSharePct,
+    };
+  }, [
+    dayKeys,
+    referenceDate,
+    weekStartDay,
+    currentRangeTasks,
+    categoryWindowsMap,
+    rhythmProfile,
+    activeRhythm,
+    activeStyle,
+    activeWorkStart,
+    activeWorkEnd,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
+    user?.quietHourStart,
+    user?.quietHourEnd,
+    user?.restTimePerTask,
+    restMinutesPerTask,
+    language,
+  ]);
+
+  const sortedCompletedHistory = useMemo(() => {
+    return [...completedTasks]
+      .sort((a, b) => {
+        const dA = normalizeToISODate(a.dateDisplay || '');
+        const dB = normalizeToISODate(b.dateDisplay || '');
+        if (dA !== dB) return dB.localeCompare(dA);
+        return (parseTime24ToMinutes(b.startHourDisplay) ?? 0) - (parseTime24ToMinutes(a.startHourDisplay) ?? 0);
+      })
+      .slice(0, 8);
+  }, [completedTasks]);
 
   return (
     <div className="space-y-6 pb-24 md:pb-12 animate-fade-in max-w-6xl mx-auto w-full">
@@ -319,16 +523,16 @@ export const InsightsScreen: React.FC = () => {
             )}
           </div>
           <p className="text-[11px] text-violet-600 font-semibold">
-            {language === 'id' ? 'Estimasi waktu dihemat lewat jadwal otomatis' : 'Estimated time saved by smart scheduling'}
+            {language === 'id' ? 'Dihemat lewat penjadwalan rapi' : 'Saved via smart scheduling'}
           </p>
         </div>
       </div>
 
-      {/* Workload Distribution & Task Intensity Breakdown */}
+      {/* Weekly Visualizations Stack */}
       <div className="space-y-6">
-          {/* Weekly Capacity Breakdown Chart */}
+          {/* 1. Weekly Capacity Breakdown Chart */}
           <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-1.5">
                   <h3 className="text-sm font-bold text-slate-900">
@@ -339,23 +543,20 @@ export const InsightsScreen: React.FC = () => {
                     label={language === 'id' ? 'Tentang distribusi beban kerja harian' : 'About daily workload distribution'}
                     text={
                       language === 'id'
-                        ? 'Menunjukkan persentase beban tugas tiap hari dibanding batas jam kerja Anda. Arahkan kursor pada batang grafik untuk melihat detail durasi.'
-                        : 'Shows daily task load percentage against your work hour limit. Hover over any bar for exact duration details.'
+                        ? 'Persentase beban tugas harian dibanding batas jam kerja Anda. Arahkan kursor pada batang untuk detail durasi.'
+                        : 'Daily task load percentage against your work hour limit. Hover over any bar for duration details.'
                     }
                   />
                 </div>
                 <p className="text-xs text-slate-500">
                   {language === 'id'
-                    ? 'Perbandingan beban kerja harian terhadap batas jam kerja Anda.'
-                    : 'Daily workload compared to your target work hours.'}
+                    ? `Batas jam aktif ${dailyLimitFormatted} per hari.`
+                    : `Daily active-hour target: ${dailyLimitFormatted}.`}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700">
                   {getWeekRangeBadge(weekStartDay, language)}
-                </span>
-                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {language === 'id' ? 'Beban Seimbang' : 'Balanced'}
                 </span>
               </div>
             </div>
@@ -372,7 +573,7 @@ export const InsightsScreen: React.FC = () => {
 
                 return (
                   <div key={item.day} className="flex flex-col items-center gap-2 h-full justify-end group">
-                    <span className="text-[10px] font-bold text-slate-600 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="text-[10px] font-bold text-slate-600 tabular-nums opacity-70 group-hover:opacity-100 transition-opacity">
                       {item.percentage}%
                     </span>
                     <div
@@ -386,122 +587,377 @@ export const InsightsScreen: React.FC = () => {
               })}
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 pt-1">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  {language === 'id' ? 'Ringan (<50%)' : 'Light (<50%)'}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                  {language === 'id' ? 'Optimal (50-75%)' : 'Optimal (50-75%)'}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  {language === 'id' ? 'Mendekati Batas (76-90%)' : 'Near Capacity (76-90%)'}
-                </span>
-              </div>
-              <span className="text-slate-500 font-semibold">
-                {language === 'id' ? `Batas: ${dailyLimitFormatted}` : `Limit: ${dailyLimitFormatted}`}
+            <div className="flex items-center gap-3 overflow-x-auto pb-0.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-xs text-slate-500 pt-1">
+              <span className="shrink-0 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                {language === 'id' ? 'Ringan (<50%)' : 'Light (<50%)'}
+              </span>
+              <span className="shrink-0 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+                {language === 'id' ? 'Optimal (50-75%)' : 'Optimal (50-75%)'}
+              </span>
+              <span className="shrink-0 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                {language === 'id' ? 'Padat (>75%)' : 'Near Limit (>75%)'}
               </span>
             </div>
           </div>
 
-          {/* Task Intensity Breakdown Diagram */}
+          {/* 2. Weekly Energy Rhythm Alignment (7-Day Peak vs Off-Peak & Rhythm Score) */}
           <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-1.5">
                   <h3 className="text-sm font-bold text-slate-900">
-                    {language === 'id' ? 'Distribusi Intensitas Tugas' : 'Task Intensity Breakdown'}
+                    {language === 'id' ? 'Ritme Energi Mingguan' : 'Weekly Energy Rhythm'}
                   </h3>
                   <InfoTooltip
                     align="left"
-                    label={language === 'id' ? 'Tentang distribusi intensitas tugas' : 'About task intensity breakdown'}
+                    label={language === 'id' ? 'Tentang ritme energi mingguan' : 'About weekly energy rhythm'}
                     text={
                       language === 'id'
-                        ? 'Proporsi tugas berdasarkan intensitas fokus (Rendah, Sedang, Tinggi) untuk membantu menjaga keseimbangan beban mental Anda.'
-                        : 'Breakdown of tasks by focus intensity (Low, Medium, High) to help keep your cognitive load balanced.'
+                        ? 'Membandingkan durasi kerja pada jam puncak ritme energi Anda dengan jam lainnya serta skor keselarasan jadwal selama 7 hari.'
+                        : 'Compares your peak-energy focus duration against off-peak work and daily schedule alignment scores across 7 days.'
                     }
                   />
                 </div>
                 <p className="text-xs text-slate-500">
-                  {language === 'id'
-                    ? 'Komposisi beban fokus dari seluruh aktivitas.'
-                    : 'Cognitive load distribution across all focus activities.'}
+                  {activeRhythmLabel} ({rhythmProfile.peakLabel})
                 </p>
               </div>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                {totalFocusTasksCount} {language === 'id' ? 'Total Tugas' : 'Total Tasks'}
+              <div className="text-right shrink-0">
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  {language === 'id' ? 'Rata-rata Selaras' : 'Avg Alignment'}
+                </span>
+                <span
+                  className={`text-lg font-extrabold tabular-nums ${
+                    weeklyRhythmMetrics.avgScore >= 85
+                      ? 'text-emerald-600'
+                      : weeklyRhythmMetrics.avgScore >= 60
+                      ? 'text-blue-600'
+                      : 'text-slate-700'
+                  }`}
+                >
+                  {weeklyRhythmMetrics.scoredDaysCount > 0 ? `${weeklyRhythmMetrics.avgScore}%` : '-'}
+                </span>
+              </div>
+            </div>
+
+            {/* Compact Horizontal Scrollable Rhythm Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-[11px]">
+              <span className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 font-semibold border border-teal-200 tabular-nums">
+                {language === 'id'
+                  ? `Jam Puncak ${formatCompactTime(weeklyRhythmMetrics.totalPeakMinutes, language)} (${weeklyRhythmMetrics.peakSharePct}%)`
+                  : `Peak Window ${formatCompactTime(weeklyRhythmMetrics.totalPeakMinutes, language)} (${weeklyRhythmMetrics.peakSharePct}%)`}
+              </span>
+              <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold border border-slate-200 tabular-nums">
+                {language === 'id'
+                  ? `Di Luar Puncak ${formatCompactTime(weeklyRhythmMetrics.totalOffPeakMinutes, language)}`
+                  : `Off-Peak ${formatCompactTime(weeklyRhythmMetrics.totalOffPeakMinutes, language)}`}
+              </span>
+              {weeklyRhythmMetrics.totalOutsideZoneMinutes > 0 && (
+                <span className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200 tabular-nums">
+                  {language === 'id'
+                    ? `Luar Jam Aktif ${formatCompactTime(weeklyRhythmMetrics.totalOutsideZoneMinutes, language)}`
+                    : `Outside Active ${formatCompactTime(weeklyRhythmMetrics.totalOutsideZoneMinutes, language)}`}
+                </span>
+              )}
+            </div>
+
+            {/* 7-Day Rhythm Stacked Bars (Peak vs Off-Peak + Daily Score) */}
+            <div className="grid grid-cols-7 gap-2 sm:gap-3 pt-3 pb-2 items-end h-44 border-b border-slate-100">
+              {weeklyRhythmMetrics.days.map((d) => {
+                const totalHeightPct =
+                  d.totalMinutes > 0
+                    ? Math.max(12, Math.round((d.totalMinutes / weeklyRhythmMetrics.maxDayMinutes) * 100))
+                    : 4;
+                const peakRatio = d.totalMinutes > 0 ? Math.round((d.peakMinutes / d.totalMinutes) * 100) : 0;
+
+                return (
+                  <div
+                    key={d.day}
+                    className="flex flex-col items-center gap-1.5 h-full justify-end"
+                    title={`${d.fullDayName}: ${
+                      d.alignmentScore !== null ? `${d.alignmentScore}%` : '-'
+                    } (${language === 'id' ? 'Puncak' : 'Peak'} ${formatCompactTime(d.peakMinutes, language)}, ${
+                      language === 'id' ? 'Lainnya' : 'Other'
+                    } ${formatCompactTime(d.offPeakMinutes, language)})`}
+                  >
+                    <span className="text-[10px] font-bold text-slate-600 tabular-nums">
+                      {d.alignmentScore !== null ? `${d.alignmentScore}%` : '-'}
+                    </span>
+                    <div
+                      className="w-full max-w-[32px] rounded-t-xl overflow-hidden flex flex-col justify-end bg-slate-100"
+                      style={{ height: `${totalHeightPct}%` }}
+                    >
+                      {d.offPeakMinutes > 0 && (
+                        <div
+                          className="w-full bg-slate-400/70 transition-all"
+                          style={{ height: `${100 - peakRatio}%` }}
+                        />
+                      )}
+                      {d.peakMinutes > 0 && (
+                        <div
+                          className="w-full bg-teal-500 transition-all"
+                          style={{ height: `${peakRatio}%` }}
+                        />
+                      )}
+                    </div>
+                    <span className="text-xs font-semibold text-slate-700">{d.day}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-3 overflow-x-auto pb-0.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-xs text-slate-500">
+              <span className="shrink-0 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-teal-500" />
+                {language === 'id' ? `Jam Puncak (${rhythmProfile.peakLabel})` : `Peak Hours (${rhythmProfile.peakLabel})`}
+              </span>
+              <span className="shrink-0 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+                {language === 'id' ? 'Di Luar Jam Puncak' : 'Off-Peak Hours'}
+              </span>
+            </div>
+          </div>
+
+          {/* 3. Weekly Category Allocation & Intensity Side-by-Side on Large Screens */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Weekly Category Allocation */}
+            <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      {language === 'id' ? 'Alokasi per Kategori' : 'Category Allocation'}
+                    </h3>
+                    <InfoTooltip
+                      align="left"
+                      label={language === 'id' ? 'Tentang alokasi per kategori mingguan' : 'About weekly category allocation'}
+                      text={
+                        language === 'id'
+                          ? 'Pembagian total waktu tugas berdasarkan kategori selama pekan terpilih beserta status zona waktunya.'
+                          : 'Breakdown of total task time across categories during the selected week with their time-zone mode.'
+                      }
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    {language === 'id' ? 'Proporsi waktu fokus per kategori pekan ini.' : 'Time share by category for this week.'}
+                  </p>
+                </div>
+                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                  {weeklyCategoryAllocation.length} {language === 'id' ? 'Kategori' : 'Categories'}
+                </span>
+              </div>
+
+              {weeklyCategoryAllocation.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                  {language === 'id'
+                    ? 'Belum ada alokasi kategori pada pekan ini.'
+                    : 'No category allocation recorded for this week.'}
+                </div>
+              ) : (
+                <>
+                  {/* Multi-Segment Category Bar */}
+                  <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden flex shadow-inner">
+                    {weeklyCategoryAllocation.map((cat) => (
+                      <div
+                        key={cat.name}
+                        className="h-full transition-all duration-500"
+                        style={{ width: `${cat.percentage}%`, backgroundColor: cat.colorHex }}
+                        title={`${cat.name}: ${cat.percentage}%`}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="space-y-3 pt-1">
+                    {weeklyCategoryAllocation.map((cat) => (
+                      <div key={cat.name} className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cat.colorHex }} />
+                            <span className="font-bold text-slate-800 truncate">{cat.name}</span>
+                            <span
+                              className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                                cat.scheduleWindow === 'outside_active_hours'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-blue-50 text-blue-700 border border-blue-200'
+                              }`}
+                            >
+                              {cat.scheduleWindow === 'outside_active_hours'
+                                ? (language === 'id' ? 'Luar Aktif' : 'Outside')
+                                : (language === 'id' ? 'Jam Aktif' : 'Active')}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 tabular-nums text-slate-600 shrink-0">
+                            <span>{cat.completedTasks}/{cat.totalTasks}</span>
+                            <span className="text-slate-300">•</span>
+                            <span className="font-semibold text-slate-700">
+                              {formatCompactTime(cat.minutes, language)}
+                            </span>
+                            <span className="font-bold text-slate-900">{cat.percentage}%</span>
+                          </div>
+                        </div>
+                        <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{ width: `${cat.percentage}%`, backgroundColor: cat.colorHex }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Task Intensity Breakdown Diagram */}
+            <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      {language === 'id' ? 'Distribusi Intensitas Tugas' : 'Task Intensity Breakdown'}
+                    </h3>
+                    <InfoTooltip
+                      align="left"
+                      label={language === 'id' ? 'Tentang distribusi intensitas tugas' : 'About task intensity breakdown'}
+                      text={
+                        language === 'id'
+                          ? 'Proporsi tugas berdasarkan intensitas fokus (Rendah, Sedang, Tinggi) agar beban mental tetap seimbang.'
+                          : 'Breakdown of tasks by focus intensity (Low, Medium, High) to keep your cognitive load balanced.'
+                      }
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    {language === 'id'
+                      ? 'Komposisi beban fokus sepanjang pekan.'
+                      : 'Cognitive load mix across the week.'}
+                  </p>
+                </div>
+                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                  {totalFocusTasksCount} {language === 'id' ? 'Tugas' : 'Tasks'}
+                </span>
+              </div>
+
+              {/* Multi-Segment Horizontal Stacked Bar */}
+              <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden flex shadow-inner">
+                <div
+                  className="h-full bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${lowPct}%` }}
+                  title={`Low: ${lowPct}%`}
+                />
+                <div
+                  className="h-full bg-sky-600 transition-all duration-500"
+                  style={{ width: `${medPct}%` }}
+                  title={`Medium: ${medPct}%`}
+                />
+                <div
+                  className="h-full bg-rose-500 transition-all duration-500"
+                  style={{ width: `${highPct}%` }}
+                  title={`High: ${highPct}%`}
+                />
+              </div>
+
+              {/* 3 Intensity Metric Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                {/* Low Intensity */}
+                <div className="p-3 rounded-xl bg-emerald-50/40 border border-emerald-200/80 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      <span>{language === 'id' ? 'Rendah' : 'Low'}</span>
+                    </span>
+                    <span className="text-base font-black text-emerald-900 tabular-nums">{lowPct}%</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-emerald-800/80 pt-1 border-t border-emerald-100">
+                    <span>{lowTasks.length} {language === 'id' ? 'tugas' : 'tasks'}</span>
+                    <span className="font-bold tabular-nums">{formatCompactTime(lowMinutes, language)}</span>
+                  </div>
+                </div>
+
+                {/* Medium Intensity */}
+                <div className="p-3 rounded-xl bg-sky-50/40 border border-sky-200/80 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-sky-800 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-sky-600 shrink-0" />
+                      <span>{language === 'id' ? 'Sedang' : 'Medium'}</span>
+                    </span>
+                    <span className="text-base font-black text-sky-900 tabular-nums">{medPct}%</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-sky-800/80 pt-1 border-t border-sky-100">
+                    <span>{mediumTasks.length} {language === 'id' ? 'tugas' : 'tasks'}</span>
+                    <span className="font-bold tabular-nums">{formatCompactTime(medMinutes, language)}</span>
+                  </div>
+                </div>
+
+                {/* High Intensity */}
+                <div className="p-3 rounded-xl bg-rose-50/40 border border-rose-200/80 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-rose-800 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                      <span>{language === 'id' ? 'Tinggi' : 'High'}</span>
+                    </span>
+                    <span className="text-base font-black text-rose-900 tabular-nums">{highPct}%</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-rose-800/80 pt-1 border-t border-rose-100">
+                    <span>{highTasks.length} {language === 'id' ? 'tugas' : 'tasks'}</span>
+                    <span className="font-bold tabular-nums">{formatCompactTime(highMinutes, language)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Weekly Completed Task History */}
+          <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {language === 'id' ? 'Riwayat Tugas Selesai' : 'Completed Task History'}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {selectedRange === 'lastWeek'
+                    ? (language === 'id' ? 'Catatan tugas yang dituntaskan pekan lalu.' : 'Tasks completed during last week.')
+                    : (language === 'id' ? 'Catatan tugas yang dituntaskan pekan ini.' : 'Tasks completed during this week.')}
+                </p>
+              </div>
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums shrink-0">
+                {completedTasks.length} {language === 'id' ? 'Selesai' : 'Done'}
               </span>
             </div>
 
-            {/* Multi-Segment Horizontal Stacked Bar */}
-            <div className="w-full h-3.5 rounded-full bg-slate-100 overflow-hidden flex shadow-inner">
-              <div
-                className="h-full bg-emerald-500 transition-all duration-500"
-                style={{ width: `${lowPct}%` }}
-                title={`Low: ${lowPct}%`}
-              />
-              <div
-                className="h-full bg-sky-600 transition-all duration-500"
-                style={{ width: `${medPct}%` }}
-                title={`Medium: ${medPct}%`}
-              />
-              <div
-                className="h-full bg-rose-500 transition-all duration-500"
-                style={{ width: `${highPct}%` }}
-                title={`High: ${highPct}%`}
-              />
-            </div>
-
-            {/* 3 Intensity Metric Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              {/* Low Intensity */}
-              <div className="p-3.5 rounded-xl bg-emerald-50/40 border border-emerald-200/80 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                    <span>{language === 'id' ? 'Fokus Rendah' : 'Low Focus'}</span>
-                  </span>
-                  <span className="text-lg font-black text-emerald-900 tabular-nums">{lowPct}%</span>
-                </div>
-                <div className="flex items-center justify-between text-xs text-emerald-800/80 pt-1 border-t border-emerald-100">
-                  <span className="font-medium">{lowTasks.length} {language === 'id' ? 'tugas' : 'tasks'}</span>
-                  <span className="font-bold tabular-nums">{formatDurationText(lowMinutes, language)}</span>
-                </div>
+            {sortedCompletedHistory.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                {language === 'id'
+                  ? 'Belum ada tugas selesai pada pekan terpilih.'
+                  : 'No completed tasks recorded in this week yet.'}
               </div>
-
-              {/* Medium Intensity */}
-              <div className="p-3.5 rounded-xl bg-sky-50/40 border border-sky-200/80 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-sky-800 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-sky-600 shrink-0" />
-                    <span>{language === 'id' ? 'Fokus Sedang' : 'Medium Focus'}</span>
-                  </span>
-                  <span className="text-lg font-black text-sky-900 tabular-nums">{medPct}%</span>
-                </div>
-                <div className="flex items-center justify-between text-xs text-sky-800/80 pt-1 border-t border-sky-100">
-                  <span className="font-medium">{mediumTasks.length} {language === 'id' ? 'tugas' : 'tasks'}</span>
-                  <span className="font-bold tabular-nums">{formatDurationText(medMinutes, language)}</span>
-                </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {sortedCompletedHistory.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor || '#2563EB' }} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800 truncate">{t.title}</div>
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                          <span className="truncate">{t.categoryName}</span>
+                          <span>•</span>
+                          <span className="tabular-nums shrink-0">{t.dateDisplay || '-'}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-emerald-700 tabular-nums shrink-0">
+                      {formatCompactTime(t.durationMinutes || 0, language)}
+                    </span>
+                  </div>
+                ))}
               </div>
-
-              {/* High Intensity */}
-              <div className="p-3.5 rounded-xl bg-rose-50/40 border border-rose-200/80 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-rose-800 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
-                    <span>{language === 'id' ? 'Fokus Tinggi' : 'High Focus'}</span>
-                  </span>
-                  <span className="text-lg font-black text-rose-900 tabular-nums">{highPct}%</span>
-                </div>
-                <div className="flex items-center justify-between text-xs text-rose-800/80 pt-1 border-t border-rose-100">
-                  <span className="font-medium">{highTasks.length} {language === 'id' ? 'tugas' : 'tasks'}</span>
-                  <span className="font-bold tabular-nums">{formatDurationText(highMinutes, language)}</span>
-                </div>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       </div>

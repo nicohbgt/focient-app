@@ -295,12 +295,92 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     assert.ok(settingsSource.includes('ContextPreservationDialog'), 'Settings must display confirmation dialog on unsaved section switches');
   });
 
+  it('keeps an already in-progress outside_active_hours task at its start time instead of shifting it forward by 10 minutes', () => {
+    const analysis = generateEnergyAlignedSchedule(
+      [
+        makeTask({
+          id: 't-in-progress',
+          title: 'Main Software Inc',
+          categoryName: 'Personal',
+          focusType: 'Medium',
+          priority: 'normal',
+          energyLevel: 'medium',
+          startHourDisplay: '20:00',
+          durationMinutes: 120,
+        }),
+      ],
+      {
+        rhythm: 'Steady Pacer',
+        schedulingStyle: 'Structured',
+        workHourStart: '08:00',
+        workHourEnd: '17:00',
+        quietHourStart: '',
+        quietHourEnd: '',
+        quietHourEnabled: false,
+        language: 'id',
+        isToday: true,
+        currentTimeMinutes: 20 * 60 + 8, // 20:08 — task 20:00-22:00 is currently in progress
+        categoryWindows: {
+          personal: 'outside_active_hours',
+        },
+      }
+    );
+
+    assert.equal(analysis.proposals.length, 1);
+    assert.equal(analysis.proposals[0].proposedStart, '20:00');
+    assert.equal(analysis.proposals[0].changed, false);
+    assert.equal(analysis.changedProposals.length, 0);
+  });
+
+  it('enforces 5-tab mobile bottom navigation, horizontal scrollable chip strips, Dashboard visibility/history, and richer weekly Insights', () => {
+    const shellSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/components/MainAppShell.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(shellSource.includes('grid grid-cols-5'), 'Mobile bottom navigation must use standard 5-column tab grid');
+    assert.ok(shellSource.includes('bottom-[84px]'), 'Mobile Add Task CTA must float cleanly above the 5-tab navigation bar');
+    const navMatch = shellSource.match(/<nav[\s\S]*?aria-label="Mobile Navigation"[\s\S]*?<\/nav>/);
+    assert.ok(navMatch, 'Mobile Navigation element must exist');
+    const navLinkCount = (navMatch[0].match(/<Link\b/g) || []).length;
+    const navButtonCount = (navMatch[0].match(/<button\b/g) || []).length;
+    assert.equal(navLinkCount, 5, 'Mobile bottom navigation bar must have exactly 5 destination tabs');
+    assert.equal(navButtonCount, 0, 'Mobile bottom navigation bar must not cram a 6th button inside the tab row');
+
+    const step1Source = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/onboarding/Step1WorkspaceScreen.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.equal(step1Source.includes('flex flex-wrap items-center gap-2'), false, 'Step1 categories must scroll horizontally instead of wrapping unevenly');
+    assert.ok(step1Source.includes('overflow-x-auto pb-2 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap'));
+
+    const dashSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/dashboard/DashboardScreen.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(dashSource.includes('Riwayat Selesai'), 'Dashboard must surface completed task history visibility');
+    assert.ok(dashSource.includes('timelineTab'), 'Dashboard timeline must provide Today / Completed History switcher');
+
+    const insightsSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/insights/InsightsScreen.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(insightsSource.includes('Ritme Energi Mingguan'), 'Insights must include Weekly Energy Rhythm visualization');
+    assert.ok(insightsSource.includes('Alokasi per Kategori'), 'Insights must include Weekly Category Allocation visualization');
+    assert.ok(insightsSource.includes('Riwayat Tugas Selesai'), 'Insights must include Weekly Completed Task History');
+  });
+
   it('contains zero em-dash AI slop in user-facing web UI files', () => {
     const uiFiles = [
+      '../src/screens/components/MainAppShell.tsx',
       '../src/screens/dashboard/DashboardScreen.tsx',
+      '../src/screens/plan/TodayPlanScreen.tsx',
+      '../src/screens/insights/InsightsScreen.tsx',
       '../src/screens/settings/SettingsScreen.tsx',
       '../src/screens/settings/sections/CategoriesSection.tsx',
+      '../src/screens/settings/sections/RhythmCapacitySection.tsx',
+      '../src/screens/settings/sections/AppearanceSection.tsx',
       '../src/screens/onboarding/Step1WorkspaceScreen.tsx',
+      '../src/screens/onboarding/Step2RhythmScreen.tsx',
       '../src/screens/onboarding/Step3TimeScreen.tsx',
       '../src/screens/onboarding/Step4TaskScreen.tsx',
       '../src/screens/onboarding/Step5ReviewScreen.tsx',

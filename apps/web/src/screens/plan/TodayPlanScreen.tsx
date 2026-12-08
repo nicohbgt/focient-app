@@ -532,7 +532,7 @@ export const TodayPlanScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 3: Daily Energy Rhythm Auto-Scheduler & Adaptive Rebalancer */}
+      {/* Section 3: Daily Energy Rhythm Auto-Scheduler & Adaptive Rebalancer (Decluttered & Scannable) */}
       <div
         className={`p-5 sm:p-6 rounded-2xl border shadow-sm space-y-4 ${
           energyAnalysis.needsOptimization
@@ -540,9 +540,9 @@ export const TodayPlanScreen: React.FC = () => {
             : 'bg-white border-slate-200'
         }`}
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 {language === 'id'
                   ? 'Penjadwalan Ritme Energi'
@@ -553,99 +553,64 @@ export const TodayPlanScreen: React.FC = () => {
                 label={language === 'id' ? 'Cara kerja penjadwalan ritme energi' : 'How energy rhythm scheduling works'}
                 text={
                   language === 'id'
-                    ? 'Menata urutan tugas berdasarkan Ritme Energi, Gaya Penjadwalan, Jam Kerja, dan Jam Tenang Anda. Tugas intensitas tinggi didahulukan di jam puncak; tugas ringan ditempatkan di luar jam puncak atau disarankan digeser jika melewati batas jam kerja.'
-                    : 'Arranges tasks using your Energy Rhythm, Scheduling Style, Work Hours, and Quiet Hours. High-focus tasks take peak hours while overflow lighter tasks are flagged for deferral.'
+                    ? 'Menata tugas berdasarkan Ritme Energi, zona kategori (Jam Aktif dan Luar Jam Aktif), serta Jam Tenang Anda.'
+                    : 'Arranges tasks using your Energy Rhythm, category time zones (Active and Outside Active Hours), and Quiet Hours.'
                 }
               />
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-                {activeRhythmLabel} ({energyAnalysis.rhythmProfile.peakLabel})
-              </span>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                {energyAnalysis.schedulingStyle === 'Flexible'
-                  ? (language === 'id' ? 'Fleksibel' : 'Flexible')
-                  : (language === 'id' ? 'Terstruktur' : 'Structured')}
-              </span>
             </div>
-            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+            <p className="text-xs text-slate-600 leading-relaxed">
               {energyAnalysis.summary}
             </p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-slate-500 tabular-nums">
-              <span>
-                {language === 'id' ? 'Jam Aktif:' : 'Active Hours:'}{' '}
-                <strong className="text-slate-700">{activeWorkStart} - {activeWorkEnd}</strong>
-              </span>
-              {(() => {
-                const ws = parseTime24ToMinutes(activeWorkStart);
-                const we = parseTime24ToMinutes(activeWorkEnd);
-                const qs = quietHourEnabled ? parseTime24ToMinutes(activeQuietStart) : null;
-                const qe = quietHourEnabled ? parseTime24ToMinutes(activeQuietEnd) : null;
-                const gaps: string[] = [];
-                if (ws !== null && we !== null) {
-                  if (quietHourEnabled && qs !== null && qe !== null && qs > qe) {
-                    if (qe < ws) gaps.push(`${activeQuietEnd} - ${activeWorkStart}`);
-                    if (we < qs) gaps.push(`${activeWorkEnd} - ${activeQuietStart}`);
-                  } else if (!quietHourEnabled) {
-                    if (ws > 0) gaps.push(`00:00 - ${activeWorkStart}`);
-                    if (we < 1440) gaps.push(`${activeWorkEnd} - 23:59`);
-                  }
-                }
-                if (gaps.length === 0) return null;
-                return (
-                  <>
-                    <span>•</span>
-                    <span>
-                      {language === 'id' ? 'Celah Luar Jam Aktif:' : 'Outside-Active Gaps:'}{' '}
-                      <strong className="text-emerald-700">{gaps.join(' & ')}</strong>
-                    </span>
-                  </>
-                );
-              })()}
-              <span>•</span>
-              <span>
-                {language === 'id' ? 'Jam Tenang:' : 'Quiet Hours:'}{' '}
-                <strong className="text-slate-700">
-                  {quietHourEnabled
-                    ? `${activeQuietStart} - ${activeQuietEnd}`
-                    : (language === 'id' ? 'Nonaktif' : 'Off')}
-                </strong>
-              </span>
-              <span>•</span>
-              <span>
-                {language === 'id' ? 'Jeda Bawaan:' : 'Default Break:'}{' '}
-                <strong className="text-slate-700">
-                  {configuredRest} {language === 'id' ? 'menit' : 'min'}
-                </strong>
-              </span>
-            </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0 self-start sm:self-center">
-            <div className="text-right">
-              <span className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
-                {language === 'id' ? 'Skor Ritme' : 'Rhythm Score'}
+          <div className="text-right shrink-0">
+            <span className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+              {language === 'id' ? 'Skor Ritme' : 'Rhythm Score'}
+            </span>
+            <div className="text-sm font-extrabold tabular-nums text-slate-900 flex items-center gap-1 justify-end">
+              <span
+                className={
+                  energyAnalysis.currentAlignmentScore >= 85
+                    ? 'text-emerald-700'
+                    : energyAnalysis.currentAlignmentScore >= 60
+                    ? 'text-blue-700'
+                    : 'text-amber-700'
+                }
+              >
+                {energyAnalysis.currentAlignmentScore}%
               </span>
-              <div className="text-sm font-extrabold tabular-nums text-slate-900 flex items-center gap-1 justify-end">
-                <span
-                  className={
-                    energyAnalysis.currentAlignmentScore >= 85
-                      ? 'text-emerald-700'
-                      : energyAnalysis.currentAlignmentScore >= 60
-                      ? 'text-blue-700'
-                      : 'text-amber-700'
-                  }
-                >
-                  {energyAnalysis.currentAlignmentScore}%
-                </span>
-                {energyAnalysis.changedProposals.length > 0 &&
-                  energyAnalysis.projectedAlignmentScore > energyAnalysis.currentAlignmentScore && (
-                    <>
-                      <span className="text-slate-400">→</span>
-                      <span className="text-emerald-700">{energyAnalysis.projectedAlignmentScore}%</span>
-                    </>
-                  )}
-              </div>
+              {energyAnalysis.changedProposals.length > 0 &&
+                energyAnalysis.projectedAlignmentScore > energyAnalysis.currentAlignmentScore && (
+                  <>
+                    <span className="text-slate-400">→</span>
+                    <span className="text-emerald-700">{energyAnalysis.projectedAlignmentScore}%</span>
+                  </>
+                )}
             </div>
           </div>
+        </div>
+
+        {/* Clean Single-Row Horizontal Scrollable Spec Chips (replaces dense 4-part dot-separated text line) */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-[11px] tabular-nums">
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 font-semibold">
+            {activeRhythmLabel} • {energyAnalysis.rhythmProfile.peakLabel}
+          </span>
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
+            {energyAnalysis.schedulingStyle === 'Flexible'
+              ? (language === 'id' ? 'Fleksibel' : 'Flexible')
+              : (language === 'id' ? 'Terstruktur' : 'Structured')}
+          </span>
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-semibold">
+            {language === 'id' ? `Jam Aktif ${activeWorkStart} - ${activeWorkEnd}` : `Active ${activeWorkStart} - ${activeWorkEnd}`}
+          </span>
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-slate-200 font-medium">
+            {quietHourEnabled
+              ? (language === 'id' ? `Jam Tenang ${activeQuietStart} - ${activeQuietEnd}` : `Quiet ${activeQuietStart} - ${activeQuietEnd}`)
+              : (language === 'id' ? 'Jam Tenang Nonaktif' : 'Quiet Off')}
+          </span>
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-slate-200 font-medium">
+            {language === 'id' ? `Jeda ${configuredRest} mnt` : `${configuredRest}m Break`}
+          </span>
         </div>
 
         {/* Preview of Auto-Generated Energy-Aligned Schedule Shifts */}
@@ -657,49 +622,36 @@ export const TodayPlanScreen: React.FC = () => {
             ).map((prop) => (
               <div
                 key={prop.taskId}
-                className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                className="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
               >
                 <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 overflow-x-auto scrollbar-none no-scrollbar whitespace-nowrap">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: prop.categoryColor }}
                     />
                     <span className="font-bold text-slate-900 truncate">{prop.title}</span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">
+                    <span
+                      className={`shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        prop.proposedDateOffsetDays === 1
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : prop.categoryWindow === 'outside_active_hours'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-blue-50 text-blue-700 border border-blue-200'
+                      }`}
+                    >
+                      {prop.proposedDateOffsetDays === 1
+                        ? (language === 'id' ? 'Besok' : 'Tomorrow')
+                        : prop.categoryWindow === 'outside_active_hours'
+                        ? (language === 'id' ? 'Luar Jam Aktif' : 'Outside Active')
+                        : (language === 'id' ? 'Jam Aktif' : 'Active Hours')}
+                    </span>
+                    <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
                       {prop.focusType === 'High' || prop.focusType === 'Deep Focus'
                         ? (language === 'id' ? 'Tinggi' : 'High')
                         : prop.focusType === 'Low' || prop.focusType === 'Light'
                         ? (language === 'id' ? 'Rendah' : 'Low')
                         : (language === 'id' ? 'Sedang' : 'Medium')}
-                    </span>
-                    <span
-                      className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${
-                        prop.categoryWindow === 'outside_active_hours'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {prop.categoryWindow === 'outside_active_hours'
-                        ? (language === 'id' ? 'Di Luar Jam Aktif' : 'Outside Active Hours')
-                        : (language === 'id' ? 'Jam Aktif' : 'Active Hours')}
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                        prop.priorityAction === 'prioritized'
-                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                          : prop.priorityAction === 'deferred'
-                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {prop.priorityAction === 'prioritized'
-                        ? (language === 'id' ? 'Didahulukan' : 'Prioritized')
-                        : prop.priorityAction === 'deferred'
-                        ? prop.proposedDateOffsetDays === 1
-                          ? (language === 'id' ? 'Digeser ke Besok' : 'Moved to Tomorrow')
-                          : (language === 'id' ? 'Disarankan Digeser' : 'Move for Later')
-                        : (language === 'id' ? 'Diseimbangkan' : 'Balanced')}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-snug">{prop.reason}</p>
