@@ -160,8 +160,8 @@ export const Step3TimeScreen: React.FC = () => {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="min-w-0">
                 <span className="block text-[11px] font-semibold text-slate-600 mb-1">
                   {language === 'id' ? 'Mulai Kerja' : 'Start Time'}
                 </span>
@@ -177,7 +177,7 @@ export const Step3TimeScreen: React.FC = () => {
                 />
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <span className="block text-[11px] font-semibold text-slate-600 mb-1">
                   {language === 'id' ? 'Selesai Kerja' : 'End Time'}
                 </span>
@@ -251,8 +251,8 @@ export const Step3TimeScreen: React.FC = () => {
 
             {quietEnabled && (
               <div className="space-y-3 pt-1 animate-fade-in">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="min-w-0">
                     <span className="block text-[11px] font-semibold text-slate-600 mb-1">
                       {language === 'id' ? 'Mulai Jam Tenang' : 'Quiet Start Time'}
                     </span>
@@ -268,7 +268,7 @@ export const Step3TimeScreen: React.FC = () => {
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <span className="block text-[11px] font-semibold text-slate-600 mb-1">
                       {language === 'id' ? 'Selesai Jam Tenang' : 'Quiet End Time'}
                     </span>

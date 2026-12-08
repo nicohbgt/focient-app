@@ -759,8 +759,8 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-24 md:pb-12 animate-fade-in max-w-6xl mx-auto w-full font-sans">
-      {/* Sticky Header Bar (stays visible across all sections when unsaved changes exist) */}
-      <div className="sticky top-14 md:top-16 z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 backdrop-blur-xs p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+      {/* Static Workspace Settings Header Bar (scrolls naturally with page) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
             {language === 'id' ? 'Pengaturan Ruang Kerja' : 'Workspace Settings'}
@@ -819,8 +819,8 @@ export const SettingsScreen: React.FC = () => {
       </div>
 
       {/* Sub-nav Navigation: Horizontal scrollable pills on Mobile (< md), vertical sidebar on Desktop (>= md) */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="md:col-span-1 flex flex-row md:flex-col gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-2 md:pb-0 touch-pan-x">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 min-w-0">
+        <div className="md:col-span-1 min-w-0 flex flex-row md:flex-col gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-2 md:pb-0 touch-pan-x">
           <button
             type="button"
             onClick={() => handleSectionSelect('profile')}
@@ -895,7 +895,7 @@ export const SettingsScreen: React.FC = () => {
         </div>
 
         {/* Right Content Panel */}
-        <div className="md:col-span-3 space-y-6">
+        <div className="md:col-span-3 min-w-0 space-y-6">
           {/* ---------------- SECTION 1: PROFIL PENGGUNA ---------------- */}
           {activeSection === 'profile' && (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">

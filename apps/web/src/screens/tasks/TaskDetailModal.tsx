@@ -391,10 +391,10 @@ export const TaskDetailModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* Date & Start Hour */}
+              {/* Date & Start Hour (1 field per row on mobile, 2 cols on sm+) */}
               {!editIsBacklog ? (
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="min-w-0">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {language === 'id' ? 'Tanggal *' : 'Date *'}
                     </label>
@@ -405,7 +405,7 @@ export const TaskDetailModal: React.FC = () => {
                       size="lg"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
                     </label>

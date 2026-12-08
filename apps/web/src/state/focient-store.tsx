@@ -23,6 +23,7 @@ import {
 import { calculateDailyCapacityMetrics } from '../lib/capacity-calculator';
 import {
   AutoScheduleProposalItem,
+  findOptimalScheduleSlot,
   suggestOptimalSlotForTask,
 } from '../lib/energy-scheduler';
 import { enforceTop3QuotaForDate } from '../lib/top3-priority';
@@ -1207,6 +1208,13 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             if (data.user.restTimePerTask !== undefined) setRestMinutesPerTask(data.user.restTimePerTask);
             if (quietStart) setQuietHourStart(quietStart);
             if (quietEnd) setQuietHourEnd(quietEnd);
+            const hasValidQuietRange =
+              Boolean(quietStart && quietEnd && quietStart !== quietEnd && !(quietStart === '00:00' && quietEnd === '00:00'));
+            setQuietHourEnabled(
+              data.user.quietHourEnabled !== undefined
+                ? Boolean(data.user.quietHourEnabled) && hasValidQuietRange
+                : hasValidQuietRange
+            );
             if (Array.isArray(data.categories) && data.categories.length > 0) {
               setCategories(mapRawCategories(data.categories as RawCategoryPayload[]));
             }
@@ -1281,12 +1289,19 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         if (resolvedQuietStart) {
           setQuietHourStart(resolvedQuietStart);
           optimisticUserPatch.quietHourStart = resolvedQuietStart;
-          optimisticUserPatch.quietHourEnabled = true;
         }
         if (resolvedQuietEnd) {
           setQuietHourEnd(resolvedQuietEnd);
           optimisticUserPatch.quietHourEnd = resolvedQuietEnd;
-          optimisticUserPatch.quietHourEnabled = true;
+        }
+        if (resolvedQuietStart || resolvedQuietEnd) {
+          const nextQStart = resolvedQuietStart || quietHourStart || user?.quietHourStart || '';
+          const nextQEnd = resolvedQuietEnd || quietHourEnd || user?.quietHourEnd || '';
+          const shouldEnableQuiet = Boolean(
+            nextQStart && nextQEnd && nextQStart !== nextQEnd && !(nextQStart === '00:00' && nextQEnd === '00:00')
+          );
+          setQuietHourEnabled(shouldEnableQuiet);
+          optimisticUserPatch.quietHourEnabled = shouldEnableQuiet;
         }
         const incomingPrefs = newSettings.preferences;
         if (incomingPrefs) {
@@ -3428,44 +3443,65 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     [tasks, user?.workingRhythm, selectedRhythm, language, showToast]
   );
 
-  const suggestOptimalTaskSlot = useCallback(
+  const suggestOptimalScheduleSlot = useCallback(
     (
       durationMinutes: number,
       focusType?: FocusType | null,
       targetDateStr?: string,
       restMinutes?: number,
-      scheduleWindow?: CategoryScheduleWindow
-    ): string => {
+      scheduleWindow?: CategoryScheduleWindow,
+      excludeTaskId?: string | null
+    ): { startTime: string; dateISO: string; shiftedDays: number; found: boolean } => {
       const now = new Date();
-      const todayISO = normalizeToISODate(formatCurrentDate(now, 'en'));
-      const targetISO = normalizeToISODate(targetDateStr || formatCurrentDate(now, 'en'));
+      const formatLocalISO = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const todayISO = formatLocalISO(now);
+      const rawISO = targetDateStr ? normalizeToISODate(targetDateStr) : '';
+      const targetISO = /^\d{4}-\d{2}-\d{2}$/.test(rawISO) ? rawISO : todayISO;
       const isTargetToday = targetISO === todayISO;
       const currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
-      const sameDayTasks = tasks.filter(
-        (t) => !t.isBacklog && t.status !== 'completed' && normalizeToISODate(t.dateDisplay) === targetISO
-      );
 
-      return suggestOptimalSlotForTask(
+      const resolvedQStart = quietHourStart || user?.quietHourStart || '';
+      const resolvedQEnd = quietHourEnd || user?.quietHourEnd || '';
+      const hasValidQuietRange = Boolean(
+        resolvedQStart &&
+          resolvedQEnd &&
+          resolvedQStart !== resolvedQEnd &&
+          !(resolvedQStart === '00:00' && resolvedQEnd === '00:00')
+      );
+      const effectiveQuietEnabled = hasValidQuietRange && (quietHourEnabled || user?.quietHourEnabled !== false);
+
+      return findOptimalScheduleSlot(
         {
           durationMinutes: durationMinutes || 30,
           focusType: focusType || 'Medium',
           restMinutes: restMinutes ?? (restMinutesPerTask || user?.restTimePerTask || 10),
           scheduleWindow,
+          excludeTaskId,
         },
-        sameDayTasks,
+        (checkDate: Date) =>
+          tasks.filter(
+            (t) =>
+              !t.isBacklog &&
+              t.status !== 'completed' &&
+              (!excludeTaskId || t.id !== excludeTaskId) &&
+              isTaskOnDate(t.dateDisplay, checkDate, t)
+          ),
+        targetISO,
         {
           rhythm: user?.workingRhythm || selectedRhythm || 'Steady Pacer',
           schedulingStyle: user?.schedulingStyle || selectedStyle || 'Structured',
           workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
           workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
-          quietHourStart: quietHourStart || user?.quietHourStart || '',
-          quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
-          quietHourEnabled,
+          quietHourStart: resolvedQStart,
+          quietHourEnd: resolvedQEnd,
+          quietHourEnabled: effectiveQuietEnabled,
           defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
           language,
           isToday: isTargetToday,
-          currentTimeMinutes: isTargetToday ? currentTimeMinutes : null,
-        }
+          currentTimeMinutes,
+        },
+        7
       );
     },
     [
@@ -3479,6 +3515,102 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       user?.restTimePerTask,
       user?.quietHourStart,
       user?.quietHourEnd,
+      user?.quietHourEnabled,
+      selectedRhythm,
+      selectedStyle,
+      startHour,
+      endHour,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      restMinutesPerTask,
+      language,
+    ]
+  );
+
+  const suggestOptimalTaskSlot = useCallback(
+    (
+      durationMinutes: number,
+      focusType?: FocusType | null,
+      targetDateStr?: string,
+      restMinutes?: number,
+      scheduleWindow?: CategoryScheduleWindow,
+      excludeTaskId?: string | null
+    ): string => {
+      const rec = suggestOptimalScheduleSlot(
+        durationMinutes,
+        focusType,
+        targetDateStr,
+        restMinutes,
+        scheduleWindow,
+        excludeTaskId
+      );
+      if (rec.found && rec.startTime) {
+        return rec.startTime;
+      }
+
+      // Safe fallback keeping backward compatibility without ever violating Quiet Hours
+      const now = new Date();
+      const formatLocalISO = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const todayISO = formatLocalISO(now);
+      const rawISO = targetDateStr ? normalizeToISODate(targetDateStr) : '';
+      const targetISO = /^\d{4}-\d{2}-\d{2}$/.test(rawISO) ? rawISO : todayISO;
+      const targetDateObj = new Date(`${targetISO}T00:00:00`);
+      const sameDayTasks = tasks.filter(
+        (t) =>
+          !t.isBacklog &&
+          t.status !== 'completed' &&
+          (!excludeTaskId || t.id !== excludeTaskId) &&
+          isTaskOnDate(t.dateDisplay, targetDateObj, t)
+      );
+      const resolvedQStart = quietHourStart || user?.quietHourStart || '';
+      const resolvedQEnd = quietHourEnd || user?.quietHourEnd || '';
+      const effectiveQuietEnabled = Boolean(
+        resolvedQStart &&
+          resolvedQEnd &&
+          resolvedQStart !== resolvedQEnd &&
+          !(resolvedQStart === '00:00' && resolvedQEnd === '00:00') &&
+          (quietHourEnabled || user?.quietHourEnabled !== false)
+      );
+
+      return suggestOptimalSlotForTask(
+        {
+          durationMinutes: durationMinutes || 30,
+          focusType: focusType || 'Medium',
+          restMinutes: restMinutes ?? (restMinutesPerTask || user?.restTimePerTask || 10),
+          scheduleWindow,
+          excludeTaskId,
+        },
+        sameDayTasks,
+        {
+          rhythm: user?.workingRhythm || selectedRhythm || 'Steady Pacer',
+          schedulingStyle: user?.schedulingStyle || selectedStyle || 'Structured',
+          workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
+          workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+          quietHourStart: resolvedQStart,
+          quietHourEnd: resolvedQEnd,
+          quietHourEnabled: effectiveQuietEnabled,
+          defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
+          language,
+          isToday: targetISO === todayISO,
+          currentTimeMinutes: targetISO === todayISO ? now.getHours() * 60 + now.getMinutes() : null,
+        }
+      );
+    },
+    [
+      suggestOptimalScheduleSlot,
+      tasks,
+      user?.workingRhythm,
+      user?.schedulingStyle,
+      user?.workHourStart,
+      user?.startWorkTime,
+      user?.workHourEnd,
+      user?.endWorkTime,
+      user?.restTimePerTask,
+      user?.quietHourStart,
+      user?.quietHourEnd,
+      user?.quietHourEnabled,
       selectedRhythm,
       selectedStyle,
       startHour,
@@ -3542,17 +3674,40 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           ? backlogItem.restMinutes
           : userRestPref;
 
-      const targetDate = targetTime.includes('Tomorrow') || targetTime.includes('Besok')
-        ? formatCurrentDate(new Date(Date.now() + 86400000), language)
-        : formatCurrentDate(new Date(), language);
+      const matchedCat = categories.find(
+        (c) => c.name.trim().toLowerCase() === (backlogItem.categoryName || '').trim().toLowerCase()
+      );
+      const backlogWindow = resolveCategoryScheduleWindow(matchedCat);
+      const baseDateObj =
+        targetTime.includes('Tomorrow') || targetTime.includes('Besok')
+          ? new Date(Date.now() + 86400000)
+          : new Date();
+      const baseDateISO = `${baseDateObj.getFullYear()}-${String(baseDateObj.getMonth() + 1).padStart(2, '0')}-${String(baseDateObj.getDate()).padStart(2, '0')}`;
 
-      // Use real Daily Energy Rhythm & collision-free slot engine
-      const slotHour = suggestOptimalTaskSlot(
+      // Use real Daily Energy Rhythm, 3-zone category window, Quiet Hours & collision-free slot engine
+      const slotRec = suggestOptimalScheduleSlot(
         backlogItem.durationMinutes || 30,
         backlogItem.focusType,
-        targetDate,
-        taskRestBuffer
+        baseDateISO,
+        taskRestBuffer,
+        backlogWindow,
+        fromTask?.id
       );
+      const resolvedDateObj = slotRec.found && /^\d{4}-\d{2}-\d{2}$/.test(slotRec.dateISO)
+        ? new Date(`${slotRec.dateISO}T00:00:00`)
+        : baseDateObj;
+      const targetDate = formatCurrentDate(resolvedDateObj, language);
+      const slotHour =
+        slotRec.found && slotRec.startTime
+          ? slotRec.startTime
+          : suggestOptimalTaskSlot(
+              backlogItem.durationMinutes || 30,
+              backlogItem.focusType,
+              baseDateISO,
+              taskRestBuffer,
+              backlogWindow,
+              fromTask?.id
+            );
 
       if (fromTask) {
         const updatedTask: MobileTask = {
@@ -4403,6 +4558,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       rescheduleOverloadedTasks,
       applyAutoSchedule,
       suggestOptimalTaskSlot,
+      suggestOptimalScheduleSlot,
       keepCurrentSchedule,
       scheduleBacklogTask,
 
@@ -4527,6 +4683,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       quietHourEnabled,
       restMinutesPerTask,
       tasks,
+      suggestOptimalTaskSlot,
+      suggestOptimalScheduleSlot,
       selectedCalendarDay,
       selectedDateTitle,
       selectedTaskForDetail,

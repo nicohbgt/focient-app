@@ -590,26 +590,18 @@ export const TodayPlanScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Clean Single-Row Horizontal Scrollable Spec Chips (replaces dense 4-part dot-separated text line) */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-[11px] tabular-nums">
+        {/* Clean Minimal Spec Strip (Max 3 high-signal chips per Hick's & Miller's Law) */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-[11px] tabular-nums">
           <span className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 font-semibold">
-            {activeRhythmLabel} • {energyAnalysis.rhythmProfile.peakLabel}
-          </span>
-          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
-            {energyAnalysis.schedulingStyle === 'Flexible'
-              ? (language === 'id' ? 'Fleksibel' : 'Flexible')
-              : (language === 'id' ? 'Terstruktur' : 'Structured')}
+            {activeRhythmLabel} ({energyAnalysis.rhythmProfile.peakLabel})
           </span>
           <span className="shrink-0 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-semibold">
             {language === 'id' ? `Jam Aktif ${activeWorkStart} - ${activeWorkEnd}` : `Active ${activeWorkStart} - ${activeWorkEnd}`}
           </span>
-          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-slate-200 font-medium">
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 font-medium">
             {quietHourEnabled
               ? (language === 'id' ? `Jam Tenang ${activeQuietStart} - ${activeQuietEnd}` : `Quiet ${activeQuietStart} - ${activeQuietEnd}`)
-              : (language === 'id' ? 'Jam Tenang Nonaktif' : 'Quiet Off')}
-          </span>
-          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-slate-200 font-medium">
-            {language === 'id' ? `Jeda ${configuredRest} mnt` : `${configuredRest}m Break`}
+              : `${energyAnalysis.schedulingStyle === 'Flexible' ? (language === 'id' ? 'Fleksibel' : 'Flexible') : (language === 'id' ? 'Terstruktur' : 'Structured')} • ${language === 'id' ? `Jeda ${configuredRest}m` : `${configuredRest}m Break`}`}
           </span>
         </div>
 

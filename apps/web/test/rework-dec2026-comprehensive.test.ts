@@ -189,11 +189,11 @@ describe('FoCient Dec 2026 Rework Comprehensive Verification Suite', () => {
     assert.equal(appleDims.width, 180);
     assert.equal(appleDims.height, 180);
 
-    // Verify MainAppShell provides direct <Link href="/settings"> in mobile header AND mobile bottom nav
+    // Verify MainAppShell provides direct <Link href="/settings"> on desktop header & Instagram-style avatar tab in mobile bottom nav
     const shellPath = fileURLToPath(new URL('../src/screens/components/MainAppShell.tsx', import.meta.url));
     const shellCode = fs.readFileSync(shellPath, 'utf8');
     const settingsLinks = (shellCode.match(/href="\/settings"/g) || []).length;
-    assert.ok(settingsLinks >= 3, `MainAppShell must provide /settings Links across desktop, mobile header & mobile bottom nav (found ${settingsLinks})`);
+    assert.ok(settingsLinks >= 2, `MainAppShell must provide /settings Links across desktop header & mobile bottom nav (found ${settingsLinks})`);
     assert.ok(shellCode.includes('registerRouteNavigator'), 'MainAppShell must register Next.js router with store safeNavigate');
   });
 

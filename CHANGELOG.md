@@ -4,6 +4,14 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-08 (UX & Mobile Polish)] — Perbaikan Logika Pilih Jam Terbaik, Layout Responsif Mobile, dan Avatar Navigasi ala Instagram
+- **Perbaikan "Pilih Jam Terbaik" (`energy-scheduler.ts`, `focient-store.tsx`, `AddTaskModal.tsx`, `DashboardScreen.tsx`):** Menambahkan `findOptimalScheduleSlot` yang secara ketat menghormati 3 zona waktu (*Jam Aktif*, *Luar Jam Aktif*, *Jam Tenang*), seluruh jadwal aktif maupun berulang pengguna (`isTaskOnDate`), menyinkronkan status `quietHourEnabled` saat memuat/menyimpan Pengaturan, tidak pernah mengusulkan slot Jam Tenang atau bentrok, dan otomatis menggeser ke tanggal berikutnya (mis. besok) bila slot hari ini penuh/terlewat.
+- **Mobile Form 1 Input per Baris & Pengamanan Layout (`AddTaskModal.tsx`, `TaskDetailModal.tsx`, `DashboardScreen.tsx`, `Step3TimeScreen.tsx`, `Step4TaskScreen.tsx`, `RhythmCapacitySection.tsx`, `DatePickerField.tsx`, `TimePicker24.tsx`, `MainAppShell.tsx`):** Mengubah pasangan input tanggal/jam menjadi `grid-cols-1 sm:grid-cols-2`, mengunci lebar popover kalender & pemilih waktu agar tidak keluar viewport, serta menambahkan `min-w-0` dan `overflow-x-clip`.
+- **Perbaikan Pengaturan & Penyederhanaan Pill (`SettingsScreen.tsx`, `RhythmCapacitySection.tsx`, `CategoriesSection.tsx`, `DashboardScreen.tsx`, `TodayPlanScreen.tsx`):** Kartu header *Pengaturan Ruang Kerja* menjadi statis (tidak menggantung saat scroll), opsi *Jeda Istirahat Bawaan* menjadi strip scroll horizontal, 3 kartu zona kategori mobile dibatasi lebar ringkas (`w-[228px] max-w-[72vw]`), serta memangkas tumpukan pill berlebih pada *Beban Kerja Hari Ini* dan *Penjadwalan Ritme Energi*.
+- **Avatar Profil pada Tab Pengaturan Mobile (`MainAppShell.tsx`):** Memindahkan foto profil dari header mobile (sebelah notifikasi) menjadi ikon tab ke-5 (*Pengaturan*) di bottom navigation bar mengikuti pola Instagram.
+
+---
+
 ## [2026-12-08 (UX & Visual Refinement)] — Navigasi Mobile 5 Tab, Strip Horizontal, Visibilitas & Riwayat Tugas, Visualisasi Refleksi Mingguan
 - **Navigasi Mobile Standar 5 Tab + Thumb-Zone FAB (`MainAppShell.tsx`):** Merapikan bottom navigation bar responsif dari 6 item menjadi standar industri **5 tab simetris** (`Beranda`, `Rencana`, `Tugas`, `Refleksi`, `Pengaturan`) dengan target sentuh `52px` (*Fitts's Law*, *Jakob's Law*, *Hick's Law*, *Nielsen #4*) serta memindahkan CTA `+ Tambah Tugas` ke *Floating Action Button* di sudut kanan bawah; menghapus duplikasi ikon pengaturan di header mobile.
 - **List Horizontal Rapi & Scrollable per Section (`Step1WorkspaceScreen.tsx`, `Step5ReviewScreen.tsx`, `CategoriesSection.tsx`, `DashboardScreen.tsx`, `TodayPlanScreen.tsx`, `InsightsScreen.tsx`):** Mengganti seluruh kumpulan tag/chip/pill bertumpuk (`flex-wrap`) dengan strip horizontal 1 baris rapi yang hanya scroll di dalam section terkait (*Miller's Law*, *Nielsen #8*).

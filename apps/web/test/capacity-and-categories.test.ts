@@ -7,6 +7,7 @@ import {
   calculateFlexibleGapMinutes,
 } from '../src/lib/capacity-calculator.js';
 import {
+  findOptimalScheduleSlot,
   generateEnergyAlignedSchedule,
   getLocalizedRhythmLabel,
   suggestOptimalSlotForTask,
@@ -332,7 +333,69 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     assert.equal(analysis.changedProposals.length, 0);
   });
 
-  it('enforces 5-tab mobile bottom navigation, horizontal scrollable chip strips, Dashboard visibility/history, and richer weekly Insights', () => {
+  it('findOptimalScheduleSlot strictly avoids Quiet Hours, respects existing schedules, honors 3-zone boundaries, and rolls to tomorrow when today is full', () => {
+    // Active: 08:00-17:00, Quiet: 22:00-06:30, Current time: 21:28
+    // Existing task today: 20:00-22:00 (120m outside_active_hours)
+    // Candidate: 60m outside_active_hours -> today has ZERO free future slot (21:30-22:00 occupied, 22:00-06:30 quiet)
+    // Must NOT return Quiet Hours (22:00+), must NOT return Active Hours (09:00), must roll to TOMORROW 06:30!
+    const existingToday = [
+      makeTask({
+        id: 't-existing-tonight',
+        title: 'Main Software Inc',
+        categoryName: 'Personal',
+        startHourDisplay: '20:00',
+        durationMinutes: 120,
+        restMinutes: 10,
+      }),
+    ];
+    const existingTomorrow = [
+      makeTask({
+        id: 't-existing-tomorrow-am',
+        title: 'Morning Walk',
+        categoryName: 'Personal',
+        dateDisplay: '2026-12-09',
+        startHourDisplay: '06:30',
+        durationMinutes: 60,
+        restMinutes: 10,
+      }),
+    ];
+
+    const rec = findOptimalScheduleSlot(
+      {
+        durationMinutes: 60,
+        focusType: 'Medium',
+        restMinutes: 10,
+        scheduleWindow: 'outside_active_hours',
+      },
+      (date) => {
+        const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        if (iso === '2026-12-08') return existingToday;
+        if (iso === '2026-12-09') return existingTomorrow;
+        return [];
+      },
+      '2026-12-08',
+      {
+        rhythm: 'Steady Pacer',
+        schedulingStyle: 'Structured',
+        workHourStart: '08:00',
+        workHourEnd: '17:00',
+        quietHourStart: '22:00',
+        quietHourEnd: '06:30',
+        quietHourEnabled: true,
+        language: 'id',
+        isToday: true,
+        currentTimeMinutes: 21 * 60 + 28,
+      }
+    );
+
+    assert.equal(rec.found, true);
+    assert.equal(rec.shiftedDays, 1);
+    assert.equal(rec.dateISO, '2026-12-09');
+    // Tomorrow 06:30-07:40 is occupied by Morning Walk (only 20m left before 08:00), so a 60m outside-active task picks 17:00 (post-work gap, avoiding Active 08:00-17:00 and Quiet 22:00-06:30)!
+    assert.equal(rec.startTime, '17:00');
+  });
+
+  it('enforces 5-tab mobile bottom navigation, Instagram-style profile avatar tab, static Settings header, 1-row mobile inputs, and compact 3-zone cards', () => {
     const shellSource = fs.readFileSync(
       fileURLToPath(new URL('../src/screens/components/MainAppShell.tsx', import.meta.url)),
       'utf8'
@@ -340,6 +403,7 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     assert.ok(shellSource.includes('grid grid-cols-5 md:hidden'), 'Mobile bottom navigation must use standard 5-column grid and stay hidden on desktop (md:hidden)');
     assert.equal(shellSource.includes('focient-bottom-nav'), false, 'MainAppShell must not use .focient-bottom-nav display:flex rule that overrides md:hidden on desktop');
     assert.ok(shellSource.includes('flex md:hidden'), 'Mobile Add Task FAB must stay strictly hidden on desktop');
+    assert.ok(shellSource.includes('overflow-x-clip'), 'MainAppShell must clip accidental horizontal overflow');
     const componentsCss = fs.readFileSync(
       fileURLToPath(new URL('../src/components/components.css', import.meta.url)),
       'utf8'
@@ -352,6 +416,33 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     const navButtonCount = (navMatch[0].match(/<button\b/g) || []).length;
     assert.equal(navLinkCount, 5, 'Mobile bottom navigation bar must have exactly 5 destination tabs');
     assert.equal(navButtonCount, 0, 'Mobile bottom navigation bar must not cram a 6th button inside the tab row');
+    assert.ok(navMatch[0].includes('getAvatarInitial'), 'Mobile bottom nav Settings tab must display user profile picture / avatar (Instagram pattern)');
+
+    const settingsSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/settings/SettingsScreen.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.equal(settingsSource.includes('sticky top-14'), false, 'Workspace Settings header card must scroll statically with the page');
+
+    const rhythmSectionSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/settings/sections/RhythmCapacitySection.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.equal(rhythmSectionSource.includes('grid-cols-4 sm:grid-cols-7'), false, 'Default Rest Break options must scroll horizontally instead of stacking');
+    assert.ok(rhythmSectionSource.includes('grid-cols-1 sm:grid-cols-2'), 'Work & Quiet time pickers must stack 1 per row on mobile');
+
+    const categoriesSectionSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/settings/sections/CategoriesSection.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(categoriesSectionSource.includes('w-[228px] max-w-[72vw]'), '3-zone cards in Settings must use bounded compact mobile width');
+
+    const addModalSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/tasks/AddTaskModal.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(addModalSource.includes('grid-cols-1 sm:grid-cols-2'), 'AddTaskModal date & start hour must stack 1 box per row on mobile');
+    assert.ok(addModalSource.includes('suggestOptimalScheduleSlot'), 'AddTaskModal Pick Best Time must use full conflict/quiet-hour/zone-aware slot finder');
 
     const step1Source = fs.readFileSync(
       fileURLToPath(new URL('../src/screens/onboarding/Step1WorkspaceScreen.tsx', import.meta.url)),
@@ -364,7 +455,7 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
       fileURLToPath(new URL('../src/screens/dashboard/DashboardScreen.tsx', import.meta.url)),
       'utf8'
     );
-    assert.ok(dashSource.includes('Riwayat Selesai'), 'Dashboard must surface completed task history visibility');
+    assert.ok(dashSource.includes('Riwayat ('), 'Dashboard must surface completed task history visibility cleanly');
     assert.ok(dashSource.includes('timelineTab'), 'Dashboard timeline must provide Today / Completed History switcher');
 
     const insightsSource = fs.readFileSync(

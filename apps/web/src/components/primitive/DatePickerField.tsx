@@ -217,7 +217,7 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
         <div
           role="dialog"
           aria-label={language === 'id' ? 'Kalender Pemilih Tanggal' : 'Calendar Date Picker'}
-          className="absolute z-50 mt-2 left-0 w-80 sm:w-88 bg-white rounded-2xl border border-slate-200 shadow-md p-4 animate-scale-up"
+          className="absolute z-50 mt-2 left-0 w-full min-w-[260px] max-w-[min(21rem,calc(100vw-2rem))] bg-white rounded-2xl border border-slate-200 shadow-md p-3.5 sm:p-4 animate-scale-up"
         >
           {/* Calendar Header */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">

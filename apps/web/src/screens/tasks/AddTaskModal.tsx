@@ -35,6 +35,8 @@ export const AddTaskModal: React.FC = () => {
     updateTask,
     removeTask,
     suggestOptimalTaskSlot,
+    suggestOptimalScheduleSlot,
+    showToast,
     categories,
     startHour,
     restMinutesPerTask,
@@ -207,20 +209,31 @@ export const AddTaskModal: React.FC = () => {
 
         if (conflictingTask) {
           const selectedCatForSlot = categories.find((c) => c.name === selectedCategory);
-          const suggestedSlot = suggestOptimalTaskSlot(
-            duration || 30,
+          const rec = suggestOptimalScheduleSlot(
+            effectiveDuration,
             focusType,
             dateDisplay,
             needRestAfter ? restDuration : 0,
-            resolveCategoryScheduleWindow(selectedCatForSlot)
+            resolveCategoryScheduleWindow(selectedCatForSlot),
+            taskToEdit?.id
           );
 
-          setSuggestedTime(suggestedSlot);
-          setError(
-            language === 'id'
-              ? `Jadwal bentrok: Tugas "${conflictingTask.title}" sudah dijadwalkan pada jam ${conflictingTask.startHourDisplay}. Saran waktu: Kerjakan tugas ini pada jam ${suggestedSlot} (setelah jeda istirahat selesai).`
-              : `Schedule conflict: Task "${conflictingTask.title}" is already scheduled at ${conflictingTask.startHourDisplay}. Suggested time: Work on this task at ${suggestedSlot} (after the rest buffer).`
-          );
+          if (rec.found && rec.startTime) {
+            setSuggestedTime(rec.startTime);
+            const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
+            setError(
+              language === 'id'
+                ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Saran slot kosong: ${rec.startTime}${dateNote}.`
+                : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Suggested open slot: ${rec.startTime}${dateNote}.`
+            );
+          } else {
+            setSuggestedTime(null);
+            setError(
+              language === 'id'
+                ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Silakan pilih tanggal atau durasi lain.`
+                : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Please choose another date or duration.`
+            );
+          }
           return;
         }
       }
@@ -236,19 +249,30 @@ export const AddTaskModal: React.FC = () => {
       quietHourEnabled &&
       isTimeOverlappingQuietHours(normalizedStartHour, effectiveDuration, quietHourStart, quietHourEnd, quietHourEnabled)
     ) {
-      const suggestedSlot = suggestOptimalTaskSlot(
+      const rec = suggestOptimalScheduleSlot(
         effectiveDuration,
         focusType,
         dateDisplay,
         needRestAfter ? restDuration : 0,
-        resolveCategoryScheduleWindow(selectedCatObj)
+        resolveCategoryScheduleWindow(selectedCatObj),
+        taskToEdit?.id
       );
-      setSuggestedTime(suggestedSlot);
-      setError(
-        language === 'id'
-          ? `Jam ${normalizedStartHour} berada dalam rentang Jam Tenang (${quietHourStart} - ${quietHourEnd}) untuk istirahat. Saran waktu: Jadwalkan tugas setelah jam tenang pada jam ${suggestedSlot}.`
-          : `Time ${normalizedStartHour} falls within your configured Quiet Hours (${quietHourStart} - ${quietHourEnd}) reserved for rest. Suggested time: Schedule this task after quiet hours at ${suggestedSlot}.`
-      );
+      if (rec.found && rec.startTime) {
+        setSuggestedTime(rec.startTime);
+        const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
+        setError(
+          language === 'id'
+            ? `Jam ${normalizedStartHour} masuk Jam Tenang (${quietHourStart} - ${quietHourEnd}). Saran waktu bebas: ${rec.startTime}${dateNote}.`
+            : `Time ${normalizedStartHour} overlaps Quiet Hours (${quietHourStart} - ${quietHourEnd}). Suggested slot: ${rec.startTime}${dateNote}.`
+        );
+      } else {
+        setSuggestedTime(null);
+        setError(
+          language === 'id'
+            ? `Jam ${normalizedStartHour} masuk Jam Tenang (${quietHourStart} - ${quietHourEnd}). Tidak ada slot kosong tersisa pada tanggal ini.`
+            : `Time ${normalizedStartHour} overlaps Quiet Hours (${quietHourStart} - ${quietHourEnd}). No open slot fits on this date.`
+        );
+      }
       return;
     }
 
@@ -609,10 +633,10 @@ export const AddTaskModal: React.FC = () => {
             )}
           </div>
 
-          {/* Time Slot: Date & Start Hour */}
+          {/* Time Slot: Date & Start Hour (1 field per row on mobile, 2 cols on sm+) */}
           {!isBacklog ? (
-            <div className="grid grid-cols-2 gap-3 pt-1 animate-fade-in">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 animate-fade-in">
+              <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="slot-date">
                   {language === 'id' ? 'Tanggal *' : 'Date *'}
                 </label>
@@ -624,9 +648,9 @@ export const AddTaskModal: React.FC = () => {
                   size="lg"
                 />
               </div>
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold text-slate-700" htmlFor="slot-hour">
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 shrink-0" htmlFor="slot-hour">
                     {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
                   </label>
                   <button
@@ -638,22 +662,43 @@ export const AddTaskModal: React.FC = () => {
                         isCustomDuration && !Number.isNaN(parsedCustom) && parsedCustom >= 1 && parsedCustom <= 720
                           ? parsedCustom
                           : duration || 30;
-                      const slot = suggestOptimalTaskSlot(
+                      const catWindow = resolveCategoryScheduleWindow(catObj);
+                      const rec = suggestOptimalScheduleSlot(
                         effectiveDur,
                         focusType || catObj?.focusType || 'Medium',
                         dateDisplay || formatCurrentDate(new Date(), 'en'),
                         needRestAfter ? restDuration : 0,
-                        resolveCategoryScheduleWindow(catObj)
+                        catWindow,
+                        taskToEdit?.id
                       );
-                      setStartHourDisplay(slot);
+                      if (!rec.found || !rec.startTime) {
+                        setError(
+                          language === 'id'
+                            ? 'Tidak ditemukan slot bebas di luar Jam Tenang dan jadwal yang ada. Coba durasi lebih singkat atau pilih tanggal lain.'
+                            : 'No open slot fits outside Quiet Hours and existing tasks. Try a shorter duration or another date.'
+                        );
+                        return;
+                      }
+                      if (rec.shiftedDays > 0 || !dateDisplay) {
+                        setDateDisplay(rec.dateISO);
+                      }
+                      setStartHourDisplay(rec.startTime);
                       setError(null);
                       setSuggestedTime(null);
+                      if (rec.shiftedDays > 0) {
+                        showToast(
+                          language === 'id'
+                            ? `Slot hari ini penuh atau sudah lewat. Disarankan pada ${rec.dateISO} pukul ${rec.startTime}.`
+                            : `No open slot left on that day. Suggested ${rec.dateISO} at ${rec.startTime}.`,
+                          'info'
+                        );
+                      }
                     }}
-                    className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline"
+                    className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline shrink-0"
                     title={
                       language === 'id'
-                        ? 'Rekomendasikan jam otomatis sesuai ritme energi Anda'
-                        : 'Auto-schedule slot based on your energy rhythm'
+                        ? 'Rekomendasikan jam kosong sesuai zona kategori, ritme, dan Jam Tenang'
+                        : 'Suggest an open slot honoring category zone, rhythm, and Quiet Hours'
                     }
                   >
                     {language === 'id' ? 'Pilih Jam Terbaik' : 'Pick Best Time'}

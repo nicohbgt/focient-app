@@ -52,6 +52,8 @@ export const DashboardScreen: React.FC = () => {
     safeNavigate,
     applyAutoSchedule,
     suggestOptimalTaskSlot,
+    suggestOptimalScheduleSlot,
+    showToast,
     restMinutesPerTask,
     language,
     logout,
@@ -331,30 +333,43 @@ export const DashboardScreen: React.FC = () => {
         quietHourEnabled
       )
     ) {
-      const autoSlot = suggestOptimalTaskSlot(
+      const rec = suggestOptimalScheduleSlot(
         quickDuration,
         focusType,
-        formattedDate,
+        quickDate || getTodayIsoDate(),
         quickNeedRest ? configuredRestMinutes : 0,
         resolveCategoryScheduleWindow(foundCat)
       );
-      setQuickSuggestedTime(autoSlot);
-      setQuickError(
-        language === 'id'
-          ? `Jam ${normalizedStart} berada di dalam Jam Tenang (${quietHourStart || user?.quietHourStart} - ${quietHourEnd || user?.quietHourEnd}). Saran jam optimal: ${autoSlot}.`
-          : `Time ${normalizedStart} falls within Quiet Hours (${quietHourStart || user?.quietHourStart} - ${quietHourEnd || user?.quietHourEnd}). Suggested slot: ${autoSlot}.`
-      );
+      if (rec.found && rec.startTime) {
+        setQuickSuggestedTime(rec.startTime);
+        if (rec.shiftedDays > 0) setQuickDate(rec.dateISO);
+        setQuickError(
+          language === 'id'
+            ? `Jam ${normalizedStart} berada di dalam Jam Tenang (${quietHourStart || user?.quietHourStart} - ${quietHourEnd || user?.quietHourEnd}). Saran jam optimal: ${rec.startTime}${rec.shiftedDays > 0 ? ` (${rec.dateISO})` : ''}.`
+            : `Time ${normalizedStart} falls within Quiet Hours (${quietHourStart || user?.quietHourStart} - ${quietHourEnd || user?.quietHourEnd}). Suggested slot: ${rec.startTime}${rec.shiftedDays > 0 ? ` (${rec.dateISO})` : ''}.`
+        );
+      } else {
+        setQuickSuggestedTime(null);
+        setQuickError(
+          language === 'id'
+            ? `Jam ${normalizedStart} berada di dalam Jam Tenang (${quietHourStart || user?.quietHourStart} - ${quietHourEnd || user?.quietHourEnd}).`
+            : `Time ${normalizedStart} falls within Quiet Hours (${quietHourStart || user?.quietHourStart} - ${quietHourEnd || user?.quietHourEnd}).`
+        );
+      }
       return;
     }
 
-    // Schedule collision check on target date
+    // Schedule collision check on target date (including recurring tasks)
     const tStartMin = parseTime24ToMinutes(normalizedStart);
     if (tStartMin !== null) {
       const tEndMin = tStartMin + quickDuration;
       const targetISODate = normalizeToISODate(formattedDate);
+      const targetDateObj = /^\d{4}-\d{2}-\d{2}$/.test(targetISODate)
+        ? new Date(`${targetISODate}T00:00:00`)
+        : new Date();
       const conflict = tasks.find((t) => {
-        if (t.isBacklog || t.status === 'completed' || !t.startHourDisplay || !t.dateDisplay) return false;
-        if (normalizeToISODate(t.dateDisplay) !== targetISODate) return false;
+        if (t.isBacklog || t.status === 'completed' || !t.startHourDisplay) return false;
+        if (!isTaskOnDate(t.dateDisplay, targetDateObj, t)) return false;
         const exStart = parseTime24ToMinutes(t.startHourDisplay);
         if (exStart === null) return false;
         const exEnd = exStart + (t.durationMinutes || 30);
@@ -362,19 +377,29 @@ export const DashboardScreen: React.FC = () => {
       });
 
       if (conflict) {
-        const autoSlot = suggestOptimalTaskSlot(
+        const rec = suggestOptimalScheduleSlot(
           quickDuration,
           focusType,
-          formattedDate,
+          quickDate || getTodayIsoDate(),
           quickNeedRest ? configuredRestMinutes : 0,
           resolveCategoryScheduleWindow(foundCat)
         );
-        setQuickSuggestedTime(autoSlot);
-        setQuickError(
-          language === 'id'
-            ? `Jadwal bentrok dengan "${conflict.title}" (${conflict.startHourDisplay}). Saran jam bebas bentrok sesuai ${activeRhythmLabel}: ${autoSlot}.`
-            : `Schedule overlaps with "${conflict.title}" (${conflict.startHourDisplay}). Suggested ${activeRhythmLabel} slot: ${autoSlot}.`
-        );
+        if (rec.found && rec.startTime) {
+          setQuickSuggestedTime(rec.startTime);
+          if (rec.shiftedDays > 0) setQuickDate(rec.dateISO);
+          setQuickError(
+            language === 'id'
+              ? `Jadwal bentrok dengan "${conflict.title}" (${conflict.startHourDisplay}). Saran slot kosong: ${rec.startTime}${rec.shiftedDays > 0 ? ` (${rec.dateISO})` : ''}.`
+              : `Schedule overlaps with "${conflict.title}" (${conflict.startHourDisplay}). Suggested open slot: ${rec.startTime}${rec.shiftedDays > 0 ? ` (${rec.dateISO})` : ''}.`
+          );
+        } else {
+          setQuickSuggestedTime(null);
+          setQuickError(
+            language === 'id'
+              ? `Jadwal bentrok dengan "${conflict.title}" (${conflict.startHourDisplay}). Silakan pilih tanggal atau durasi lain.`
+              : `Schedule overlaps with "${conflict.title}" (${conflict.startHourDisplay}). Please pick another date or duration.`
+          );
+        }
         return;
       }
     }
@@ -457,9 +482,9 @@ export const DashboardScreen: React.FC = () => {
       </div>
 
       {/* Responsive Workspace Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-w-0">
         {/* Left / Primary Focus Column (8 cols on lg) */}
-        <div className="lg:col-span-7 xl:col-span-8 space-y-6">
+        <div className="lg:col-span-7 xl:col-span-8 space-y-6 min-w-0">
           {/* Card 1: Today Workload */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
@@ -495,47 +520,46 @@ export const DashboardScreen: React.FC = () => {
           />
         </div>
 
-        {/* Complete Horizontal Scrollable Visibility Strip (Active, Outside-Active, Overtime, Progress, History) */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-[11px]">
-          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold border border-blue-200 tabular-nums">
-            {language === 'id'
-              ? `Jam Aktif ${allocatedMinutes}/${capacityMinutes} mnt`
-              : `Active ${allocatedMinutes}/${capacityMinutes}m`}
-          </span>
-          {outsideCategoryMinutes > 0 && (
-            <span className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200 tabular-nums">
+        {/* Concise Scannable Summary Line (Replaces dense multi-pill clutter per Hick's & Miller's Law) */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500 tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="font-semibold text-slate-700">
               {language === 'id'
-                ? `Luar Jam Aktif ${outsideCategoryMinutes} mnt`
-                : `Outside Active ${outsideCategoryMinutes}m`}
+                ? `${allocatedMinutes}/${capacityMinutes} mnt Jam Aktif`
+                : `${allocatedMinutes}/${capacityMinutes}m Active`}
             </span>
-          )}
-          {overtimeMinutes > 0 && (
-            <span className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 font-semibold border border-amber-200 tabular-nums">
-              {language === 'id' ? `Lembur +${overtimeMinutes} mnt` : `Overtime +${overtimeMinutes}m`}
-            </span>
-          )}
-          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold border border-slate-200 tabular-nums">
-            {language === 'id'
-              ? `${activeTodayCount} Berjalan • ${completedTodayCount} Selesai`
-              : `${activeTodayCount} Active • ${completedTodayCount} Done`}
-          </span>
-          {backlogTasks.length > 0 && (
-            <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 font-semibold border border-slate-200 tabular-nums">
-              {backlogTasks.length} {language === 'id' ? 'Antrean' : 'Later'}
-            </span>
-          )}
+            {outsideCategoryMinutes > 0 && (
+              <>
+                <span className="text-slate-300">•</span>
+                <span className="font-semibold text-emerald-700">
+                  {language === 'id'
+                    ? `${outsideCategoryMinutes} mnt Luar Aktif`
+                    : `${outsideCategoryMinutes}m Outside Active`}
+                </span>
+              </>
+            )}
+            {overtimeMinutes > 0 && (
+              <>
+                <span className="text-slate-300">•</span>
+                <span className="font-bold text-amber-700">
+                  {language === 'id' ? `Lembur +${overtimeMinutes}m` : `Overtime +${overtimeMinutes}m`}
+                </span>
+              </>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setTimelineTab('history')}
-            className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 font-semibold border border-teal-200 tabular-nums transition-colors"
+            className="text-[11px] font-semibold text-slate-500 hover:text-blue-600 transition-colors"
+            title={language === 'id' ? 'Lihat riwayat tugas selesai' : 'View completed task history'}
           >
             {language === 'id'
-              ? `Riwayat Selesai: ${totalCompletedHistoryCount}`
-              : `Completed History: ${totalCompletedHistoryCount}`}
+              ? `${completedTodayCount}/${todayTasks.length} selesai • Riwayat (${totalCompletedHistoryCount})`
+              : `${completedTodayCount}/${todayTasks.length} done • History (${totalCompletedHistoryCount})`}
           </button>
         </div>
 
-        {/* Intensity breakdown tags: horizontal scrollable strip */}
+        {/* Intensity breakdown tags: single calm row (3 chips only) */}
         <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-xs">
           <span className="shrink-0 px-2.5 py-1 rounded-lg bg-red-50 text-red-700 font-semibold border border-red-200 tabular-nums">
             {highCount} {language === 'id' ? 'Tinggi' : 'High'}
@@ -870,7 +894,7 @@ export const DashboardScreen: React.FC = () => {
     </div>
 
     {/* Right / Secondary Column (4-5 cols on lg) */}
-    <div className="lg:col-span-5 xl:col-span-4 space-y-6">
+    <div className="lg:col-span-5 xl:col-span-4 space-y-6 min-w-0">
         {/* Card 5: Quick Add Task */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center gap-1.5">
@@ -1059,9 +1083,9 @@ export const DashboardScreen: React.FC = () => {
               )}
             </div>
 
-            {/* Start Date & Start Hour (Adjusted for Today) */}
-            <div className="grid grid-cols-2 gap-3 pt-0.5">
-              <div>
+            {/* Start Date & Start Hour (1 field per row on mobile, 2 cols on sm+) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
+              <div className="min-w-0">
                 <label className="block text-[11px] font-semibold text-slate-500 mb-1" htmlFor="quick-date">
                   {language === 'id' ? 'Tanggal *' : 'Date *'}
                 </label>
@@ -1073,31 +1097,55 @@ export const DashboardScreen: React.FC = () => {
                   size="lg"
                 />
               </div>
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-[11px] font-semibold text-slate-500" htmlFor="quick-hour">
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-500 shrink-0" htmlFor="quick-hour">
                     {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
                   </label>
                   <button
                     type="button"
                     onClick={() => {
                       const catObj = userCategories.find((c) => c.name === quickCategory);
-                      const slot = suggestOptimalTaskSlot(
-                        quickDuration || 30,
+                      const parsedCustom = isQuickCustomDuration ? parseInt(quickCustomDurationInput, 10) : NaN;
+                      const effectiveDur =
+                        isQuickCustomDuration && !Number.isNaN(parsedCustom) && parsedCustom >= 1 && parsedCustom <= 720
+                          ? parsedCustom
+                          : quickDuration || 30;
+                      const rec = suggestOptimalScheduleSlot(
+                        effectiveDur,
                         catObj?.focusType || 'Medium',
                         quickDate || getTodayIsoDate(),
                         quickNeedRest ? configuredRestMinutes : 0,
                         resolveCategoryScheduleWindow(catObj)
                       );
-                      setQuickStartHour(slot);
+                      if (!rec.found || !rec.startTime) {
+                        setQuickError(
+                          language === 'id'
+                            ? 'Tidak ada slot bebas di luar Jam Tenang dan jadwal yang ada. Coba durasi lebih singkat atau tanggal lain.'
+                            : 'No open slot fits outside Quiet Hours and existing tasks. Try a shorter duration or another date.'
+                        );
+                        return;
+                      }
+                      if (rec.shiftedDays > 0 || !quickDate) {
+                        setQuickDate(rec.dateISO);
+                      }
+                      setQuickStartHour(rec.startTime);
                       setQuickError(null);
                       setQuickSuggestedTime(null);
+                      if (rec.shiftedDays > 0) {
+                        showToast(
+                          language === 'id'
+                            ? `Slot hari ini penuh atau sudah lewat. Disarankan pada ${rec.dateISO} pukul ${rec.startTime}.`
+                            : `No open slot left today. Suggested ${rec.dateISO} at ${rec.startTime}.`,
+                          'info'
+                        );
+                      }
                     }}
-                    className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline"
+                    className="text-[10px] font-bold text-blue-600 hover:text-blue-700 hover:underline shrink-0"
                     title={
                       language === 'id'
-                        ? `Isi jam otomatis sesuai ${activeRhythmLabel}`
-                        : `Auto-fill slot matching ${activeRhythmLabel} rhythm`
+                        ? `Isi jam kosong sesuai zona kategori, ${activeRhythmLabel}, dan Jam Tenang`
+                        : `Auto-fill open slot honoring category zone, ${activeRhythmLabel}, and Quiet Hours`
                     }
                   >
                     {language === 'id' ? 'Pilih Jam Terbaik' : 'Pick Best Time'}

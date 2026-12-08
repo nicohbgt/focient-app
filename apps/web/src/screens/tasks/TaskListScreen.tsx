@@ -107,11 +107,11 @@ export const TaskListScreen: React.FC = () => {
       </div>
 
       {/* Responsive Workspace Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-w-0">
         {/* Left Column: Calendar Grid & Schedule Legend (5 cols on lg) */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="lg:col-span-5 space-y-6 min-w-0">
           {/* Month Navigator & Calendar Grid */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+          <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
         {/* Month Navigator Header */}
         <div className="flex items-center justify-between">
           <button
@@ -200,7 +200,7 @@ export const TaskListScreen: React.FC = () => {
     </div>
 
     {/* Right Column: Selected Day Schedule Section (7 cols on lg) */}
-    <div className="lg:col-span-7 space-y-6">
+    <div className="lg:col-span-7 space-y-6 min-w-0">
       {/* Selected Day Schedule Section */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between">

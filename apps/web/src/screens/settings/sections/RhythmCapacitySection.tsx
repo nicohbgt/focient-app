@@ -124,16 +124,16 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
           </div>
         </div>
 
-        {/* Work Hours Range */}
-        <div className="grid grid-cols-2 gap-4">
-          <div>
+        {/* Work Hours Range (1 field per row on mobile, 2 cols on sm+) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          <div className="min-w-0">
             <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="start-work">
               {language === 'id' ? 'Jam Mulai Kerja' : 'Start Work Time'}
             </label>
             <TimePicker24 id="start-work" value={startWorkTime} onChange={setStartWorkTime} language={language} size="lg" />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="end-work">
               {language === 'id' ? 'Jam Selesai Kerja' : 'End Work Time'}
             </label>
@@ -165,14 +165,14 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <div className="min-w-0">
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                 {language === 'id' ? 'Mulai Jam Tenang' : 'Quiet Start Time'}
               </label>
               <TimePicker24 value={quietHoursStart} onChange={setQuietHoursStart} language={language} size="lg" />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                 {language === 'id' ? 'Selesai Jam Tenang' : 'Quiet End Time'}
               </label>
@@ -209,7 +209,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
               {restTimePerTask} {language === 'id' ? 'menit' : 'mins'}
             </span>
           </div>
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
             {[0, 5, 10, 15, 30, 45].map((mins) => (
               <button
                 key={mins}
@@ -219,7 +219,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                   setIsCustomRest(false);
                   setCustomRestInput('');
                 }}
-                className={`py-2 rounded-xl border text-xs font-bold transition-all tabular-nums ${
+                className={`shrink-0 min-w-[60px] px-3.5 py-2 rounded-xl border text-xs font-bold transition-all tabular-nums ${
                   !isCustomRest && restTimePerTask === mins
                     ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                     : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -236,7 +236,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                   setCustomRestInput(String(restTimePerTask));
                 }
               }}
-              className={`py-2 rounded-xl border text-xs font-bold transition-all ${
+              className={`shrink-0 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all ${
                 isCustomRest
                   ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                   : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'

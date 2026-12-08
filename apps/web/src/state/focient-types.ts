@@ -267,8 +267,17 @@ export interface FocientContextType {
     focusType?: FocusType | null,
     targetDateStr?: string,
     restMinutes?: number,
-    scheduleWindow?: CategoryScheduleWindow
+    scheduleWindow?: CategoryScheduleWindow,
+    excludeTaskId?: string | null
   ) => string;
+  suggestOptimalScheduleSlot: (
+    durationMinutes: number,
+    focusType?: FocusType | null,
+    targetDateStr?: string,
+    restMinutes?: number,
+    scheduleWindow?: CategoryScheduleWindow,
+    excludeTaskId?: string | null
+  ) => { startTime: string; dateISO: string; shiftedDays: number; found: boolean };
   keepCurrentSchedule: () => void;
   scheduleBacklogTask: (id: string, targetTime: string) => void;
 

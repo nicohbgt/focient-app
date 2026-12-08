@@ -1029,20 +1029,103 @@ export function generateEnergyAlignedSchedule(
   };
 }
 
+export interface OptimalSlotRecommendation {
+  startTime: string;
+  dateISO: string;
+  shiftedDays: number;
+  found: boolean;
+}
+
 /**
- * Recommends the best conflict-free HH:mm slot for a single new or backlog task
- * based on existing scheduled tasks, Daily Energy Rhythm, Work Hours, and Quiet Hours.
+ * Checks whether a single candidate slot on a day is strictly free of:
+ * 1) Quiet Hours overlap (for both task duration and rest buffer end)
+ * 2) Existing scheduled task blocks (including rest buffers)
+ * 3) Wrong category time-zone boundaries (active_hours vs outside_active_hours)
  */
-export function suggestOptimalSlotForTask(
+function buildZoneRangesForCandidate(
+  candidate: {
+    durationMinutes: number;
+    focusType?: 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus' | null;
+    scheduleWindow?: 'active_hours' | 'outside_active_hours';
+  },
+  profile: EnergyRhythmProfile,
+  workStart: number,
+  workEnd: number
+): Array<[number, number]> {
+  const duration = Math.max(5, candidate.durationMinutes || 30);
+  const ft = candidate.focusType || 'Medium';
+  const isHigh = ft === 'High' || ft === 'Deep Focus';
+  const isLow = ft === 'Low' || ft === 'Light';
+
+  const ranges: Array<[number, number]> = [];
+  if (candidate.scheduleWindow === 'outside_active_hours') {
+    // Strictly ONLY the pre-work gap [0, workStart] and post-work gap [workEnd, 1440]
+    // (Quiet Hours inside these ranges are excluded by isSlotFree).
+    if (workStart >= duration) {
+      ranges.push([0, workStart]);
+    }
+    if (24 * 60 - workEnd >= duration) {
+      ranges.push([workEnd, 24 * 60]);
+    }
+    return ranges;
+  }
+
+  // Strictly INSIDE Active Hours [workStart, workEnd], ordered by the user's Energy Rhythm
+  if (isHigh) {
+    ranges.push([Math.max(workStart, profile.peakStartMin), Math.min(workEnd, profile.peakEndMin)]);
+    ranges.push([workStart, workEnd]);
+  } else if (isLow) {
+    if (profile.rhythm === 'Night Owl') {
+      ranges.push([workStart, Math.min(workEnd, profile.peakStartMin)]);
+    } else {
+      ranges.push([Math.max(workStart, profile.peakEndMin), workEnd]);
+    }
+    ranges.push([workStart, workEnd]);
+  } else {
+    ranges.push([workStart, workEnd]);
+    ranges.push([Math.max(workStart, profile.peakStartMin), Math.min(workEnd, profile.peakEndMin)]);
+  }
+  return ranges;
+}
+
+function buildOccupiedBlocks(
+  existingSameDayTasks: SchedulableTaskInput[],
+  defaultRestMinutes: number,
+  excludeTaskId?: string | null
+): OccupiedBlock[] {
+  return existingSameDayTasks
+    .filter((t) => !t.isBacklog && t.status !== 'completed' && (!excludeTaskId || t.id !== excludeTaskId))
+    .map((t) => {
+      const s = parseTime24ToMinutes(t.startHourDisplay);
+      if (s === null) return null;
+      const d = Math.max(5, t.durationMinutes || 25);
+      const r = t.needRestAfter === false ? 0 : (t.restMinutes ?? defaultRestMinutes);
+      return { start: s, end: s + d + r };
+    })
+    .filter((b): b is OccupiedBlock => b !== null)
+    .sort((a, b) => a.start - b.start);
+}
+
+function isEffectiveQuietHoursActive(options: EnergyScheduleOptions): boolean {
+  if (!options.quietHourEnabled) return false;
+  if (!options.quietHourStart || !options.quietHourEnd) return false;
+  if (options.quietHourStart === '00:00' && options.quietHourEnd === '00:00') return false;
+  if (options.quietHourStart === options.quietHourEnd) return false;
+  return true;
+}
+
+function findSlotInZoneOnSingleDay(
   candidate: {
     durationMinutes: number;
     focusType?: 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus' | null;
     restMinutes?: number;
     scheduleWindow?: 'active_hours' | 'outside_active_hours';
+    excludeTaskId?: string | null;
   },
   existingSameDayTasks: SchedulableTaskInput[],
-  options: EnergyScheduleOptions
-): string {
+  options: EnergyScheduleOptions,
+  minStartMinutes: number
+): number | null {
   const profile = getEnergyRhythmProfile(options.rhythm, options.workHourStart, options.workHourEnd);
   const workStart = parseTime24ToMinutes(options.workHourStart) ?? 9 * 60;
   const rawWorkEnd = parseTime24ToMinutes(options.workHourEnd) ?? 17 * 60;
@@ -1050,110 +1133,162 @@ export function suggestOptimalSlotForTask(
 
   const duration = Math.max(5, candidate.durationMinutes || 30);
   const rest = candidate.restMinutes ?? options.defaultRestMinutes ?? 10;
+  const occupied = buildOccupiedBlocks(existingSameDayTasks, options.defaultRestMinutes ?? 10, candidate.excludeTaskId);
+  const quietActive = isEffectiveQuietHoursActive(options);
+  const zoneRanges = buildZoneRangesForCandidate(candidate, profile, workStart, workEnd);
 
-  const occupied: OccupiedBlock[] = existingSameDayTasks
-    .filter((t) => !t.isBacklog && t.status !== 'completed')
-    .map((t) => {
-      const s = parseTime24ToMinutes(t.startHourDisplay);
-      if (s === null) return null;
-      const d = Math.max(5, t.durationMinutes || 25);
-      const r = t.needRestAfter === false ? 0 : (t.restMinutes ?? options.defaultRestMinutes ?? 10);
-      return { start: s, end: s + d + r };
-    })
-    .filter((b): b is OccupiedBlock => b !== null)
-    .sort((a, b) => a.start - b.start);
+  // First try with full rest buffer; if tight, allow exact task duration without trailing rest blocking the edge
+  for (const effectiveRest of rest > 0 ? [rest, 0] : [0]) {
+    for (const [rStart, rEnd] of zoneRanges) {
+      const effectiveStart = Math.max(rStart, minStartMinutes);
+      if (rEnd - effectiveStart < duration) continue;
+      const slot = findFirstAvailableSlotInRange(
+        effectiveStart,
+        rEnd,
+        duration,
+        effectiveRest,
+        occupied,
+        options.quietHourStart,
+        options.quietHourEnd,
+        quietActive,
+        5
+      );
+      if (slot !== null) {
+        return slot;
+      }
+    }
+  }
 
+  return null;
+}
+
+/**
+ * Recommends the best conflict-free, Quiet-Hours-safe, 3-zone-compliant slot across up to 7 days.
+ * - Never returns a slot overlapping Quiet Hours.
+ * - Never returns a slot colliding with existing scheduled tasks on that date.
+ * - Never returns a past slot on today.
+ * - Strictly honors Active Hours vs Outside Active Hours category zones.
+ * - Automatically rolls forward to the next available day (e.g. tomorrow) if today's zone is full or has passed.
+ */
+export function findOptimalScheduleSlot(
+  candidate: {
+    durationMinutes: number;
+    focusType?: 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus' | null;
+    restMinutes?: number;
+    scheduleWindow?: 'active_hours' | 'outside_active_hours';
+    excludeTaskId?: string | null;
+  },
+  getTasksForDate: (date: Date) => SchedulableTaskInput[],
+  startDateISO: string,
+  options: EnergyScheduleOptions,
+  maxLookaheadDays = 7
+): OptimalSlotRecommendation {
+  const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(startDateISO)
+    ? new Date(`${startDateISO}T00:00:00`)
+    : new Date();
+  const safeBaseDate = Number.isNaN(baseDate.getTime()) ? new Date() : baseDate;
+
+  const formatLocalISO = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const todayISO = formatLocalISO(new Date());
+  const currentTimeMin =
+    typeof options.currentTimeMinutes === 'number' && Number.isFinite(options.currentTimeMinutes)
+      ? Math.min(24 * 60, Math.ceil(Math.max(0, options.currentTimeMinutes) / 5) * 5)
+      : null;
+
+  for (let offset = 0; offset <= maxLookaheadDays; offset++) {
+    const checkDate = new Date(safeBaseDate.getFullYear(), safeBaseDate.getMonth(), safeBaseDate.getDate() + offset);
+    const checkISO = formatLocalISO(checkDate);
+    const isCheckToday = checkISO === todayISO || (offset === 0 && Boolean(options.isToday));
+    const minStart = isCheckToday && currentTimeMin !== null ? currentTimeMin : 0;
+
+    const dayTasks = getTasksForDate(checkDate);
+    const slot = findSlotInZoneOnSingleDay(candidate, dayTasks, options, minStart);
+    if (slot !== null) {
+      return {
+        startTime: formatMinutesToTime24(slot),
+        dateISO: checkISO,
+        shiftedDays: offset,
+        found: true,
+      };
+    }
+  }
+
+  return {
+    startTime: '',
+    dateISO: formatLocalISO(safeBaseDate),
+    shiftedDays: 0,
+    found: false,
+  };
+}
+
+/**
+ * Recommends the best conflict-free, Quiet-Hours-safe, 3-zone-compliant HH:mm slot for a single task.
+ * Strictly respects existing scheduled tasks, Active vs Outside-Active category zones, and Quiet Hours.
+ */
+export function suggestOptimalSlotForTask(
+  candidate: {
+    durationMinutes: number;
+    focusType?: 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus' | null;
+    restMinutes?: number;
+    scheduleWindow?: 'active_hours' | 'outside_active_hours';
+    excludeTaskId?: string | null;
+  },
+  existingSameDayTasks: SchedulableTaskInput[],
+  options: EnergyScheduleOptions
+): string {
   const minStart =
     options.isToday && typeof options.currentTimeMinutes === 'number' && Number.isFinite(options.currentTimeMinutes)
       ? Math.min(24 * 60, Math.ceil(Math.max(0, options.currentTimeMinutes) / 5) * 5)
       : 0;
 
-  const ft = candidate.focusType || 'Medium';
-  const isHigh = ft === 'High' || ft === 'Deep Focus';
-  const isLow = ft === 'Low' || ft === 'Light';
-
-  // Primary ranges honor BOTH pre-work morning gap (e.g. 06:30-08:00) AND post-work evening gap (e.g. 17:00-22:00)
-  // for outside_active_hours categories, while clamping to >= minStart for today.
-  const primaryRanges: Array<[number, number]> = [];
-  if (candidate.scheduleWindow === 'outside_active_hours') {
-    if (workStart >= duration) {
-      primaryRanges.push([0, workStart]);
-    }
-    if (24 * 60 - workEnd >= duration) {
-      primaryRanges.push([workEnd, 24 * 60]);
-    }
-  } else if (isHigh) {
-    primaryRanges.push([profile.peakStartMin, profile.peakEndMin]);
-    primaryRanges.push([workStart, workEnd]);
-  } else if (isLow) {
-    if (profile.rhythm === 'Night Owl') {
-      primaryRanges.push([workStart, profile.peakStartMin]);
-    } else {
-      primaryRanges.push([profile.peakEndMin, workEnd]);
-    }
-    primaryRanges.push([workStart, workEnd]);
-  } else {
-    primaryRanges.push([workStart, workEnd]);
-    primaryRanges.push([profile.peakStartMin, profile.peakEndMin]);
+  // Pass 1: Strict search in the category's exact zone (>= minStart when today)
+  const slotToday = findSlotInZoneOnSingleDay(candidate, existingSameDayTasks, options, minStart);
+  if (slotToday !== null) {
+    return formatMinutesToTime24(slotToday);
   }
 
-  // Pass 1: Search remaining future slots TODAY (>= minStart) in preferred zone
-  for (const [rStart, rEnd] of primaryRanges) {
-    const effectiveStart = Math.max(rStart, minStart);
-    if (rEnd - effectiveStart < duration) continue;
-    const slot = findFirstAvailableSlotInRange(
-      effectiveStart,
-      rEnd,
+  // Pass 2: If today's remaining zone has passed (minStart > 0), return the earliest valid slot
+  // in the category's exact zone for a fresh day (tomorrow), avoiding Quiet Hours & conflicts.
+  if (minStart > 0) {
+    const slotNextDay = findSlotInZoneOnSingleDay(candidate, [], options, 0);
+    if (slotNextDay !== null) {
+      return formatMinutesToTime24(slotNextDay);
+    }
+  }
+
+  // Pass 3: Safe non-quiet, conflict-free fallback anywhere outside Quiet Hours (never returns Quiet Hours!)
+  const occupied = buildOccupiedBlocks(existingSameDayTasks, options.defaultRestMinutes ?? 10, candidate.excludeTaskId);
+  const quietActive = isEffectiveQuietHoursActive(options);
+  const duration = Math.max(5, candidate.durationMinutes || 30);
+  const safeSlot =
+    findFirstAvailableSlotInRange(
+      minStart,
+      24 * 60,
       duration,
-      rest,
+      0,
       occupied,
       options.quietHourStart,
       options.quietHourEnd,
-      options.quietHourEnabled,
+      quietActive,
+      5
+    ) ??
+    findFirstAvailableSlotInRange(
+      0,
+      24 * 60,
+      duration,
+      0,
+      [],
+      options.quietHourStart,
+      options.quietHourEnd,
+      quietActive,
       5
     );
-    if (slot !== null) {
-      return formatMinutesToTime24(slot);
-    }
-  }
 
-  // Pass 2: If today's preferred zone already passed (e.g. 19:28 > 17:00), search primary zone from start of day
-  // (e.g. pre-work morning gap 06:30 for outside_active_hours or peak window for active_hours)
-  if (minStart > 0) {
-    for (const [rStart, rEnd] of primaryRanges) {
-      if (rEnd - rStart < duration) continue;
-      const slot = findFirstAvailableSlotInRange(
-        rStart,
-        rEnd,
-        duration,
-        rest,
-        occupied,
-        options.quietHourStart,
-        options.quietHourEnd,
-        options.quietHourEnabled,
-        5
-      );
-      if (slot !== null) {
-        return formatMinutesToTime24(slot);
-      }
-    }
-  }
-
-  // Pass 3: Broad fallback avoiding Quiet Hours
-  const fallbackSlot = findFirstAvailableSlotInRange(
-    Math.max(0, minStart),
-    24 * 60,
-    duration,
-    rest,
-    occupied,
-    options.quietHourStart,
-    options.quietHourEnd,
-    options.quietHourEnabled,
-    5
-  );
-  if (fallbackSlot !== null) {
-    return formatMinutesToTime24(fallbackSlot);
-  }
-
-  return formatMinutesToTime24(profile.peakStartMin);
+  return safeSlot !== null ? formatMinutesToTime24(safeSlot) : '';
 }

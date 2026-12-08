@@ -390,7 +390,7 @@ export const TimePicker24: React.FC<TimePicker24Props> = ({
         <div
           role="dialog"
           aria-label={language === 'id' ? 'Pemilih Waktu' : 'Time Picker'}
-          className="absolute z-50 mt-1.5 right-0 w-52 sm:w-56 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 animate-scale-up"
+          className="absolute z-50 mt-1.5 left-0 sm:left-auto sm:right-0 w-full min-w-[200px] max-w-[min(14rem,calc(100vw-2rem))] bg-white rounded-2xl border border-slate-200 shadow-xl p-3 animate-scale-up"
         >
           {/* Column Headers */}
           <div className="grid grid-cols-2 text-center pb-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">

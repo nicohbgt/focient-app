@@ -395,10 +395,10 @@ export const Step4TaskScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Time Slot: Start Date & Start Hour (Not required when Backlog is selected) */}
+          {/* Time Slot: Start Date & Start Hour (1 field per row on mobile, 2 cols on sm+) */}
           {!isBacklog ? (
-            <div className="grid grid-cols-2 gap-3 pt-1 animate-fade-in">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 animate-fade-in">
+              <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="slot-date">
                   {language === 'id' ? 'Tanggal Mulai *' : 'Start Date *'}
                 </label>
@@ -413,7 +413,7 @@ export const Step4TaskScreen: React.FC = () => {
                   size="lg"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="slot-hour">
                   {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
                 </label>
@@ -430,7 +430,7 @@ export const Step4TaskScreen: React.FC = () => {
               </div>
 
               {!isBacklog && quietHourEnabled && quietHourStart && quietHourEnd && !(quietHourStart === '00:00' && quietHourEnd === '00:00') && (
-                <div className="col-span-2 flex items-center gap-2 p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-700 animate-fade-in">
+                <div className="sm:col-span-2 flex items-center gap-2 p-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-700 animate-fade-in">
                   <MoonIcon size="xs" className="text-slate-600 shrink-0" />
                   <span>
                     {language === 'id'
