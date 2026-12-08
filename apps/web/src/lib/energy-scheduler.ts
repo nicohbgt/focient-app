@@ -21,7 +21,9 @@ export function getLocalizedRhythmLabel(
     if (norm === 'Night Owl') return 'Ritme Malam';
     return 'Ritme Stabil';
   }
-  return norm;
+  if (norm === 'Early Bird') return 'Morning Rhythm';
+  if (norm === 'Night Owl') return 'Evening Rhythm';
+  return 'Steady Rhythm';
 }
 
 /**
@@ -81,6 +83,10 @@ export interface EnergyScheduleOptions {
   language?: 'id' | 'en';
   /** Optional map of lowercased category name -> 'active_hours' | 'outside_active_hours'. */
   categoryWindows?: Record<string, 'active_hours' | 'outside_active_hours'>;
+  /** Current local wall-clock time in minutes from midnight (0-1439) when scheduling for today. */
+  currentTimeMinutes?: number | null;
+  /** True when the target schedule date is today so past time slots are never proposed. */
+  isToday?: boolean;
 }
 
 export interface AutoScheduleProposalItem {
@@ -89,11 +95,14 @@ export interface AutoScheduleProposalItem {
   categoryName: string;
   categoryColor: string;
   focusType: string;
+  categoryWindow?: 'active_hours' | 'outside_active_hours';
   durationMinutes: number;
   restMinutes: number;
   previousStart: string;
   proposedStart: string;
   proposedEnd: string;
+  /** 0 = keep on target date (today), 1 = defer to tomorrow because today's window passed or is full. */
+  proposedDateOffsetDays?: 0 | 1;
   changed: boolean;
   priorityAction: 'prioritized' | 'balanced' | 'deferred';
   reasonType:
@@ -101,6 +110,7 @@ export interface AutoScheduleProposalItem {
     | 'energy_alignment'
     | 'quiet_hours'
     | 'outside_work_hours'
+    | 'category_window'
     | 'style_pacing'
     | 'backlog_placement'
     | 'optimal';
@@ -116,6 +126,7 @@ export interface EnergyScheduleAnalysis {
   misalignedHighFocusCount: number;
   quietHoursConflictCount: number;
   outsideWorkHoursCount: number;
+  misplacedCategoryZoneCount: number;
   styleMismatchCount: number;
   deferredCount: number;
   needsOptimization: boolean;
@@ -134,8 +145,10 @@ export function formatMinutesToTime24(totalMinutes: number): string {
 export function normalizeRhythm(rhythm?: string | null): EnergyRhythmType {
   if (!rhythm) return 'Steady Pacer';
   const lower = rhythm.toLowerCase();
-  if (lower.includes('early')) return 'Early Bird';
-  if (lower.includes('night') || lower.includes('owl')) return 'Night Owl';
+  if (lower.includes('early') || lower.includes('morning') || lower.includes('pagi')) return 'Early Bird';
+  if (lower.includes('night') || lower.includes('owl') || lower.includes('evening') || lower.includes('malam')) {
+    return 'Night Owl';
+  }
   return 'Steady Pacer';
 }
 
@@ -318,6 +331,7 @@ export function computeEnergyAlignmentScore(
   misalignedHighFocusCount: number;
   quietHoursConflictCount: number;
   outsideWorkHoursCount: number;
+  misplacedCategoryZoneCount: number;
   styleMismatchCount: number;
 } {
   const active = tasks.filter((t) => !t.isBacklog && t.status !== 'completed');
@@ -328,6 +342,7 @@ export function computeEnergyAlignmentScore(
       misalignedHighFocusCount: 0,
       quietHoursConflictCount: 0,
       outsideWorkHoursCount: 0,
+      misplacedCategoryZoneCount: 0,
       styleMismatchCount: 0,
     };
   }
@@ -338,53 +353,68 @@ export function computeEnergyAlignmentScore(
   const rawWorkEnd = parseTime24ToMinutes(options.workHourEnd) ?? 17 * 60;
   const workEnd = rawWorkEnd > workStart ? rawWorkEnd : Math.min(23 * 60 + 45, workStart + 480);
 
+  const getTaskWindow = (task: SchedulableTaskInput): 'active_hours' | 'outside_active_hours' =>
+    options.categoryWindows?.[task.categoryName?.trim().toLowerCase() || ''] === 'outside_active_hours'
+      ? 'outside_active_hours'
+      : 'active_hours';
+
   const parsed = active
     .map((t) => {
       const startMin = parseTime24ToMinutes(t.startHourDisplay);
       return {
         task: t,
+        windowMode: getTaskWindow(t),
         startMin,
         duration: Math.max(5, t.durationMinutes || 25),
         rest: t.needRestAfter === false ? 0 : (t.restMinutes ?? options.defaultRestMinutes ?? 10),
       };
     })
-    .filter((item): item is { task: SchedulableTaskInput; startMin: number; duration: number; rest: number } => item.startMin !== null)
+    .filter(
+      (
+        item
+      ): item is {
+        task: SchedulableTaskInput;
+        windowMode: 'active_hours' | 'outside_active_hours';
+        startMin: number;
+        duration: number;
+        rest: number;
+      } => item.startMin !== null
+    )
     .sort((a, b) => a.startMin - b.startMin);
+
+  const activeWindowParsed = parsed.filter((p) => p.windowMode === 'active_hours');
 
   let collisionCount = 0;
   let misalignedHighFocusCount = 0;
   let quietHoursConflictCount = 0;
   let outsideWorkHoursCount = 0;
+  let misplacedCategoryZoneCount = 0;
   let styleMismatchCount = 0;
   const invalidTimeCount = active.length - parsed.length;
 
   for (let i = 0; i < parsed.length; i++) {
     const cur = parsed[i];
 
-    // Check overlap with next task
+    // Check overlap with next task (applies across all zones)
     if (i < parsed.length - 1) {
       const next = parsed[i + 1];
       if (next.startMin < cur.startMin + cur.duration) {
         collisionCount++;
       }
-      // Flexible style check: back-to-back High-focus tasks when low/medium tasks exist
+      // Flexible style check: back-to-back High-focus Active-Hours tasks when low/medium Active-Hours tasks exist
       if (
         style === 'Flexible' &&
+        cur.windowMode === 'active_hours' &&
+        next.windowMode === 'active_hours' &&
         isHighFocusTask(cur.task) &&
         isHighFocusTask(next.task) &&
-        parsed.some((p) => !isHighFocusTask(p.task))
+        activeWindowParsed.some((p) => !isHighFocusTask(p.task))
       ) {
         styleMismatchCount++;
       }
     }
 
-    // Check Work Hours boundaries (startHour .. endHour) — skip penalty for outside_active_hours categories
-    const catWindow = options.categoryWindows?.[cur.task.categoryName?.trim().toLowerCase() || ''];
-    if (catWindow !== 'outside_active_hours' && (cur.startMin < workStart || cur.startMin + cur.duration > workEnd)) {
-      outsideWorkHoursCount++;
-    }
-
-    // Check Quiet Hours violation
+    // Check Quiet Hours violation (applies across all zones)
     if (
       options.quietHourEnabled &&
       options.quietHourStart &&
@@ -400,7 +430,22 @@ export function computeEnergyAlignmentScore(
       quietHoursConflictCount++;
     }
 
-    // Check Energy Rhythm alignment for High-focus / Top-3 tasks
+    // Zone boundary rules:
+    // - outside_active_hours categories belong in the free gap OUTSIDE [workStart, workEnd] and OUTSIDE Quiet Hours.
+    // - active_hours categories belong INSIDE [workStart, workEnd] and follow the user's Energy Rhythm.
+    if (cur.windowMode === 'outside_active_hours') {
+      const overlapsActiveHours = cur.startMin < workEnd && cur.startMin + cur.duration > workStart;
+      if (overlapsActiveHours) {
+        misplacedCategoryZoneCount++;
+      }
+      continue;
+    }
+
+    if (cur.startMin < workStart || cur.startMin + cur.duration > workEnd) {
+      outsideWorkHoursCount++;
+    }
+
+    // Check Energy Rhythm alignment for High-focus / Top-3 Active-Hours tasks
     if (isHighFocusTask(cur.task)) {
       const inPeak =
         cur.startMin >= profile.peakStartMin - 15 &&
@@ -409,9 +454,9 @@ export function computeEnergyAlignmentScore(
         misalignedHighFocusCount++;
       }
     } else if (style === 'Structured' && isLowFocusTask(cur.task)) {
-      // Structured style check: low-focus task occupying peak window while high-focus tasks exist
+      // Structured style check: low-focus task occupying peak window while high-focus active-hours tasks exist
       const inPeak = cur.startMin >= profile.peakStartMin && cur.startMin < profile.peakEndMin;
-      if (inPeak && parsed.some((p) => isHighFocusTask(p.task))) {
+      if (inPeak && activeWindowParsed.some((p) => isHighFocusTask(p.task))) {
         styleMismatchCount++;
       }
     }
@@ -422,6 +467,7 @@ export function computeEnergyAlignmentScore(
     quietHoursConflictCount * 25 +
     misalignedHighFocusCount * 18 +
     outsideWorkHoursCount * 16 +
+    misplacedCategoryZoneCount * 16 +
     styleMismatchCount * 10 +
     invalidTimeCount * 25;
 
@@ -432,6 +478,7 @@ export function computeEnergyAlignmentScore(
     misalignedHighFocusCount,
     quietHoursConflictCount,
     outsideWorkHoursCount,
+    misplacedCategoryZoneCount,
     styleMismatchCount,
   };
 }
@@ -468,6 +515,7 @@ export function generateEnergyAlignedSchedule(
       misalignedHighFocusCount: 0,
       quietHoursConflictCount: 0,
       outsideWorkHoursCount: 0,
+      misplacedCategoryZoneCount: 0,
       styleMismatchCount: 0,
       deferredCount: 0,
       needsOptimization: false,
@@ -480,10 +528,22 @@ export function generateEnergyAlignedSchedule(
     };
   }
 
-  // Separate tasks by cognitive intensity
-  const highTasks = activeTasks.filter((t) => isHighFocusTask(t));
-  const mediumTasks = activeTasks.filter((t) => !isHighFocusTask(t) && !isLowFocusTask(t));
-  const lowTasks = activeTasks.filter((t) => isLowFocusTask(t));
+  const getTaskWindow = (task: SchedulableTaskInput): 'active_hours' | 'outside_active_hours' =>
+    options.categoryWindows?.[task.categoryName?.trim().toLowerCase() || ''] === 'outside_active_hours'
+      ? 'outside_active_hours'
+      : 'active_hours';
+
+  // Split tasks strictly by category time-window mode:
+  // 1) Active Hours tasks: governed by Active Hours [workStart, workEnd] + User Energy Rhythm + Scheduling Style
+  // 2) Outside Active Hours tasks: allocated to the free gap OUTSIDE Active Hours and OUTSIDE Quiet Hours
+  //    (regardless of High / Medium / Low focus intensity)
+  const activeWindowTasks = activeTasks.filter((t) => getTaskWindow(t) === 'active_hours');
+  const outsideWindowTasks = activeTasks.filter((t) => getTaskWindow(t) === 'outside_active_hours');
+
+  // Separate Active-Hours tasks by cognitive intensity
+  const highTasks = activeWindowTasks.filter((t) => isHighFocusTask(t));
+  const mediumTasks = activeWindowTasks.filter((t) => !isHighFocusTask(t) && !isLowFocusTask(t));
+  const lowTasks = activeWindowTasks.filter((t) => isLowFocusTask(t));
 
   // Stable sort within each tier: Top3 first, then longer duration, then original start time
   const sortWithinTier = (arr: SchedulableTaskInput[]) =>
@@ -497,31 +557,49 @@ export function generateEnergyAlignedSchedule(
   const sortedHigh = sortWithinTier(highTasks);
   const sortedMedium = sortWithinTier(mediumTasks);
   const sortedLow = sortWithinTier(lowTasks);
+  const sortedOutside = sortWithinTier(outsideWindowTasks);
 
-  // Build ordered queue based on Scheduling Style:
-  // - Structured: cluster High tasks first (deep-work peak), then Medium, then Low
-  // - Flexible: alternate High and Low/Medium tasks while still honoring peak windows
-  const placementQueue: Array<{ task: SchedulableTaskInput; tier: 'high' | 'medium' | 'low' }> = [];
+  // Build ordered queue: Active Hours track (per Scheduling Style), followed by Outside Active Hours track
+  const placementQueue: Array<{
+    task: SchedulableTaskInput;
+    tier: 'high' | 'medium' | 'low';
+    windowMode: 'active_hours' | 'outside_active_hours';
+  }> = [];
   if (style === 'Structured') {
-    sortedHigh.forEach((task) => placementQueue.push({ task, tier: 'high' }));
-    sortedMedium.forEach((task) => placementQueue.push({ task, tier: 'medium' }));
-    sortedLow.forEach((task) => placementQueue.push({ task, tier: 'low' }));
+    sortedHigh.forEach((task) => placementQueue.push({ task, tier: 'high', windowMode: 'active_hours' }));
+    sortedMedium.forEach((task) => placementQueue.push({ task, tier: 'medium', windowMode: 'active_hours' }));
+    sortedLow.forEach((task) => placementQueue.push({ task, tier: 'low', windowMode: 'active_hours' }));
   } else {
     const lightPool = [...sortedMedium, ...sortedLow];
     const maxLen = Math.max(sortedHigh.length, lightPool.length);
     for (let i = 0; i < maxLen; i++) {
-      if (sortedHigh[i]) placementQueue.push({ task: sortedHigh[i], tier: 'high' });
+      if (sortedHigh[i]) placementQueue.push({ task: sortedHigh[i], tier: 'high', windowMode: 'active_hours' });
       if (lightPool[i]) {
         placementQueue.push({
           task: lightPool[i],
           tier: isLowFocusTask(lightPool[i]) ? 'low' : 'medium',
+          windowMode: 'active_hours',
         });
       }
     }
   }
+  sortedOutside.forEach((task) =>
+    placementQueue.push({
+      task,
+      tier: isHighFocusTask(task) ? 'high' : isLowFocusTask(task) ? 'low' : 'medium',
+      windowMode: 'outside_active_hours',
+    })
+  );
 
-  const occupied: OccupiedBlock[] = [];
+  const occupiedToday: OccupiedBlock[] = [];
+  const occupiedTomorrow: OccupiedBlock[] = [];
   const proposals: AutoScheduleProposalItem[] = [];
+
+  // Never allocate a slot earlier than the current wall-clock time on TODAY
+  const minTodayStart =
+    options.isToday && typeof options.currentTimeMinutes === 'number' && Number.isFinite(options.currentTimeMinutes)
+      ? Math.min(24 * 60, Math.ceil(Math.max(0, options.currentTimeMinutes) / 5) * 5)
+      : 0;
 
   // Track which original tasks had conflicts
   const originalStarts = new Map<string, number | null>();
@@ -540,86 +618,225 @@ export function generateEnergyAlignedSchedule(
     });
   };
 
-  for (const { task, tier } of placementQueue) {
+  for (const { task, tier, windowMode } of placementQueue) {
     const duration = Math.max(5, task.durationMinutes || 25);
     const rest = task.needRestAfter === false ? 0 : (task.restMinutes ?? defaultRest);
+    const prevMin = originalStarts.get(task.id);
+    const prevFormatted = prevMin !== null && prevMin !== undefined ? formatMinutesToTime24(prevMin) : (task.startHourDisplay || '-');
+    const collided = hadCollision(task);
+    const quietViolated =
+      Boolean(options.quietHourEnabled && options.quietHourStart && options.quietHourEnd && prevMin !== null && prevMin !== undefined) &&
+      isTimeOverlappingQuietHours(prevFormatted, duration, options.quietHourStart, options.quietHourEnd, true);
+    const wasOutsideWorkHours =
+      prevMin !== null &&
+      prevMin !== undefined &&
+      (prevMin < workStart || prevMin + duration > workEnd);
+    const wasInsideWorkHours =
+      prevMin !== null &&
+      prevMin !== undefined &&
+      prevMin < workEnd &&
+      prevMin + duration > workStart;
 
-    // Preferred search ranges per tier, Daily Energy Rhythm, Scheduling Style, and Work Hours
-    const ranges: Array<[number, number]> = [];
-    if (tier === 'high') {
-      // High focus tasks strictly prefer Peak Energy Window inside Work Hours first
-      ranges.push([profile.peakStartMin, profile.peakEndMin]);
-      ranges.push([workStart, workEnd]);
-      ranges.push([Math.max(6 * 60, workStart - 60), 23 * 60 + 45]);
-    } else if (tier === 'medium') {
-      if (style === 'Flexible') {
-        // Flexible interleaves medium tasks right after peak high blocks within work hours
-        ranges.push([profile.peakStartMin, workEnd]);
-        ranges.push([workStart, workEnd]);
-      } else if (profile.rhythm === 'Night Owl') {
-        ranges.push([workStart, profile.peakStartMin]);
-        ranges.push([profile.peakStartMin, workEnd]);
+    // Build preferred search ranges for TODAY (never earlier than minTodayStart) and TOMORROW (fresh day)
+    const buildActiveHoursRanges = (): Array<[number, number]> => {
+      const r: Array<[number, number]> = [];
+      if (tier === 'high') {
+        r.push([profile.peakStartMin, profile.peakEndMin]);
+        r.push([workStart, workEnd]);
+      } else if (tier === 'medium') {
+        if (style === 'Flexible') {
+          r.push([profile.peakStartMin, workEnd]);
+          r.push([workStart, workEnd]);
+        } else if (profile.rhythm === 'Night Owl') {
+          r.push([workStart, profile.peakStartMin]);
+          r.push([profile.peakStartMin, workEnd]);
+        } else {
+          r.push([profile.peakEndMin, workEnd]);
+          r.push([workStart, workEnd]);
+        }
       } else {
-        ranges.push([profile.peakEndMin, workEnd]);
-        ranges.push([workStart, workEnd]);
+        if (style === 'Flexible') {
+          r.push([profile.peakStartMin, workEnd]);
+          r.push([workStart, workEnd]);
+        } else if (profile.rhythm === 'Early Bird') {
+          r.push([profile.peakEndMin, workEnd]);
+          r.push([workStart, workEnd]);
+        } else if (profile.rhythm === 'Night Owl') {
+          r.push([workStart, profile.peakStartMin]);
+          r.push([workStart, workEnd]);
+        } else {
+          r.push([profile.peakEndMin, workEnd]);
+          r.push([workStart, profile.peakStartMin]);
+          r.push([workStart, workEnd]);
+        }
       }
-      ranges.push([Math.max(6 * 60, workStart), 23 * 60 + 45]);
-    } else {
-      // Low intensity tasks go outside peak hours first so peak energy stays protected
-      if (style === 'Flexible') {
-        ranges.push([profile.peakStartMin, workEnd]);
-        ranges.push([workStart, workEnd]);
-      } else if (profile.rhythm === 'Early Bird') {
-        ranges.push([profile.peakEndMin, workEnd]);
-        ranges.push([workStart, workEnd]);
-      } else if (profile.rhythm === 'Night Owl') {
-        ranges.push([workStart, profile.peakStartMin]);
-        ranges.push([workStart, workEnd]);
-      } else {
-        ranges.push([profile.peakEndMin, workEnd]);
-        ranges.push([workStart, profile.peakStartMin]);
-        ranges.push([workStart, workEnd]);
+      return r;
+    };
+
+    // Outside-Active-Hours zone includes BOTH pre-work morning gap ([0, workStart]) and post-work evening gap ([workEnd, 1440])
+    // while isSlotFree automatically skips Quiet Hours!
+    const buildOutsideActiveRanges = (): Array<[number, number]> => {
+      const r: Array<[number, number]> = [];
+      if (workStart >= duration) {
+        r.push([0, workStart]);
       }
-      ranges.push([Math.max(6 * 60, workStart), 23 * 60 + 45]);
-    }
+      if (24 * 60 - workEnd >= duration) {
+        r.push([workEnd, 24 * 60]);
+      }
+      return r;
+    };
 
     let chosenStart: number | null = null;
-    for (const [rStart, rEnd] of ranges) {
-      if (rEnd - rStart < duration) continue;
-      const slot = findFirstAvailableSlotInRange(
-        rStart,
-        rEnd,
-        duration,
-        rest,
-        occupied,
-        options.quietHourStart,
-        options.quietHourEnd,
-        options.quietHourEnabled
-      );
-      if (slot !== null) {
-        chosenStart = slot;
-        break;
+    let proposedDateOffsetDays: 0 | 1 = 0;
+
+    if (windowMode === 'outside_active_hours') {
+      // Preserve an existing valid future slot in the outside-active gap TODAY if it is now free in occupiedToday and avoids Quiet Hours
+      if (
+        prevMin !== null &&
+        prevMin !== undefined &&
+        prevMin >= minTodayStart &&
+        !wasInsideWorkHours &&
+        !quietViolated &&
+        isSlotFree(
+          prevMin,
+          duration,
+          rest,
+          occupiedToday,
+          options.quietHourStart,
+          options.quietHourEnd,
+          options.quietHourEnabled
+        )
+      ) {
+        chosenStart = prevMin;
+        proposedDateOffsetDays = 0;
+      } else {
+        // 1. Try TODAY's remaining outside-active gaps (both pre-work and post-work, strictly >= minTodayStart)
+        const outsideRanges = buildOutsideActiveRanges();
+        for (const [rStart, rEnd] of outsideRanges) {
+          const effectiveStart = Math.max(rStart, minTodayStart);
+          if (rEnd - effectiveStart < duration) continue;
+          const slot = findFirstAvailableSlotInRange(
+            effectiveStart,
+            rEnd,
+            duration,
+            rest,
+            occupiedToday,
+            options.quietHourStart,
+            options.quietHourEnd,
+            options.quietHourEnabled
+          );
+          if (slot !== null) {
+            chosenStart = slot;
+            proposedDateOffsetDays = 0;
+            break;
+          }
+        }
+
+        // 2. If TODAY's outside-active gaps have passed or are full, defer cleanly to TOMORROW's outside-active gaps
+        if (chosenStart === null) {
+          for (const [rStart, rEnd] of outsideRanges) {
+            if (rEnd - rStart < duration) continue;
+            const slot = findFirstAvailableSlotInRange(
+              rStart,
+              rEnd,
+              duration,
+              rest,
+              occupiedTomorrow,
+              options.quietHourStart,
+              options.quietHourEnd,
+              options.quietHourEnabled
+            );
+            if (slot !== null) {
+              chosenStart = slot;
+              proposedDateOffsetDays = 1;
+              break;
+            }
+          }
+        }
+      }
+    } else {
+      // Active Hours track: governed by Active Hours [workStart, workEnd] + User Rhythm
+      const activeRanges = buildActiveHoursRanges();
+
+      // 1. Try TODAY inside Active Hours (strictly >= minTodayStart so past times like 15:00 at 19:28 are NEVER proposed!)
+      for (const [rStart, rEnd] of activeRanges) {
+        const effectiveStart = Math.max(rStart, minTodayStart);
+        if (rEnd - effectiveStart < duration) continue;
+        const slot = findFirstAvailableSlotInRange(
+          effectiveStart,
+          rEnd,
+          duration,
+          rest,
+          occupiedToday,
+          options.quietHourStart,
+          options.quietHourEnd,
+          options.quietHourEnabled
+        );
+        if (slot !== null) {
+          chosenStart = slot;
+          proposedDateOffsetDays = 0;
+          break;
+        }
+      }
+
+      // 2. If today's Active Hours have ended (e.g. now is 19:28 > 17:00) or are full,
+      //    defer cleanly to TOMORROW's optimal Active Hours + Rhythm slot!
+      if (chosenStart === null) {
+        for (const [rStart, rEnd] of activeRanges) {
+          if (rEnd - rStart < duration) continue;
+          const slot = findFirstAvailableSlotInRange(
+            rStart,
+            rEnd,
+            duration,
+            rest,
+            occupiedTomorrow,
+            options.quietHourStart,
+            options.quietHourEnd,
+            options.quietHourEnabled
+          );
+          if (slot !== null) {
+            chosenStart = slot;
+            proposedDateOffsetDays = 1;
+            break;
+          }
+        }
       }
     }
 
-    // Ultimate fallback: place right after last occupied block
+    // Ultimate fallback if even tomorrow's primary window is full
     if (chosenStart === null) {
-      const latestEnd = occupied.reduce((max, b) => Math.max(max, b.end), workStart);
+      proposedDateOffsetDays = options.isToday && minTodayStart >= workEnd ? 1 : 0;
+      const targetOccupied = proposedDateOffsetDays === 1 ? occupiedTomorrow : occupiedToday;
+      const fallbackBase =
+        windowMode === 'outside_active_hours'
+          ? workEnd
+          : proposedDateOffsetDays === 1
+          ? workStart
+          : Math.max(workStart, minTodayStart);
+      const latestEnd = targetOccupied.reduce((max, b) => Math.max(max, b.end), fallbackBase);
       chosenStart = Math.min(23 * 60 + 59 - duration, latestEnd);
     }
 
-    occupied.push({ start: chosenStart, end: chosenStart + duration + rest });
-    occupied.sort((a, b) => a.start - b.start);
+    if (proposedDateOffsetDays === 1) {
+      occupiedTomorrow.push({ start: chosenStart, end: chosenStart + duration + rest });
+      occupiedTomorrow.sort((a, b) => a.start - b.start);
+    } else {
+      occupiedToday.push({ start: chosenStart, end: chosenStart + duration + rest });
+      occupiedToday.sort((a, b) => a.start - b.start);
+    }
 
-    const prevMin = originalStarts.get(task.id);
-    const prevFormatted = prevMin !== null && prevMin !== undefined ? formatMinutesToTime24(prevMin) : (task.startHourDisplay || '-');
     const proposedStart = formatMinutesToTime24(chosenStart);
     const proposedEnd = formatMinutesToTime24(chosenStart + duration);
-    const changed = prevMin === null || prevMin === undefined || prevMin !== chosenStart;
+    const changed =
+      proposedDateOffsetDays === 1 || prevMin === null || prevMin === undefined || prevMin !== chosenStart;
     const exceedsWorkWindow = chosenStart < workStart || chosenStart + duration > workEnd;
 
     const priorityAction: AutoScheduleProposalItem['priorityAction'] =
-      exceedsWorkWindow && tier !== 'high'
+      proposedDateOffsetDays === 1
+        ? 'deferred'
+        : windowMode === 'outside_active_hours'
+        ? 'balanced'
+        : exceedsWorkWindow && tier !== 'high'
         ? 'deferred'
         : tier === 'high'
         ? 'prioritized'
@@ -627,26 +844,42 @@ export function generateEnergyAlignedSchedule(
 
     let reasonType: AutoScheduleProposalItem['reasonType'] = 'optimal';
     let reason =
-      lang === 'id'
+      windowMode === 'outside_active_hours'
+        ? lang === 'id'
+          ? `Sudah berada di luar jam aktif sesuai zona kategori ${task.categoryName}`
+          : `Already placed outside active hours for the ${task.categoryName} category`
+        : lang === 'id'
         ? `Sudah selaras dengan ${localizedRhythm}`
-        : `Already aligned with your ${localizedRhythm} rhythm`;
+        : `Already aligned with your ${localizedRhythm}`;
 
     if (changed) {
-      const collided = hadCollision(task);
-      const quietViolated =
-        Boolean(options.quietHourEnabled && options.quietHourStart && options.quietHourEnd && prevMin !== null && prevMin !== undefined) &&
-        isTimeOverlappingQuietHours(prevFormatted, duration, options.quietHourStart, options.quietHourEnd, true);
-      const wasOutsideWorkHours =
-        prevMin !== null &&
-        prevMin !== undefined &&
-        (prevMin < workStart || prevMin + duration > workEnd);
-
-      if (quietViolated) {
+      if (proposedDateOffsetDays === 1 && windowMode === 'active_hours') {
+        reasonType = 'outside_work_hours';
+        reason =
+          lang === 'id'
+            ? `Jam aktif hari ini (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}) sudah berakhir atau penuh. Dialokasikan ke besok pukul ${proposedStart} sesuai ${localizedRhythm}`
+            : `Today's active hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}) have ended or are full. Moved to tomorrow at ${proposedStart} aligned with your ${localizedRhythm}`;
+      } else if (proposedDateOffsetDays === 1 && windowMode === 'outside_active_hours') {
+        reasonType = 'category_window';
+        reason =
+          lang === 'id'
+            ? `Slot di luar jam aktif hari ini sudah penuh atau mendekati Jam Tenang. Dialokasikan ke besok pukul ${proposedStart}`
+            : `Today's outside-active slots are full or near Quiet Hours. Moved to tomorrow at ${proposedStart}`;
+      } else if (quietViolated) {
         reasonType = 'quiet_hours';
         reason =
           lang === 'id'
             ? `Dipindah keluar dari Jam Tenang (${options.quietHourStart} - ${options.quietHourEnd}) ke ${proposedStart}`
             : `Moved out of Quiet Hours (${options.quietHourStart} - ${options.quietHourEnd}) to ${proposedStart}`;
+      } else if (windowMode === 'outside_active_hours') {
+        reasonType = 'category_window';
+        reason = wasInsideWorkHours
+          ? lang === 'id'
+            ? `Dipindah ke luar jam aktif (${proposedStart}) sesuai zona waktu kategori ${task.categoryName}`
+            : `Moved outside active hours (${proposedStart}) to match the ${task.categoryName} category zone`
+          : lang === 'id'
+          ? `Dialokasikan ke jam di luar jam aktif (${proposedStart}) di antara Jam Aktif dan Jam Tenang`
+          : `Allocated outside active hours (${proposedStart}) between Active Hours and Quiet Hours`;
       } else if (exceedsWorkWindow && priorityAction === 'deferred') {
         reasonType = 'outside_work_hours';
         reason =
@@ -686,11 +919,13 @@ export function generateEnergyAlignedSchedule(
       categoryName: task.categoryName,
       categoryColor: task.categoryColor,
       focusType: task.focusType,
+      categoryWindow: windowMode,
       durationMinutes: duration,
       restMinutes: rest,
       previousStart: prevFormatted,
       proposedStart,
       proposedEnd,
+      proposedDateOffsetDays,
       changed,
       priorityAction,
       reasonType,
@@ -698,23 +933,34 @@ export function generateEnergyAlignedSchedule(
     });
   }
 
-  // Sort proposals chronologically by proposed start time
-  proposals.sort((a, b) => (parseTime24ToMinutes(a.proposedStart) ?? 0) - (parseTime24ToMinutes(b.proposedStart) ?? 0));
-
-  const simulatedTasks: SchedulableTaskInput[] = activeTasks.map((t) => {
-    const p = proposals.find((item) => item.taskId === t.id);
-    return p ? { ...t, startHourDisplay: p.proposedStart } : t;
+  // Sort proposals chronologically: today first, then tomorrow, each sorted by proposed start time
+  proposals.sort((a, b) => {
+    const dayDiff = (a.proposedDateOffsetDays || 0) - (b.proposedDateOffsetDays || 0);
+    if (dayDiff !== 0) return dayDiff;
+    return (parseTime24ToMinutes(a.proposedStart) ?? 0) - (parseTime24ToMinutes(b.proposedStart) ?? 0);
   });
 
-  const projectedStats = computeEnergyAlignmentScore(simulatedTasks, options);
+  const simulatedTodayTasks: SchedulableTaskInput[] = activeTasks
+    .filter((t) => {
+      const p = proposals.find((item) => item.taskId === t.id);
+      return !p || (p.proposedDateOffsetDays || 0) === 0;
+    })
+    .map((t) => {
+      const p = proposals.find((item) => item.taskId === t.id);
+      return p ? { ...t, startHourDisplay: p.proposedStart } : t;
+    });
+
+  const projectedStats = computeEnergyAlignmentScore(simulatedTodayTasks, options);
   const changedProposals = proposals.filter((p) => p.changed);
   const deferredCount = proposals.filter((p) => p.priorityAction === 'deferred').length;
   const needsOptimization =
     currentStats.collisionCount > 0 ||
     currentStats.quietHoursConflictCount > 0 ||
     currentStats.outsideWorkHoursCount > 0 ||
+    currentStats.misplacedCategoryZoneCount > 0 ||
     currentStats.misalignedHighFocusCount > 0 ||
     currentStats.styleMismatchCount > 0 ||
+    deferredCount > 0 ||
     (changedProposals.length > 0 && projectedStats.score > currentStats.score);
 
   let summary = '';
@@ -728,11 +974,16 @@ export function generateEnergyAlignedSchedule(
       lang === 'id'
         ? `${currentStats.quietHoursConflictCount} tugas masuk ke Jam Tenang (${options.quietHourStart} - ${options.quietHourEnd}). Terapkan penjadwalan otomatis untuk melindungi waktu istirahat Anda.`
         : `${currentStats.quietHoursConflictCount} task(s) overlap with Quiet Hours (${options.quietHourStart} - ${options.quietHourEnd}). Apply auto-schedule to protect your rest window.`;
+  } else if (currentStats.misplacedCategoryZoneCount > 0) {
+    summary =
+      lang === 'id'
+        ? `${currentStats.misplacedCategoryZoneCount} tugas berkategori Di Luar Jam Aktif masih berada di dalam jam kerja (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Terapkan penjadwalan otomatis agar dialokasikan ke jam di luar jam aktif.`
+        : `${currentStats.misplacedCategoryZoneCount} Outside-Active-Hours task(s) are currently inside work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Apply auto-schedule to allocate them outside active hours.`;
   } else if (currentStats.outsideWorkHoursCount > 0) {
     summary =
       lang === 'id'
-        ? `${currentStats.outsideWorkHoursCount} tugas berada di luar jam kerja (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Optimalkan agar prioritas utama tetap tertangani dalam batas kerja sehat.`
-        : `${currentStats.outsideWorkHoursCount} task(s) fall outside your work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Optimize to keep key priorities inside healthy boundaries.`;
+        ? `${currentStats.outsideWorkHoursCount} tugas kategori Jam Aktif berada di luar jam kerja (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Optimalkan agar prioritas utama tetap tertangani dalam batas kerja sehat.`
+        : `${currentStats.outsideWorkHoursCount} Active-Hours task(s) fall outside your work hours (${formatMinutesToTime24(workStart)} - ${formatMinutesToTime24(workEnd)}). Optimize to keep key priorities inside healthy boundaries.`;
   } else if (currentStats.misalignedHighFocusCount > 0) {
     summary =
       lang === 'id'
@@ -742,12 +993,12 @@ export function generateEnergyAlignedSchedule(
     summary =
       lang === 'id'
         ? `Jadwal dapat ditata lebih selaras dengan gaya ${style === 'Flexible' ? 'Fleksibel' : 'Terstruktur'} dan ${localizedRhythm}.`
-        : `Schedule can be tuned closer to your ${style} style and ${localizedRhythm} rhythm.`;
+        : `Schedule can be tuned closer to your ${style} style and ${localizedRhythm}.`;
   } else {
     summary =
       lang === 'id'
-        ? `Jadwal hari ini sudah selaras penuh (${currentStats.score}%) dengan ${localizedRhythm} dan batas kerja Anda.`
-        : `Today's schedule is fully aligned (${currentStats.score}%) with your ${localizedRhythm} rhythm and work boundaries.`;
+        ? `Jadwal hari ini sudah selaras penuh (${currentStats.score}%) dengan ${localizedRhythm}, kategori, dan batas kerja Anda.`
+        : `Today's schedule is fully aligned (${currentStats.score}%) with your ${localizedRhythm}, categories, and work boundaries.`;
   }
 
   return {
@@ -759,6 +1010,7 @@ export function generateEnergyAlignedSchedule(
     misalignedHighFocusCount: currentStats.misalignedHighFocusCount,
     quietHoursConflictCount: currentStats.quietHoursConflictCount,
     outsideWorkHoursCount: currentStats.outsideWorkHoursCount,
+    misplacedCategoryZoneCount: currentStats.misplacedCategoryZoneCount,
     styleMismatchCount: currentStats.styleMismatchCount,
     deferredCount,
     needsOptimization,
@@ -802,40 +1054,46 @@ export function suggestOptimalSlotForTask(
     .filter((b): b is OccupiedBlock => b !== null)
     .sort((a, b) => a.start - b.start);
 
+  const minStart =
+    options.isToday && typeof options.currentTimeMinutes === 'number' && Number.isFinite(options.currentTimeMinutes)
+      ? Math.min(24 * 60, Math.ceil(Math.max(0, options.currentTimeMinutes) / 5) * 5)
+      : 0;
+
   const ft = candidate.focusType || 'Medium';
   const isHigh = ft === 'High' || ft === 'Deep Focus';
   const isLow = ft === 'Low' || ft === 'Light';
 
-  const ranges: Array<[number, number]> = [];
+  // Primary ranges honor BOTH pre-work morning gap (e.g. 06:30-08:00) AND post-work evening gap (e.g. 17:00-22:00)
+  // for outside_active_hours categories, while clamping to >= minStart for today.
+  const primaryRanges: Array<[number, number]> = [];
   if (candidate.scheduleWindow === 'outside_active_hours') {
-    // Prefer the flexible zone between Active Hours and Quiet Hours (evening after work, then morning before work)
-    if (workEnd + 5 < 23 * 60 + 45) {
-      ranges.push([workEnd, 23 * 60 + 45]);
+    if (workStart >= duration) {
+      primaryRanges.push([0, workStart]);
     }
-    if (workStart > 6 * 60 + duration) {
-      ranges.push([6 * 60, workStart]);
+    if (24 * 60 - workEnd >= duration) {
+      primaryRanges.push([workEnd, 24 * 60]);
     }
-    ranges.push([workStart, workEnd]);
   } else if (isHigh) {
-    ranges.push([profile.peakStartMin, profile.peakEndMin]);
-    ranges.push([workStart, workEnd]);
+    primaryRanges.push([profile.peakStartMin, profile.peakEndMin]);
+    primaryRanges.push([workStart, workEnd]);
   } else if (isLow) {
     if (profile.rhythm === 'Night Owl') {
-      ranges.push([workStart, profile.peakStartMin]);
+      primaryRanges.push([workStart, profile.peakStartMin]);
     } else {
-      ranges.push([profile.peakEndMin, workEnd]);
+      primaryRanges.push([profile.peakEndMin, workEnd]);
     }
-    ranges.push([workStart, workEnd]);
+    primaryRanges.push([workStart, workEnd]);
   } else {
-    ranges.push([workStart, workEnd]);
-    ranges.push([profile.peakStartMin, profile.peakEndMin]);
+    primaryRanges.push([workStart, workEnd]);
+    primaryRanges.push([profile.peakStartMin, profile.peakEndMin]);
   }
-  ranges.push([6 * 60, 23 * 60 + 45]);
 
-  for (const [rStart, rEnd] of ranges) {
-    if (rEnd - rStart < duration) continue;
+  // Pass 1: Search remaining future slots TODAY (>= minStart) in preferred zone
+  for (const [rStart, rEnd] of primaryRanges) {
+    const effectiveStart = Math.max(rStart, minStart);
+    if (rEnd - effectiveStart < duration) continue;
     const slot = findFirstAvailableSlotInRange(
-      rStart,
+      effectiveStart,
       rEnd,
       duration,
       rest,
@@ -848,6 +1106,44 @@ export function suggestOptimalSlotForTask(
     if (slot !== null) {
       return formatMinutesToTime24(slot);
     }
+  }
+
+  // Pass 2: If today's preferred zone already passed (e.g. 19:28 > 17:00), search primary zone from start of day
+  // (e.g. pre-work morning gap 06:30 for outside_active_hours or peak window for active_hours)
+  if (minStart > 0) {
+    for (const [rStart, rEnd] of primaryRanges) {
+      if (rEnd - rStart < duration) continue;
+      const slot = findFirstAvailableSlotInRange(
+        rStart,
+        rEnd,
+        duration,
+        rest,
+        occupied,
+        options.quietHourStart,
+        options.quietHourEnd,
+        options.quietHourEnabled,
+        5
+      );
+      if (slot !== null) {
+        return formatMinutesToTime24(slot);
+      }
+    }
+  }
+
+  // Pass 3: Broad fallback avoiding Quiet Hours
+  const fallbackSlot = findFirstAvailableSlotInRange(
+    Math.max(0, minStart),
+    24 * 60,
+    duration,
+    rest,
+    occupied,
+    options.quietHourStart,
+    options.quietHourEnd,
+    options.quietHourEnabled,
+    5
+  );
+  if (fallbackSlot !== null) {
+    return formatMinutesToTime24(fallbackSlot);
   }
 
   return formatMinutesToTime24(profile.peakStartMin);

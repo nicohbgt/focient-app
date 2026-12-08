@@ -73,11 +73,14 @@ export const AddTaskModal: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [suggestedTime, setSuggestedTime] = useState<string | null>(null);
 
+  // Only initialize form inputs when the modal opens or target task/date changes
+  // (never reset while user is editing if background context refreshes categories/settings)
   useEffect(() => {
+    if (!isAddTaskModalOpen) return;
     if (taskToEdit) {
       setTitle(taskToEdit.title);
       setSelectedCategory(taskToEdit.categoryName);
-      if (TASK_DURATION_PRESETS.includes(taskToEdit.durationMinutes as any)) {
+      if (TASK_DURATION_PRESETS.includes(taskToEdit.durationMinutes as (typeof TASK_DURATION_PRESETS)[number])) {
         setDuration(taskToEdit.durationMinutes);
         setIsCustomDuration(false);
         setCustomDurationInput('');
@@ -94,7 +97,7 @@ export const AddTaskModal: React.FC = () => {
       setNeedRestAfter(taskToEdit.needRestAfter ?? false);
 
       const taskRest = taskToEdit.restMinutes ?? (taskToEdit.needRestAfter ? configuredRestMinutes : 0);
-      if (REST_BUFFER_PRESETS.includes(taskRest as any)) {
+      if (REST_BUFFER_PRESETS.includes(taskRest as (typeof REST_BUFFER_PRESETS)[number])) {
         setRestDuration(taskRest);
         setIsCustomRest(false);
         setCustomRestInput('');
@@ -128,7 +131,7 @@ export const AddTaskModal: React.FC = () => {
     setIsConfirmDeleteOpen(false);
     setError(null);
     setSuggestedTime(null);
-  }, [taskToEdit, initialTaskDate, isAddTaskModalOpen, categories, startHour, language, configuredRestMinutes]);
+  }, [isAddTaskModalOpen, taskToEdit?.id, initialTaskDate]);
 
   if (!isAddTaskModalOpen) return null;
 
@@ -146,6 +149,16 @@ export const AddTaskModal: React.FC = () => {
 
     if (!focusType) {
       setError(language === 'id' ? 'Intensitas tugas wajib dipilih' : 'Task intensity is required');
+      return;
+    }
+
+    const effectiveDuration = isCustomDuration ? parseInt(customDurationInput, 10) : duration;
+    if (!Number.isFinite(effectiveDuration) || effectiveDuration < 1 || effectiveDuration > 720) {
+      setError(
+        language === 'id'
+          ? 'Durasi tugas harus antara 1 hingga 720 menit.'
+          : 'Task duration must be between 1 and 720 minutes.'
+      );
       return;
     }
 
@@ -174,7 +187,7 @@ export const AddTaskModal: React.FC = () => {
       // Prevention System: Prevent scheduling tasks at overlapping time slots on the same date
       const taskStartMin = parseTime24ToMinutes(normalizedStartHour);
       if (taskStartMin !== null) {
-        const taskEndMin = taskStartMin + (duration || 30);
+        const taskEndMin = taskStartMin + effectiveDuration;
         const targetISODate = normalizeToISODate(dateDisplay);
 
         const conflictingTask = tasks.find((t) => {
@@ -221,10 +234,10 @@ export const AddTaskModal: React.FC = () => {
       !isBacklog &&
       normalizedStartHour &&
       quietHourEnabled &&
-      isTimeOverlappingQuietHours(normalizedStartHour, duration, quietHourStart, quietHourEnd, quietHourEnabled)
+      isTimeOverlappingQuietHours(normalizedStartHour, effectiveDuration, quietHourStart, quietHourEnd, quietHourEnabled)
     ) {
       const suggestedSlot = suggestOptimalTaskSlot(
-        duration || 30,
+        effectiveDuration,
         focusType,
         dateDisplay,
         needRestAfter ? restDuration : 0,
@@ -247,7 +260,7 @@ export const AddTaskModal: React.FC = () => {
         title: title.trim(),
         categoryName: selectedCategory,
         categoryColor,
-        durationMinutes: duration,
+        durationMinutes: effectiveDuration,
         focusType: resolvedFocusType,
         energyLevel: (resolvedFocusType === 'High' || resolvedFocusType === 'Deep Focus') ? 'high' : (resolvedFocusType === 'Low' || resolvedFocusType === 'Light') ? 'low' : 'medium',
         dateDisplay: isBacklog ? '' : dateDisplay,
@@ -264,7 +277,7 @@ export const AddTaskModal: React.FC = () => {
         title: title.trim(),
         categoryName: selectedCategory,
         categoryColor,
-        durationMinutes: duration,
+        durationMinutes: effectiveDuration,
         priority: (resolvedFocusType === 'High' || resolvedFocusType === 'Deep Focus') ? 'top3' : 'normal',
         energyLevel: (resolvedFocusType === 'High' || resolvedFocusType === 'Deep Focus') ? 'high' : (resolvedFocusType === 'Low' || resolvedFocusType === 'Light') ? 'low' : 'medium',
         status: 'todo',
@@ -506,13 +519,13 @@ export const AddTaskModal: React.FC = () => {
                 <input
                   type="number"
                   min="1"
-                  max="480"
+                  max="720"
                   autoFocus
                   value={customDurationInput}
                   onChange={(e) => {
                     setCustomDurationInput(e.target.value);
                     const parsed = parseInt(e.target.value, 10);
-                    if (!isNaN(parsed) && parsed > 0) {
+                    if (!isNaN(parsed) && parsed >= 1 && parsed <= 720) {
                       setDuration(parsed);
                     }
                   }}
@@ -619,11 +632,18 @@ export const AddTaskModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
+                      const catObj = categories.find((c) => c.name === selectedCategory);
+                      const parsedCustom = isCustomDuration ? parseInt(customDurationInput, 10) : NaN;
+                      const effectiveDur =
+                        isCustomDuration && !Number.isNaN(parsedCustom) && parsedCustom >= 1 && parsedCustom <= 720
+                          ? parsedCustom
+                          : duration || 30;
                       const slot = suggestOptimalTaskSlot(
-                        duration || 30,
-                        focusType || 'Medium',
+                        effectiveDur,
+                        focusType || catObj?.focusType || 'Medium',
                         dateDisplay || formatCurrentDate(new Date(), 'en'),
-                        needRestAfter ? restDuration : 0
+                        needRestAfter ? restDuration : 0,
+                        resolveCategoryScheduleWindow(catObj)
                       );
                       setStartHourDisplay(slot);
                       setError(null);

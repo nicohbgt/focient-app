@@ -6,7 +6,11 @@ import {
   calculateDailyCapacityMetrics,
   calculateFlexibleGapMinutes,
 } from '../src/lib/capacity-calculator.js';
-import { suggestOptimalSlotForTask } from '../src/lib/energy-scheduler.js';
+import {
+  generateEnergyAlignedSchedule,
+  getLocalizedRhythmLabel,
+  suggestOptimalSlotForTask,
+} from '../src/lib/energy-scheduler.js';
 import type { MobileTask, WorkspaceCategory } from '../src/state/focient-types.js';
 
 const baseCategories: WorkspaceCategory[] = [
@@ -82,12 +86,70 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     assert.equal(metrics.effectivePercentage, 25); // 120 / 480 = 25%
   });
 
-  it('suggests slots outside Active Hours (and outside Quiet Hours) for outside_active_hours categories', () => {
-    const slot = suggestOptimalSlotForTask(
-      { durationMinutes: 45, focusType: 'Low', restMinutes: 10, scheduleWindow: 'outside_active_hours' },
+  it('suggests BOTH pre-work (06:30-08:00) and post-work (17:00-22:00) outside-active gaps for outside_active_hours categories while respecting current time', () => {
+    // 1. Pre-work gap available (Active: 08:00-17:00, Quiet: 22:00-06:30 -> 90m pre-work gap 06:30-08:00)
+    const preWorkSlot = suggestOptimalSlotForTask(
+      { durationMinutes: 60, focusType: 'Medium', restMinutes: 10, scheduleWindow: 'outside_active_hours' },
       [],
       {
         rhythm: 'Steady Pacer',
+        schedulingStyle: 'Structured',
+        workHourStart: '08:00',
+        workHourEnd: '17:00',
+        quietHourStart: '22:00',
+        quietHourEnd: '06:30',
+        quietHourEnabled: true,
+        language: 'id',
+      }
+    );
+    assert.equal(preWorkSlot, '06:30');
+
+    // 2. When it is already 19:28 today, pre-work gap has passed -> picks upcoming evening outside-active slot (19:30, avoiding Quiet Hours 22:00)
+    const eveningSlot = suggestOptimalSlotForTask(
+      { durationMinutes: 60, focusType: 'Medium', restMinutes: 10, scheduleWindow: 'outside_active_hours' },
+      [],
+      {
+        rhythm: 'Steady Pacer',
+        schedulingStyle: 'Structured',
+        workHourStart: '08:00',
+        workHourEnd: '17:00',
+        quietHourStart: '22:00',
+        quietHourEnd: '06:30',
+        quietHourEnabled: true,
+        language: 'id',
+        isToday: true,
+        currentTimeMinutes: 19 * 60 + 28,
+      }
+    );
+    assert.equal(eveningSlot, '19:30');
+  });
+
+  it('auto-reschedules a Medium outside_active_hours task out of Active Hours into pre-work or post-work outside-active gaps while keeping Active-Hours tasks governed by Rhythm', () => {
+    const analysis = generateEnergyAlignedSchedule(
+      [
+        makeTask({
+          id: 't-active-high',
+          title: 'Deep Strategy',
+          categoryName: 'Focus',
+          focusType: 'High',
+          priority: 'top3',
+          energyLevel: 'high',
+          startHourDisplay: '14:00',
+          durationMinutes: 60,
+        }),
+        makeTask({
+          id: 't-outside-med',
+          title: 'Personal Errand',
+          categoryName: 'Personal',
+          focusType: 'Medium',
+          priority: 'normal',
+          energyLevel: 'medium',
+          startHourDisplay: '11:00',
+          durationMinutes: 45,
+        }),
+      ],
+      {
+        rhythm: 'Early Bird',
         schedulingStyle: 'Structured',
         workHourStart: '09:00',
         workHourEnd: '17:00',
@@ -95,9 +157,142 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
         quietHourEnd: '07:00',
         quietHourEnabled: true,
         language: 'id',
+        isToday: true,
+        currentTimeMinutes: 9 * 60, // 09:00 -> pre-work gap 07:00-09:00 has passed, post-work 17:00 is upcoming
+        categoryWindows: {
+          focus: 'active_hours',
+          personal: 'outside_active_hours',
+        },
       }
     );
-    assert.equal(slot, '17:00');
+
+    assert.equal(analysis.misplacedCategoryZoneCount, 1);
+    assert.equal(analysis.needsOptimization, true);
+
+    const activeProposal = analysis.proposals.find((p) => p.taskId === 't-active-high');
+    const outsideProposal = analysis.proposals.find((p) => p.taskId === 't-outside-med');
+    assert.ok(activeProposal, 'Active-hours task must have a proposal');
+    assert.ok(outsideProposal, 'Outside-active-hours task must have a proposal');
+
+    // Active-hours High task moves to Morning Rhythm peak inside Active Hours (09:00)
+    assert.equal(activeProposal.proposedStart, '09:00');
+    assert.equal(activeProposal.proposedDateOffsetDays, 0);
+    // Outside-active-hours Medium task moves OUTSIDE Active Hours (17:00), away from Quiet Hours (22:00-07:00)
+    assert.equal(outsideProposal.proposedStart, '17:00');
+    assert.equal(outsideProposal.proposedDateOffsetDays, 0);
+    assert.equal(outsideProposal.reasonType, 'category_window');
+  });
+
+  it('never proposes past time slots at 19:28 today: defers Active-Hours tasks to TOMORROW while keeping outside_active_hours tasks in tonight gap', () => {
+    const analysis = generateEnergyAlignedSchedule(
+      [
+        makeTask({
+          id: 't-active-late',
+          title: 'Active Work At 20:00',
+          categoryName: 'Focus',
+          focusType: 'High',
+          priority: 'top3',
+          energyLevel: 'high',
+          startHourDisplay: '20:00',
+          durationMinutes: 60,
+        }),
+        makeTask({
+          id: 't-outside-ok',
+          title: 'Evening Personal Habit',
+          categoryName: 'Personal',
+          focusType: 'Medium',
+          priority: 'normal',
+          energyLevel: 'medium',
+          startHourDisplay: '20:00',
+          durationMinutes: 45,
+        }),
+      ],
+      {
+        rhythm: 'Steady Pacer',
+        schedulingStyle: 'Structured',
+        workHourStart: '08:00',
+        workHourEnd: '17:00',
+        quietHourStart: '22:00',
+        quietHourEnd: '06:30',
+        quietHourEnabled: true,
+        language: 'id',
+        isToday: true,
+        currentTimeMinutes: 19 * 60 + 28, // 19:28
+        categoryWindows: {
+          focus: 'active_hours',
+          personal: 'outside_active_hours',
+        },
+      }
+    );
+
+    const activeProposal = analysis.proposals.find((p) => p.taskId === 't-active-late');
+    const outsideProposal = analysis.proposals.find((p) => p.taskId === 't-outside-ok');
+    assert.ok(activeProposal, 'Active-hours task at 20:00 must have a proposal');
+    assert.ok(outsideProposal, 'Outside-active-hours task at 20:00 must have a proposal');
+
+    // Active-hours task at 20:00 MUST NOT move to past 15:00 today — it must defer to TOMORROW inside Active Hours
+    assert.equal(activeProposal.proposedDateOffsetDays, 1);
+    assert.equal(activeProposal.priorityAction, 'deferred');
+    assert.equal(activeProposal.changed, true);
+    assert.equal(activeProposal.proposedStart, '09:00'); // Steady Pacer peak tomorrow inside 08:00-17:00
+
+    // Outside-active-hours Medium task at 20:00 is already in tonight's valid 17:00-22:00 gap and in the future (>19:28)
+    assert.equal(outsideProposal.proposedDateOffsetDays, 0);
+    assert.equal(outsideProposal.proposedStart, '20:00');
+    assert.equal(outsideProposal.changed, false);
+  });
+
+  it('prevents infinite refetch loop that reverted custom task duration and category scheduleWindow edits', () => {
+    const storeSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/state/focient-store.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(
+      storeSource.includes('[isAuthenticated, user?.id, user?.provider, refreshTasksFromDb, loadSettingsFromDb]'),
+      'Store sync effect must depend on stable user?.id / user?.provider instead of user object reference'
+    );
+
+    const addModalSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/tasks/AddTaskModal.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(
+      addModalSource.includes('[isAddTaskModalOpen, taskToEdit?.id, initialTaskDate]'),
+      'AddTaskModal form initialization must not reset on background categories refresh'
+    );
+    assert.ok(
+      addModalSource.includes('resolveCategoryScheduleWindow(catObj)'),
+      'AddTaskModal Pick Best Time must pass category scheduleWindow'
+    );
+
+    const categoriesApiSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/app/api/categories/route.ts', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(
+      categoriesApiSource.includes("mode: 'insensitive'"),
+      'PATCH /api/categories must fallback to case-insensitive name match when client holds template IDs'
+    );
+  });
+
+  it('uses clean Morning/Steady/Evening Rhythm English labels without AI slop and guards all Settings sections', () => {
+    assert.equal(getLocalizedRhythmLabel('Early Bird', 'en'), 'Morning Rhythm');
+    assert.equal(getLocalizedRhythmLabel('Steady Pacer', 'en'), 'Steady Rhythm');
+    assert.equal(getLocalizedRhythmLabel('Night Owl', 'en'), 'Evening Rhythm');
+    assert.equal(getLocalizedRhythmLabel('Early Bird', 'id'), 'Ritme Pagi');
+    assert.equal(getLocalizedRhythmLabel('Steady Pacer', 'id'), 'Ritme Stabil');
+    assert.equal(getLocalizedRhythmLabel('Night Owl', 'id'), 'Ritme Malam');
+
+    const settingsSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/settings/SettingsScreen.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(settingsSource.includes("titleEn: 'Morning Rhythm'"));
+    assert.ok(settingsSource.includes("titleEn: 'Steady Rhythm'"));
+    assert.ok(settingsSource.includes("titleEn: 'Evening Rhythm'"));
+    assert.ok(settingsSource.includes('draftCategories'), 'Categories must be staged for confirmation');
+    assert.ok(settingsSource.includes('handleSectionSelect'), 'Switching Settings sections must guard unsaved edits');
+    assert.ok(settingsSource.includes('ContextPreservationDialog'), 'Settings must display confirmation dialog on unsaved section switches');
   });
 
   it('contains zero em-dash AI slop in user-facing web UI files', () => {

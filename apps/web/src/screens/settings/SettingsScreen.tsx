@@ -17,6 +17,7 @@ import { CategoriesSection } from './sections/CategoriesSection.js';
 import { NotificationsSection } from './sections/NotificationsSection.js';
 import { AppearanceSection } from './sections/AppearanceSection.js';
 import { AccountLanguageSection } from './sections/AccountLanguageSection.js';
+import { ContextPreservationDialog } from '../../components/organism/ContextPreservationDialog.js';
 
 export const SettingsScreen: React.FC = () => {
   const {
@@ -24,9 +25,7 @@ export const SettingsScreen: React.FC = () => {
     language,
     setLanguage,
     categories,
-    addCategory,
-    updateCategory,
-    removeCategory,
+    setCategories,
     dbSyncStatus,
     refreshTasksFromDb,
     logout,
@@ -55,13 +54,18 @@ export const SettingsScreen: React.FC = () => {
   } = useFocient();
 
   // Active sub-navigation section inside settings
-  const [activeSection, setActiveSection] = useState<
-    'profile' | 'rhythm' | 'categories' | 'notifications' | 'appearance' | 'security'
-  >('profile');
+  type SettingsSectionId = 'profile' | 'rhythm' | 'categories' | 'notifications' | 'appearance' | 'security';
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>('profile');
+  const [pendingSection, setPendingSection] = useState<SettingsSectionId | null>(null);
 
-  // Display Preferences (Color Mode & Future Theme Presets)
+  // Display Preferences & Language (staged for confirmation)
   const [selectedThemeMode, setSelectedThemeMode] = useState<'light' | 'dark' | 'system'>(() => themeMode || 'light');
   const [selectedThemePreset, setSelectedThemePreset] = useState<string>(() => themePreset || 'calm-default');
+  const [selectedLanguage, setSelectedLanguage] = useState<'id' | 'en'>(() => language || 'id');
+
+  // Categories staged draft (requires Save Changes / Discard confirmation just like all other sections)
+  const [draftCategories, setDraftCategories] = useState<WorkspaceCategory[]>(() => categories.map((c) => ({ ...c })));
+  const savedCategoriesRef = React.useRef<WorkspaceCategory[]>(categories.map((c) => ({ ...c })));
 
   // Form states initialized from user / settings
   const [name, setName] = useState(user?.name || '');
@@ -153,6 +157,19 @@ export const SettingsScreen: React.FC = () => {
   const isLoadedRef = React.useRef(false);
   const initialUserIdRef = React.useRef<string | null>(null);
 
+  const normalizeCategoriesForSnapshot = useCallback(
+    (list: WorkspaceCategory[]) =>
+      list.map((c) => ({
+        id: c.id,
+        name: c.name,
+        colorHex: c.colorHex,
+        focusType: c.focusType || 'Medium',
+        scheduleWindow: resolveCategoryScheduleWindow(c),
+        isDefault: Boolean(c.isDefault),
+      })),
+    []
+  );
+
   // Synchronization ref: always mirrors the latest user inputs synchronously
   const settingsStateRef = React.useRef({
     name,
@@ -171,6 +188,8 @@ export const SettingsScreen: React.FC = () => {
     dailySummary,
     selectedThemeMode,
     selectedThemePreset,
+    selectedLanguage,
+    draftCategories,
   });
 
   const lastSavedSnapshotRef = React.useRef<string | null>(null);
@@ -193,6 +212,8 @@ export const SettingsScreen: React.FC = () => {
       dailySummary,
       selectedThemeMode,
       selectedThemePreset,
+      selectedLanguage,
+      categories: normalizeCategoriesForSnapshot(draftCategories),
     });
   }, [
     name,
@@ -211,6 +232,9 @@ export const SettingsScreen: React.FC = () => {
     dailySummary,
     selectedThemeMode,
     selectedThemePreset,
+    selectedLanguage,
+    draftCategories,
+    normalizeCategoriesForSnapshot,
   ]);
 
   // Keep settingsStateRef in sync with React state
@@ -231,7 +255,27 @@ export const SettingsScreen: React.FC = () => {
     dailySummary,
     selectedThemeMode,
     selectedThemePreset,
+    selectedLanguage,
+    draftCategories,
   };
+
+  // Keep draftCategories hydrated if store categories load asynchronously while form is still clean
+  useEffect(() => {
+    if (!hasUnsavedChanges && categories.length > 0 && draftCategories.length === 0) {
+      const cloned = categories.map((c) => ({ ...c }));
+      setDraftCategories(cloned);
+      savedCategoriesRef.current = cloned;
+      if (lastSavedSnapshotRef.current) {
+        try {
+          const parsed = JSON.parse(lastSavedSnapshotRef.current);
+          parsed.categories = normalizeCategoriesForSnapshot(cloned);
+          lastSavedSnapshotRef.current = JSON.stringify(parsed);
+        } catch (err) {
+          console.warn('[SettingsScreen] Snapshot category sync skipped:', err);
+        }
+      }
+    }
+  }, [categories, draftCategories.length, hasUnsavedChanges, normalizeCategoriesForSnapshot]);
 
   // Sync state ONLY on initial load or if authenticated user changes (prevents autosave store updates from reverting inputs)
   useEffect(() => {
@@ -254,6 +298,8 @@ export const SettingsScreen: React.FC = () => {
       const loadedSummary = notificationPrefs?.dailySummary ?? true;
       const loadedThemeMode = themeMode || 'light';
       const loadedThemePreset = themePreset || 'calm-default';
+      const loadedLanguage = language || 'id';
+      const loadedCategories = categories.map((c) => ({ ...c }));
 
       setName(loadedName);
       setRoleArchetype(loadedRole);
@@ -272,6 +318,9 @@ export const SettingsScreen: React.FC = () => {
       setDailySummary(loadedSummary);
       setSelectedThemeMode(loadedThemeMode);
       setSelectedThemePreset(loadedThemePreset);
+      setSelectedLanguage(loadedLanguage);
+      setDraftCategories(loadedCategories);
+      savedCategoriesRef.current = loadedCategories;
 
       // Snapshot initialized to strictly match initial state: prevents any automatic PUT on page load!
       lastSavedSnapshotRef.current = JSON.stringify({
@@ -291,6 +340,8 @@ export const SettingsScreen: React.FC = () => {
         dailySummary: loadedSummary,
         selectedThemeMode: loadedThemeMode,
         selectedThemePreset: loadedThemePreset,
+        selectedLanguage: loadedLanguage,
+        categories: normalizeCategoriesForSnapshot(loadedCategories),
       });
 
       isLoadedRef.current = true;
@@ -309,6 +360,73 @@ export const SettingsScreen: React.FC = () => {
 
     const snap = settingsStateRef.current;
     try {
+      // 1. Persist staged category additions, mode updates, and deletions BEFORE updateSettings
+      //    so any subsequent GET /api/settings immediately reads the updated scheduleWindow from PostgreSQL
+      const prevCats = savedCategoriesRef.current;
+      const nextCats = snap.draftCategories;
+      const prevById = new Map(prevCats.map((c) => [c.id, c]));
+      const nextById = new Map(nextCats.map((c) => [c.id, c]));
+      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+
+      if (!isGuest) {
+        const token = authClient.getToken();
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        };
+
+        // 1a. Deleted categories
+        for (const oldCat of prevCats) {
+          if (!nextById.has(oldCat.id)) {
+            await fetch(`/api/categories?id=${encodeURIComponent(oldCat.id)}`, {
+              method: 'DELETE',
+              credentials: 'include',
+              headers: token ? { Authorization: `Bearer ${token}` } : {},
+            }).catch((err) => console.warn('[SettingsScreen] Category delete sync warning:', err));
+          }
+        }
+
+        // 1b. Added or updated categories
+        for (const nextCat of nextCats) {
+          const prevCat = prevById.get(nextCat.id);
+          if (!prevCat) {
+            await fetch('/api/categories', {
+              method: 'POST',
+              credentials: 'include',
+              headers,
+              body: JSON.stringify({
+                id: nextCat.id,
+                name: nextCat.name,
+                colorToken: nextCat.colorHex,
+                colorHex: nextCat.colorHex,
+                focusType: nextCat.focusType || 'Medium',
+                scheduleWindow: resolveCategoryScheduleWindow(nextCat),
+              }),
+            }).catch((err) => console.warn('[SettingsScreen] Category create sync warning:', err));
+          } else if (
+            resolveCategoryScheduleWindow(prevCat) !== resolveCategoryScheduleWindow(nextCat)
+          ) {
+            await fetch('/api/categories', {
+              method: 'PATCH',
+              credentials: 'include',
+              headers,
+              body: JSON.stringify({
+                id: nextCat.id,
+                name: nextCat.name,
+                colorHex: nextCat.colorHex,
+                isDefault: Boolean(nextCat.isDefault),
+                scheduleWindow: resolveCategoryScheduleWindow(nextCat),
+              }),
+            }).catch((err) => console.warn('[SettingsScreen] Category patch sync warning:', err));
+          }
+        }
+      }
+
+      const clonedNextCats = nextCats.map((c) => ({ ...c }));
+      setCategories(clonedNextCats);
+      savedCategoriesRef.current = clonedNextCats;
+
+      // 2. Persist profile, rhythm, work/quiet hours, rest break, and notification preferences
       const saved = await updateSettings(
         {
           name: snap.name,
@@ -340,9 +458,19 @@ export const SettingsScreen: React.FC = () => {
         return false;
       }
 
-      // Persist selected color mode & theme preset
+      // Sync cached user categories so full-page reload immediately sees updated scheduleWindow
+      const cachedUser = authClient.getUser();
+      if (cachedUser) {
+        authClient.updateStoredUser({
+          ...cachedUser,
+          categories: clonedNextCats,
+        } as typeof cachedUser);
+      }
+
+      // Persist selected color mode, theme preset, and interface language
       setThemeMode(snap.selectedThemeMode);
       setThemePreset(snap.selectedThemePreset);
+      setLanguage(snap.selectedLanguage);
 
       // Sync saved snapshot cleanly on success
       lastSavedSnapshotRef.current = JSON.stringify({
@@ -362,6 +490,8 @@ export const SettingsScreen: React.FC = () => {
         dailySummary: snap.dailySummary,
         selectedThemeMode: snap.selectedThemeMode,
         selectedThemePreset: snap.selectedThemePreset,
+        selectedLanguage: snap.selectedLanguage,
+        categories: normalizeCategoriesForSnapshot(nextCats),
       });
 
       setHasUnsavedChanges(false);
@@ -376,7 +506,16 @@ export const SettingsScreen: React.FC = () => {
     } finally {
       isSavingRef.current = false;
     }
-  }, [updateSettings, setThemeMode, setThemePreset]);
+  }, [
+    updateSettings,
+    setCategories,
+    setThemeMode,
+    setThemePreset,
+    setLanguage,
+    normalizeCategoriesForSnapshot,
+    user?.id,
+    user?.provider,
+  ]);
 
   const handleDiscardChanges = useCallback(() => {
     if (!lastSavedSnapshotRef.current) return;
@@ -398,16 +537,22 @@ export const SettingsScreen: React.FC = () => {
       setDailySummary(prev.dailySummary ?? true);
       const prevTheme = (prev.selectedThemeMode || 'light') as 'light' | 'dark' | 'system';
       const prevPreset = prev.selectedThemePreset || 'calm-default';
+      const prevLang = (prev.selectedLanguage === 'en' ? 'en' : 'id') as 'id' | 'en';
       setSelectedThemeMode(prevTheme);
       setSelectedThemePreset(prevPreset);
+      setSelectedLanguage(prevLang);
       setThemeMode(prevTheme);
       setThemePreset(prevPreset);
+      setLanguage(prevLang);
+      const restoredCats = savedCategoriesRef.current.map((c) => ({ ...c }));
+      setDraftCategories(restoredCats);
+      setCategories(restoredCats);
       setHasUnsavedChanges(false);
       setSaveStatus('idle');
-    } catch {
-      // ignore parse failure
+    } catch (err) {
+      console.warn('[SettingsScreen] Unable to restore settings snapshot:', err);
     }
-  }, [setThemeMode, setThemePreset]);
+  }, [setThemeMode, setThemePreset, setLanguage, setCategories]);
 
   // Track dirty/unsaved state strictly without automatically submitting changes
   useEffect(() => {
@@ -467,104 +612,49 @@ export const SettingsScreen: React.FC = () => {
     settingsStateRef.current.workingRhythm = rhythmId;
   };
 
-  // Add Category Handler
-  const handleAddCategorySubmit = async (e: React.FormEvent) => {
+  // Stage Category Additions locally until user confirms Save Changes
+  const handleAddCategorySubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCatName.trim()) return;
+    const trimmed = newCatName.trim();
+    if (!trimmed) return;
 
-    setIsAddingCat(true);
-    try {
-      const newId = `cat-${Date.now()}`;
-      addCategory({
-        id: newId,
-        name: newCatName.trim(),
-        colorHex: newCatColor,
-        focusType: newCatFocusType,
-        scheduleWindow: newCatScheduleWindow,
-        isDefault: false,
-      });
-
-      // Persist to PostgreSQL (skip for isolated Demo/Guest sessions)
-      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
-      if (!isGuest) {
-        const token = authClient.getToken();
-        await fetch('/api/categories', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            id: newId,
-            name: newCatName.trim(),
-            colorToken: newCatColor,
-            colorHex: newCatColor,
-            focusType: newCatFocusType,
-            scheduleWindow: newCatScheduleWindow,
-          }),
-        });
-      }
-
-      setNewCatName('');
-      setNewCatFocusType('Medium');
-      setNewCatScheduleWindow('active_hours');
+    if (draftCategories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
       showToast(
-        language === 'id' ? 'Kategori berhasil ditambahkan' : 'Category added successfully',
-        'success'
+        language === 'id' ? 'Kategori dengan nama tersebut sudah ada.' : 'A category with that name already exists.',
+        'warning'
       );
-    } catch {
-      showToast(
-        language === 'id' ? 'Kategori belum dapat ditambahkan.' : 'Could not add category.',
-        'error'
-      );
-    } finally {
-      setIsAddingCat(false);
+      return;
     }
+
+    const newCat: WorkspaceCategory = {
+      id: `cat-${Date.now()}`,
+      name: trimmed,
+      colorHex: newCatColor,
+      focusType: newCatFocusType,
+      scheduleWindow: newCatScheduleWindow,
+      isDefault: false,
+    };
+
+    setDraftCategories((prev) => [...prev, newCat]);
+    setNewCatName('');
+    setNewCatFocusType('Medium');
+    setNewCatScheduleWindow('active_hours');
   };
 
-  // Toggle Category Active Hours vs Outside Active Hours Mode
-  const handleToggleCategoryWindow = async (cat: WorkspaceCategory) => {
+  // Stage Category Active Hours vs Outside Active Hours Mode toggle locally until Save Changes
+  const handleToggleCategoryWindow = (cat: WorkspaceCategory) => {
     const currentWindow = resolveCategoryScheduleWindow(cat);
     const nextWindow: CategoryScheduleWindow =
       currentWindow === 'active_hours' ? 'outside_active_hours' : 'active_hours';
 
-    updateCategory({ ...cat, scheduleWindow: nextWindow });
-
-    try {
-      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
-      if (!isGuest) {
-        const token = authClient.getToken();
-        await fetch('/api/categories', {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            id: cat.id,
-            name: cat.name,
-            colorHex: cat.colorHex,
-            isDefault: Boolean(cat.isDefault),
-            scheduleWindow: nextWindow,
-          }),
-        });
-      }
-      showToast(
-        language === 'id'
-          ? `Kategori "${cat.name}" diatur untuk ${nextWindow === 'active_hours' ? 'di dalam Jam Aktif' : 'di luar Jam Aktif'}.`
-          : `Category "${cat.name}" is now set to ${nextWindow === 'active_hours' ? 'Inside Active Hours' : 'Outside Active Hours'}.`,
-        'success'
-      );
-    } catch (err) {
-      console.warn('[SettingsScreen] Failed to sync category window mode:', err);
-    }
+    setDraftCategories((prev) =>
+      prev.map((item) => (item.id === cat.id ? { ...item, scheduleWindow: nextWindow } : item))
+    );
   };
 
-  // Remove Category Handler (allows removing default categories too, while enforcing minimum 1 category)
-  const handleDeleteCategory = async (id: string) => {
-    if (categories.length <= 1) {
+  // Stage Category Removal locally (allows removing default categories while enforcing min 1 category)
+  const handleDeleteCategory = (id: string) => {
+    if (draftCategories.length <= 1) {
       showToast(
         language === 'id'
           ? 'Minimal 1 kategori harus tetap ada.'
@@ -573,24 +663,17 @@ export const SettingsScreen: React.FC = () => {
       );
       return;
     }
-    removeCategory(id);
-    try {
-      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
-      if (!isGuest) {
-        const token = authClient.getToken();
-        await fetch(`/api/categories?id=${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-          credentials: 'include',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-      }
-      showToast(
-        language === 'id' ? 'Kategori dihapus' : 'Category removed',
-        'info'
-      );
-    } catch {
-      // Local removal already executed
+    setDraftCategories((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  // Guard Settings sub-section switching when unsaved changes exist
+  const handleSectionSelect = (nextSection: SettingsSectionId) => {
+    if (nextSection === activeSection) return;
+    if (hasUnsavedChanges) {
+      setPendingSection(nextSection);
+      return;
     }
+    setActiveSection(nextSection);
   };
 
   // Manual Refresh Database
@@ -618,7 +701,7 @@ export const SettingsScreen: React.FC = () => {
   const rhythmOptions = [
     {
       id: 'Early Bird',
-      titleEn: 'Early Bird',
+      titleEn: 'Morning Rhythm',
       titleId: 'Ritme Pagi',
       badge: '07:00 - 12:00',
       descEn: 'Most alert and focused in the morning. Great for tackling high-priority tasks early.',
@@ -626,7 +709,7 @@ export const SettingsScreen: React.FC = () => {
     },
     {
       id: 'Steady Pacer',
-      titleEn: 'Steady Pacer',
+      titleEn: 'Steady Rhythm',
       titleId: 'Ritme Stabil',
       badge: '09:00 - 15:00',
       descEn: 'Consistent energy throughout the workday with regular short pauses to stay fresh.',
@@ -634,7 +717,7 @@ export const SettingsScreen: React.FC = () => {
     },
     {
       id: 'Night Owl',
-      titleEn: 'Night Owl',
+      titleEn: 'Evening Rhythm',
       titleId: 'Ritme Malam',
       badge: '18:00 - 00:00',
       descEn: 'Peak focus in late afternoon and evening when interruptions decline and things quiet down.',
@@ -676,8 +759,8 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-24 md:pb-12 animate-fade-in max-w-6xl mx-auto w-full font-sans">
-      {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+      {/* Sticky Header Bar (stays visible across all sections when unsaved changes exist) */}
+      <div className="sticky top-14 md:top-16 z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 backdrop-blur-xs p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
             {language === 'id' ? 'Pengaturan Ruang Kerja' : 'Workspace Settings'}
@@ -735,13 +818,12 @@ export const SettingsScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Settings Layout: Left Nav Tabs + Right Panel */}
+      {/* Sub-nav Navigation: Horizontal scrollable pills on Mobile (< md), vertical sidebar on Desktop (>= md) */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {/* Sub-nav Navigation: Horizontal scrollable pills on Mobile (< md), vertical sidebar on Desktop (>= md) */}
         <div className="md:col-span-1 flex flex-row md:flex-col gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-2 md:pb-0 touch-pan-x">
           <button
             type="button"
-            onClick={() => setActiveSection('profile')}
+            onClick={() => handleSectionSelect('profile')}
             className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'profile'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
@@ -753,7 +835,7 @@ export const SettingsScreen: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveSection('rhythm')}
+            onClick={() => handleSectionSelect('rhythm')}
             className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'rhythm'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
@@ -765,7 +847,7 @@ export const SettingsScreen: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveSection('categories')}
+            onClick={() => handleSectionSelect('categories')}
             className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'categories'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
@@ -777,7 +859,7 @@ export const SettingsScreen: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveSection('notifications')}
+            onClick={() => handleSectionSelect('notifications')}
             className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'notifications'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
@@ -789,7 +871,7 @@ export const SettingsScreen: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveSection('appearance')}
+            onClick={() => handleSectionSelect('appearance')}
             className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'appearance'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
@@ -801,7 +883,7 @@ export const SettingsScreen: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveSection('security')}
+            onClick={() => handleSectionSelect('security')}
             className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
               activeSection === 'security'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
@@ -928,7 +1010,7 @@ export const SettingsScreen: React.FC = () => {
           {activeSection === 'categories' && (
             <CategoriesSection
               language={language}
-              categories={categories}
+              categories={draftCategories}
               startWorkTime={startWorkTime}
               endWorkTime={endWorkTime}
               quietHoursStart={quietHoursStart}
@@ -985,8 +1067,12 @@ export const SettingsScreen: React.FC = () => {
           {/* ---------------- SECTION 6: AKUN & BAHASA ---------------- */}
           {activeSection === 'security' && (
             <AccountLanguageSection
-              language={language}
-              setLanguage={setLanguage}
+              language={selectedLanguage}
+              setLanguage={(lang) => {
+                setSelectedLanguage(lang);
+                settingsStateRef.current.selectedLanguage = lang;
+                setLanguage(lang);
+              }}
               user={user}
               isSyncingGoogle={isSyncingGoogle}
               onConnectGoogle={handleSyncGoogle}
@@ -995,6 +1081,27 @@ export const SettingsScreen: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Confirmation dialog when switching Settings sub-tabs with unsaved changes */}
+      <ContextPreservationDialog
+        isOpen={Boolean(pendingSection)}
+        draftTitle={language === 'id' ? 'Pengaturan Ruang Kerja' : 'Workspace Settings'}
+        onSave={async () => {
+          const target = pendingSection;
+          const ok = await executeSave(true);
+          if (ok && target) {
+            setPendingSection(null);
+            setActiveSection(target);
+          }
+        }}
+        onDiscard={() => {
+          const target = pendingSection;
+          handleDiscardChanges();
+          setPendingSection(null);
+          if (target) setActiveSection(target);
+        }}
+        onCancel={() => setPendingSection(null)}
+      />
     </div>
   );
 };

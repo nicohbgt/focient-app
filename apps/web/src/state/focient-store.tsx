@@ -1450,7 +1450,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     return () => {
       es?.close();
     };
-  }, [isAuthenticated, user, refreshTasksFromDb, loadSettingsFromDb]);
+  }, [isAuthenticated, user?.id, user?.provider, refreshTasksFromDb, loadSettingsFromDb]);
 
   // Browser Storage Persistence ($0 operational cost, local-first client)
   useEffect(() => {
@@ -2969,10 +2969,26 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
       setTasks((prev) => {
         const mapped = prev.map((t) => (t.id === updated.id ? updated : t));
-        return updated.isBacklog
+        const next = updated.isBacklog
           ? mapped
           : enforceTop3QuotaForDate(mapped, updated.dateDisplay);
+        if (typeof window !== 'undefined') {
+          try {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            if (activeUserId) {
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+            }
+          } catch (err) {
+            console.warn('[focient-store] Failed to persist updated task to localStorage:', err);
+          }
+        }
+        return next;
       });
+
+      const activeUserIdForBacklog = user?.id || authClient.getUser()?.id;
+      const backlogStorageKey = activeUserIdForBacklog
+        ? `focient_web_backlog_${activeUserIdForBacklog}`
+        : 'focient_web_backlog';
 
       if (updated.isBacklog) {
         setBacklogTasks((prev) => {
@@ -2990,10 +3006,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           ];
           if (typeof window !== 'undefined') {
             try {
-              window.localStorage.setItem('focient_web_backlog', JSON.stringify(next));
+              window.localStorage.setItem(backlogStorageKey, JSON.stringify(next));
             } catch (err) {
-        console.warn('[focient-store] Non-fatal operation error:', err);
-      }
+              console.warn('[focient-store] Non-fatal operation error:', err);
+            }
           }
           return next;
         });
@@ -3002,10 +3018,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           const next = prev.filter((b) => b.id !== updated.id);
           if (typeof window !== 'undefined') {
             try {
-              window.localStorage.setItem('focient_web_backlog', JSON.stringify(next));
+              window.localStorage.setItem(backlogStorageKey, JSON.stringify(next));
             } catch (err) {
-        console.warn('[focient-store] Non-fatal operation error:', err);
-      }
+              console.warn('[focient-store] Non-fatal operation error:', err);
+            }
           }
           return next;
         });
@@ -3022,7 +3038,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify(updated),
-        }).catch(() => {});
+        }).catch((err) => {
+          console.warn('[focient-store] updateTask background sync deferred:', err);
+        });
       }
 
       showToast(
@@ -3032,7 +3050,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         'success'
       );
     },
-    [language, showToast, quietHourStart, quietHourEnd, quietHourEnabled]
+    [language, showToast, quietHourStart, quietHourEnd, quietHourEnabled, tasks, user, restMinutesPerTask]
   );
 
   const removeTask = useCallback(
@@ -3250,17 +3268,33 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
       const previousSnapshot = tasks.map((t) => ({ id: t.id, startHourDisplay: t.startHourDisplay, dateDisplay: t.dateDisplay }));
       const proposalMap = new Map(changed.map((p) => [p.taskId, p]));
+      const tomorrowDate = new Date();
+      tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+      const tomorrowDisplay = formatCurrentDate(tomorrowDate, language);
+      const tomorrowISO = normalizeToISODate(tomorrowDisplay);
 
-      setTasks((prev) =>
-        prev.map((t) => {
+      setTasks((prev) => {
+        const next = prev.map((t) => {
           const prop = proposalMap.get(t.id);
           if (!prop) return t;
           return {
             ...t,
             startHourDisplay: prop.proposedStart,
+            ...(prop.proposedDateOffsetDays === 1 ? { dateDisplay: tomorrowDisplay } : {}),
           };
-        })
-      );
+        });
+        if (typeof window !== 'undefined') {
+          try {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            if (activeUserId) {
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+            }
+          } catch (err) {
+            console.warn('[FocientStore] Failed to cache auto-scheduled tasks:', err);
+          }
+        }
+        return next;
+      });
 
       setRebalanceProposal(null);
       setRescheduleAlertResolved(true);
@@ -3268,6 +3302,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       const updatesPayload = changed.map((p) => ({
         id: p.taskId,
         startHourDisplay: p.proposedStart,
+        ...(p.proposedDateOffsetDays === 1 ? { dateDisplay: tomorrowISO } : {}),
       }));
 
       if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
@@ -3286,6 +3321,26 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }).catch((err) => {
           console.warn('[FocientStore] Auto-schedule sync deferred:', err);
         });
+
+        // Also persist deferred date changes individually via PUT /api/tasks/[id] so targetDate/scheduledStart update cleanly
+        for (const p of changed) {
+          if (p.proposedDateOffsetDays === 1) {
+            fetch(`/api/tasks/${p.taskId}`, {
+              method: 'PUT',
+              credentials: 'include',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({
+                dateDisplay: tomorrowISO,
+                startHourDisplay: p.proposedStart,
+              }),
+            }).catch((err) => {
+              console.warn('[FocientStore] Deferred task date sync warning:', err);
+            });
+          }
+        }
       }
 
       const undoFn = () => {
@@ -3319,14 +3374,53 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           }).catch((err) => {
             console.warn('[FocientStore] Undo auto-schedule sync deferred:', err);
           });
+
+          for (const p of changed) {
+            if (p.proposedDateOffsetDays === 1) {
+              const old = prevMap.get(p.taskId);
+              if (old) {
+                fetch(`/api/tasks/${p.taskId}`, {
+                  method: 'PUT',
+                  credentials: 'include',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                  },
+                  body: JSON.stringify({
+                    dateDisplay: normalizeToISODate(old.dateDisplay),
+                    startHourDisplay: old.startHourDisplay,
+                  }),
+                }).catch((err) => {
+                  console.warn('[FocientStore] Undo deferred task date sync warning:', err);
+                });
+              }
+            }
+          }
         }
       };
 
+      const deferredToTomorrowCount = changed.filter((p) => p.proposedDateOffsetDays === 1).length;
       const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
-      showToast(
+      const localizedRhythmLabel =
         language === 'id'
-          ? `${changed.length} tugas otomatis disesuaikan dengan ritme ${activeRhythm} tanpa rasa bersalah.`
-          : `${changed.length} task(s) auto-aligned to your ${activeRhythm} energy rhythm without guilt.`,
+          ? activeRhythm === 'Early Bird'
+            ? 'Ritme Pagi'
+            : activeRhythm === 'Night Owl'
+            ? 'Ritme Malam'
+            : 'Ritme Stabil'
+          : activeRhythm === 'Early Bird'
+          ? 'Morning Rhythm'
+          : activeRhythm === 'Night Owl'
+          ? 'Evening Rhythm'
+          : 'Steady Rhythm';
+      showToast(
+        deferredToTomorrowCount > 0
+          ? language === 'id'
+            ? `${changed.length} tugas ditata ulang (${deferredToTomorrowCount} digeser ke besok karena jam aktif hari ini sudah berakhir/penuh).`
+            : `${changed.length} task(s) rescheduled (${deferredToTomorrowCount} moved to tomorrow since today's active hours ended or are full).`
+          : language === 'id'
+          ? `${changed.length} tugas otomatis disesuaikan dengan ${localizedRhythmLabel} tanpa rasa bersalah.`
+          : `${changed.length} task(s) auto-aligned to your ${localizedRhythmLabel} without guilt.`,
         'success',
         undoFn
       );
@@ -3342,7 +3436,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       restMinutes?: number,
       scheduleWindow?: CategoryScheduleWindow
     ): string => {
-      const targetISO = normalizeToISODate(targetDateStr || formatCurrentDate(new Date(), 'en'));
+      const now = new Date();
+      const todayISO = normalizeToISODate(formatCurrentDate(now, 'en'));
+      const targetISO = normalizeToISODate(targetDateStr || formatCurrentDate(now, 'en'));
+      const isTargetToday = targetISO === todayISO;
+      const currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
       const sameDayTasks = tasks.filter(
         (t) => !t.isBacklog && t.status !== 'completed' && normalizeToISODate(t.dateDisplay) === targetISO
       );
@@ -3365,6 +3463,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           quietHourEnabled,
           defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
           language,
+          isToday: isTargetToday,
+          currentTimeMinutes: isTargetToday ? currentTimeMinutes : null,
         }
       );
     },
@@ -4131,7 +4231,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const safeNavigate = useCallback(
     (tab: ActiveNavTab, event?: { preventDefault: () => void }) => {
-      if (draftContext.isDirty) {
+      if (draftContext.isDirty && tab !== activeNavTab) {
         event?.preventDefault();
         setDraftContext((prev) => ({ ...prev, pendingNavTab: tab }));
         setIsPreservationDialogOpen(true);
@@ -4140,7 +4240,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         navigateToTabRoute(tab);
       }
     },
-    [draftContext.isDirty, navigateToTabRoute]
+    [draftContext.isDirty, activeNavTab, navigateToTabRoute]
   );
 
   const confirmPendingNavigation = useCallback(
@@ -4148,7 +4248,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (action === 'save') {
         const targetTab = draftContext.pendingNavTab;
         if (draftContext.onSaveDraft) {
-          await draftContext.onSaveDraft();
+          const result = await draftContext.onSaveDraft();
+          if (result === false) {
+            setIsPreservationDialogOpen(false);
+            return;
+          }
         } else {
           showToast(
             language === 'id' ? 'Perubahan berhasil disimpan.' : 'Changes saved successfully.',

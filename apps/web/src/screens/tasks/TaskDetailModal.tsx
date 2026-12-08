@@ -60,7 +60,7 @@ export const TaskDetailModal: React.FC = () => {
       setEditTitle(selectedTaskForDetail.title);
       setEditCategory(selectedTaskForDetail.categoryName);
 
-      if (TASK_DURATION_PRESETS.includes(selectedTaskForDetail.durationMinutes as any)) {
+      if (TASK_DURATION_PRESETS.includes(selectedTaskForDetail.durationMinutes as (typeof TASK_DURATION_PRESETS)[number])) {
         setEditDuration(selectedTaskForDetail.durationMinutes);
         setIsCustomDuration(false);
         setCustomDurationInput('');
@@ -84,7 +84,7 @@ export const TaskDetailModal: React.FC = () => {
       setEditNeedRest(selectedTaskForDetail.needRestAfter ?? (selectedTaskForDetail.restMinutes > 0));
 
       const taskRest = selectedTaskForDetail.restMinutes ?? 0;
-      if (REST_BUFFER_PRESETS.includes(taskRest as any)) {
+      if (REST_BUFFER_PRESETS.includes(taskRest as (typeof REST_BUFFER_PRESETS)[number])) {
         setEditRestDuration(taskRest);
         setIsCustomRest(false);
         setCustomRestInput('');
@@ -101,7 +101,7 @@ export const TaskDetailModal: React.FC = () => {
       setIsConfirmDeleteOpen(false);
       setIsEditing(false);
     }
-  }, [selectedTaskForDetail, configuredRestMinutes]);
+  }, [selectedTaskForDetail?.id]);
 
   if (!selectedTaskForDetail) return null;
 
@@ -133,6 +133,16 @@ export const TaskDetailModal: React.FC = () => {
       return;
     }
 
+    const effectiveDuration = isCustomDuration ? parseInt(customDurationInput, 10) : editDuration;
+    if (!Number.isFinite(effectiveDuration) || effectiveDuration < 1 || effectiveDuration > 720) {
+      setEditError(
+        language === 'id'
+          ? 'Durasi tugas harus antara 1 hingga 720 menit.'
+          : 'Task duration must be between 1 and 720 minutes.'
+      );
+      return;
+    }
+
     const catObj = categories.find((c) => c.name === editCategory) || categories[0];
     const categoryColor = catObj?.colorHex || task.categoryColor || '#2563EB';
 
@@ -141,7 +151,7 @@ export const TaskDetailModal: React.FC = () => {
       title: editTitle.trim(),
       categoryName: editCategory,
       categoryColor,
-      durationMinutes: editDuration,
+      durationMinutes: effectiveDuration,
       focusType: editFocusType,
       dateDisplay: editIsBacklog ? '' : editDate,
       startHourDisplay: editIsBacklog ? '' : editStartHour,
@@ -336,12 +346,12 @@ export const TaskDetailModal: React.FC = () => {
                     <input
                       type="number"
                       min="1"
-                      max="480"
+                      max="720"
                       value={customDurationInput}
                       onChange={(e) => {
                         setCustomDurationInput(e.target.value);
                         const parsed = parseInt(e.target.value, 10);
-                        if (!isNaN(parsed) && parsed > 0) setEditDuration(parsed);
+                        if (!isNaN(parsed) && parsed >= 1 && parsed <= 720) setEditDuration(parsed);
                       }}
                       placeholder="30"
                       className="w-32 h-9 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"

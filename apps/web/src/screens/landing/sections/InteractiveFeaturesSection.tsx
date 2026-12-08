@@ -378,7 +378,7 @@ export const InteractiveFeaturesSection: React.FC<InteractiveFeaturesSectionProp
               <div className="space-y-2.5 text-xs text-slate-700 font-semibold">
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-purple-600 shrink-0" />
-                  <span>{language === 'id' ? '3 pilihan ritme: Ritme Pagi, Ritme Stabil, atau Ritme Malam' : '3 rhythm choices: Early Bird, Steady Pacer, or Night Owl'}</span>
+                  <span>{language === 'id' ? '3 pilihan ritme: Ritme Pagi, Ritme Stabil, atau Ritme Malam' : '3 rhythm choices: Morning Rhythm, Steady Rhythm, or Evening Rhythm'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckIcon size="xs" className="text-purple-600 shrink-0" />
@@ -391,9 +391,9 @@ export const InteractiveFeaturesSection: React.FC<InteractiveFeaturesSectionProp
               <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200 shadow-sm space-y-4 hover:shadow-md transition-shadow">
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'early' as const, label: language === 'id' ? 'Ritme Pagi' : 'Early Bird', time: '06:00 - 14:00', icon: <SunIcon size="sm" className="text-amber-500 mx-auto mb-1" /> },
-                    { id: 'steady' as const, label: language === 'id' ? 'Ritme Stabil' : 'Steady Pacer', time: '09:00 - 17:00', icon: <ClockIcon size="sm" className="text-blue-500 mx-auto mb-1" /> },
-                    { id: 'night' as const, label: language === 'id' ? 'Ritme Malam' : 'Night Owl', time: '14:00 - 22:00', icon: <MoonIcon size="sm" className="text-indigo-500 mx-auto mb-1" /> },
+                    { id: 'early' as const, label: language === 'id' ? 'Ritme Pagi' : 'Morning Rhythm', time: '06:00 - 14:00', icon: <SunIcon size="sm" className="text-amber-500 mx-auto mb-1" /> },
+                    { id: 'steady' as const, label: language === 'id' ? 'Ritme Stabil' : 'Steady Rhythm', time: '09:00 - 17:00', icon: <ClockIcon size="sm" className="text-blue-500 mx-auto mb-1" /> },
+                    { id: 'night' as const, label: language === 'id' ? 'Ritme Malam' : 'Evening Rhythm', time: '14:00 - 22:00', icon: <MoonIcon size="sm" className="text-indigo-500 mx-auto mb-1" /> },
                   ].map((c) => (
                     <button
                       key={c.id}

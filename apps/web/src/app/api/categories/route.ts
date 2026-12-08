@@ -207,15 +207,30 @@ export async function PATCH(request: Request) {
     if (isDbAvailable()) {
       try {
         await ensureDatabaseSchema();
-        const updated = await withDbTimeout(
-          prisma.category.updateMany({
-            where: id ? { id, userId: user.id } : { name, userId: user.id },
-            data: { scheduleWindow: nextWindow },
-          }),
-          10000
-        );
-        // If user toggled a default template category that was not yet inserted into DB, upsert it cleanly
-        if (updated.count === 0 && name) {
+        let updatedCount = 0;
+        if (id) {
+          const byId = await withDbTimeout(
+            prisma.category.updateMany({
+              where: { id, userId: user.id },
+              data: { scheduleWindow: nextWindow },
+            }),
+            10000
+          );
+          updatedCount = byId.count;
+        }
+        // Fallback: match by case-insensitive name when client uses template ID (e.g. "cat-gen-4") while DB holds UUID
+        if (updatedCount === 0 && name) {
+          const byName = await withDbTimeout(
+            prisma.category.updateMany({
+              where: { userId: user.id, name: { equals: name, mode: 'insensitive' } },
+              data: { scheduleWindow: nextWindow },
+            }),
+            10000
+          );
+          updatedCount = byName.count;
+        }
+        // Only create a new DB row if neither id nor name exists yet for this user
+        if (updatedCount === 0 && name) {
           const rawColor =
             typeof (body?.colorHex || body?.colorToken) === 'string'
               ? (body.colorHex || body.colorToken).trim()

@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useFocient, BacklogTaskItem, MobileTask } from '../../state/focient-store';
+import {
+  useFocient,
+  BacklogTaskItem,
+  MobileTask,
+  resolveCategoryScheduleWindow,
+} from '../../state/focient-store';
 import { isTaskOnDate, formatCurrentDate, normalizeToISODate, getWeekRangeBadge, getWeekDayDate, parseTime24ToMinutes } from '../../lib/date-utils';
 import {
   generateEnergyAlignedSchedule,
@@ -15,6 +20,7 @@ export const TodayPlanScreen: React.FC = () => {
   const {
     user,
     tasks,
+    categories,
     toggleTaskComplete,
     setIsAddTaskModalOpen,
     openAddTaskModal,
@@ -95,6 +101,16 @@ export const TodayPlanScreen: React.FC = () => {
   const allTasksCompleted = todayTasks.length > 0 && todayTasks.every((t) => t.status === 'completed');
   const activeTasksCount = todayTasks.filter((t) => t.status !== 'completed').length;
 
+  const categoryWindowsMap = useMemo(() => {
+    const map: Record<string, 'active_hours' | 'outside_active_hours'> = {};
+    for (const c of categories) {
+      map[c.name.trim().toLowerCase()] = resolveCategoryScheduleWindow(c);
+    }
+    return map;
+  }, [categories]);
+
+  const currentTimeMinutes = today.getHours() * 60 + today.getMinutes();
+
   const energyAnalysis = useMemo(
     () =>
       generateEnergyAlignedSchedule(todayTasks, {
@@ -107,6 +123,9 @@ export const TodayPlanScreen: React.FC = () => {
         quietHourEnabled,
         defaultRestMinutes: configuredRest,
         language,
+        categoryWindows: categoryWindowsMap,
+        currentTimeMinutes,
+        isToday: true,
       }),
     [
       todayTasks,
@@ -121,6 +140,8 @@ export const TodayPlanScreen: React.FC = () => {
       user?.quietHourEnd,
       configuredRest,
       language,
+      categoryWindowsMap,
+      currentTimeMinutes,
     ]
   );
 
@@ -550,9 +571,35 @@ export const TodayPlanScreen: React.FC = () => {
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] text-slate-500 tabular-nums">
               <span>
-                {language === 'id' ? 'Jam Kerja:' : 'Work Hours:'}{' '}
+                {language === 'id' ? 'Jam Aktif:' : 'Active Hours:'}{' '}
                 <strong className="text-slate-700">{activeWorkStart} - {activeWorkEnd}</strong>
               </span>
+              {(() => {
+                const ws = parseTime24ToMinutes(activeWorkStart);
+                const we = parseTime24ToMinutes(activeWorkEnd);
+                const qs = quietHourEnabled ? parseTime24ToMinutes(activeQuietStart) : null;
+                const qe = quietHourEnabled ? parseTime24ToMinutes(activeQuietEnd) : null;
+                const gaps: string[] = [];
+                if (ws !== null && we !== null) {
+                  if (quietHourEnabled && qs !== null && qe !== null && qs > qe) {
+                    if (qe < ws) gaps.push(`${activeQuietEnd} - ${activeWorkStart}`);
+                    if (we < qs) gaps.push(`${activeWorkEnd} - ${activeQuietStart}`);
+                  } else if (!quietHourEnabled) {
+                    if (ws > 0) gaps.push(`00:00 - ${activeWorkStart}`);
+                    if (we < 1440) gaps.push(`${activeWorkEnd} - 23:59`);
+                  }
+                }
+                if (gaps.length === 0) return null;
+                return (
+                  <>
+                    <span>•</span>
+                    <span>
+                      {language === 'id' ? 'Celah Luar Jam Aktif:' : 'Outside-Active Gaps:'}{' '}
+                      <strong className="text-emerald-700">{gaps.join(' & ')}</strong>
+                    </span>
+                  </>
+                );
+              })()}
               <span>•</span>
               <span>
                 {language === 'id' ? 'Jam Tenang:' : 'Quiet Hours:'}{' '}
@@ -627,6 +674,17 @@ export const TodayPlanScreen: React.FC = () => {
                         : (language === 'id' ? 'Sedang' : 'Medium')}
                     </span>
                     <span
+                      className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${
+                        prop.categoryWindow === 'outside_active_hours'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {prop.categoryWindow === 'outside_active_hours'
+                        ? (language === 'id' ? 'Di Luar Jam Aktif' : 'Outside Active Hours')
+                        : (language === 'id' ? 'Jam Aktif' : 'Active Hours')}
+                    </span>
+                    <span
                       className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
                         prop.priorityAction === 'prioritized'
                           ? 'bg-blue-50 text-blue-700 border border-blue-200'
@@ -638,7 +696,9 @@ export const TodayPlanScreen: React.FC = () => {
                       {prop.priorityAction === 'prioritized'
                         ? (language === 'id' ? 'Didahulukan' : 'Prioritized')
                         : prop.priorityAction === 'deferred'
-                        ? (language === 'id' ? 'Disarankan Digeser' : 'Move for Later')
+                        ? prop.proposedDateOffsetDays === 1
+                          ? (language === 'id' ? 'Digeser ke Besok' : 'Moved to Tomorrow')
+                          : (language === 'id' ? 'Disarankan Digeser' : 'Move for Later')
                         : (language === 'id' ? 'Diseimbangkan' : 'Balanced')}
                     </span>
                   </div>
@@ -650,8 +710,16 @@ export const TodayPlanScreen: React.FC = () => {
                     {prop.previousStart}
                   </span>
                   <span className="text-slate-400 font-bold">→</span>
-                  <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
-                    {prop.proposedStart} - {prop.proposedEnd}
+                  <span
+                    className={`px-2.5 py-0.5 rounded-md border font-bold ${
+                      prop.proposedDateOffsetDays === 1
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    }`}
+                  >
+                    {prop.proposedDateOffsetDays === 1
+                      ? `${language === 'id' ? 'Besok' : 'Tomorrow'} • ${prop.proposedStart} - ${prop.proposedEnd}`
+                      : `${prop.proposedStart} - ${prop.proposedEnd}`}
                   </span>
                 </div>
               </div>

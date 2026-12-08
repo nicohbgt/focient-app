@@ -19,7 +19,7 @@ export const Step2RhythmScreen: React.FC = () => {
   const rhythms = [
     {
       id: 'Early Bird',
-      titleEn: 'Early Bird',
+      titleEn: 'Morning Rhythm',
       titleId: 'Ritme Pagi',
       badgeEn: '07:00 - 12:00',
       badgeId: '07:00 - 12:00',
@@ -29,7 +29,7 @@ export const Step2RhythmScreen: React.FC = () => {
     },
     {
       id: 'Steady Pacer',
-      titleEn: 'Steady Pacer',
+      titleEn: 'Steady Rhythm',
       titleId: 'Ritme Stabil',
       badgeEn: '09:00 - 15:00',
       badgeId: '09:00 - 15:00',
@@ -39,7 +39,7 @@ export const Step2RhythmScreen: React.FC = () => {
     },
     {
       id: 'Night Owl',
-      titleEn: 'Night Owl',
+      titleEn: 'Evening Rhythm',
       titleId: 'Ritme Malam',
       badgeEn: '18:00 - 00:00',
       badgeId: '18:00 - 00:00',

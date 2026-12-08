@@ -480,7 +480,9 @@ describe('FoCient Dec 2026 Rework Comprehensive Verification Suite', () => {
     assert.equal(getLocalizedRhythmLabel('Early Bird', 'id'), 'Ritme Pagi');
     assert.equal(getLocalizedRhythmLabel('Steady Pacer', 'id'), 'Ritme Stabil');
     assert.equal(getLocalizedRhythmLabel('Night Owl', 'id'), 'Ritme Malam');
-    assert.equal(getLocalizedRhythmLabel('Early Bird', 'en'), 'Early Bird');
+    assert.equal(getLocalizedRhythmLabel('Early Bird', 'en'), 'Morning Rhythm');
+    assert.equal(getLocalizedRhythmLabel('Steady Pacer', 'en'), 'Steady Rhythm');
+    assert.equal(getLocalizedRhythmLabel('Night Owl', 'en'), 'Evening Rhythm');
     assert.equal(getLocalizedFocusLabel('High', 'id'), 'Tinggi');
     assert.equal(getLocalizedFocusLabel('Medium', 'id'), 'Sedang');
     assert.equal(getLocalizedFocusLabel('Low', 'id'), 'Rendah');

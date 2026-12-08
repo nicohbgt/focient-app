@@ -114,6 +114,7 @@ export const DashboardScreen: React.FC = () => {
 
   // Workload calculations: strictly filter tasks for TODAY only, respecting Active vs Outside-Active categories
   const today = new Date();
+  const currentTimeMinutes = today.getHours() * 60 + today.getMinutes();
   const todayTasks = tasks.filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t));
   const allocatedMinutes = dailyCapacityMetrics.activeCategoryMinutes;
   const overtimeMinutes = dailyCapacityMetrics.overtimeMinutes;
@@ -149,7 +150,7 @@ export const DashboardScreen: React.FC = () => {
     })
     .sort((a, b) => a.startMin - b.startMin);
 
-  // Real Daily Energy Rhythm Schedule Analysis
+  // Real Daily Energy Rhythm Schedule Analysis (aware of current wall-clock time so past slots are never proposed)
   const energyAnalysis = React.useMemo(
     () =>
       generateEnergyAlignedSchedule(todayTasks, {
@@ -163,6 +164,8 @@ export const DashboardScreen: React.FC = () => {
         defaultRestMinutes: configuredRestMinutes,
         language,
         categoryWindows: categoryWindowsMap,
+        currentTimeMinutes,
+        isToday: true,
       }),
     [
       todayTasks,
@@ -178,6 +181,7 @@ export const DashboardScreen: React.FC = () => {
       configuredRestMinutes,
       language,
       categoryWindowsMap,
+      currentTimeMinutes,
     ]
   );
 
@@ -198,7 +202,9 @@ export const DashboardScreen: React.FC = () => {
       hasCollision ||
       energyAnalysis.quietHoursConflictCount > 0 ||
       energyAnalysis.outsideWorkHoursCount > 0 ||
-      energyAnalysis.misalignedHighFocusCount > 0) &&
+      energyAnalysis.misplacedCategoryZoneCount > 0 ||
+      energyAnalysis.misalignedHighFocusCount > 0 ||
+      energyAnalysis.deferredCount > 0) &&
     !rescheduleAlertResolved &&
     !rescheduleAlertDismissed;
 
@@ -303,7 +309,13 @@ export const DashboardScreen: React.FC = () => {
         quietHourEnabled
       )
     ) {
-      const autoSlot = suggestOptimalTaskSlot(quickDuration, focusType, formattedDate, quickNeedRest ? configuredRestMinutes : 0);
+      const autoSlot = suggestOptimalTaskSlot(
+        quickDuration,
+        focusType,
+        formattedDate,
+        quickNeedRest ? configuredRestMinutes : 0,
+        resolveCategoryScheduleWindow(foundCat)
+      );
       setQuickSuggestedTime(autoSlot);
       setQuickError(
         language === 'id'
@@ -328,7 +340,13 @@ export const DashboardScreen: React.FC = () => {
       });
 
       if (conflict) {
-        const autoSlot = suggestOptimalTaskSlot(quickDuration, focusType, formattedDate, quickNeedRest ? configuredRestMinutes : 0);
+        const autoSlot = suggestOptimalTaskSlot(
+          quickDuration,
+          focusType,
+          formattedDate,
+          quickNeedRest ? configuredRestMinutes : 0,
+          resolveCategoryScheduleWindow(foundCat)
+        );
         setQuickSuggestedTime(autoSlot);
         setQuickError(
           language === 'id'
@@ -497,8 +515,12 @@ export const DashboardScreen: React.FC = () => {
                 ? (language === 'id' ? 'Ada Jadwal yang Bertabrakan' : 'Schedule Overlap Detected')
                 : energyAnalysis.quietHoursConflictCount > 0
                 ? (language === 'id' ? 'Ada Tugas Masuk ke Jam Tenang' : 'Task Overlaps Quiet Hours')
+                : energyAnalysis.misplacedCategoryZoneCount > 0
+                ? (language === 'id' ? 'Ada Tugas Luar Jam Aktif di Jam Kerja' : 'Outside-Active Task Inside Work Hours')
                 : energyAnalysis.outsideWorkHoursCount > 0
                 ? (language === 'id' ? 'Ada Tugas di Luar Jam Kerja' : 'Task Outside Work Hours')
+                : energyAnalysis.deferredCount > 0
+                ? (language === 'id' ? 'Sebagian Tugas Disarankan ke Besok' : 'Some Tasks Should Move to Tomorrow')
                 : energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded
                 ? (language === 'id' ? `Jadwal Belum Selaras dengan ${activeRhythmLabel}` : `Schedule Out of Sync with ${activeRhythmLabel}`)
                 : (language === 'id' ? 'Beban Hari Ini Cukup Padat' : 'Today Is Getting Full')}
@@ -508,7 +530,7 @@ export const DashboardScreen: React.FC = () => {
                 ? (language === 'id'
                     ? `Jadwal "${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) dan "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) bertabrakan. Anda dapat menatanya otomatis sesuai ${activeRhythmLabel}.`
                     : `"${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) and "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) overlap. Auto-align your schedule with your ${activeRhythmLabel} rhythm.`)
-                : (energyAnalysis.quietHoursConflictCount > 0 || energyAnalysis.outsideWorkHoursCount > 0 || (energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded))
+                : (energyAnalysis.quietHoursConflictCount > 0 || energyAnalysis.misplacedCategoryZoneCount > 0 || energyAnalysis.outsideWorkHoursCount > 0 || energyAnalysis.deferredCount > 0 || (energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded))
                 ? energyAnalysis.summary
                 : (language === 'id'
                     ? `Beban kerja hari ini sudah mencapai ${workloadPercent}% kapasitas Anda. Anda dapat menggeser sebagian tugas ke esok hari dengan tenang.`
