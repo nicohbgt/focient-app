@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { prisma } from '@focient/database';
+import { prisma, ensureDatabaseSchema } from '@focient/database';
 
 const LEGACY_SALT = process.env.AUTH_SALT || 'focient_secure_salt_2026';
 const PBKDF2_ITERATIONS = 210000;
@@ -30,11 +30,11 @@ export function handleDbError(err: unknown) {
 }
 
 /**
- * Ensures Prisma queries execute within reasonable timeout (default 4000ms).
+ * Ensures Prisma queries execute within reasonable timeout (default 10000ms).
  * Designed for serverless connection poolers to prevent stalls while avoiding
- * premature timeouts during cold starts.
+ * premature timeouts during Supabase cold starts.
  */
-export async function withDbTimeout<T>(promise: Promise<T>, timeoutMs = 4000): Promise<T> {
+export async function withDbTimeout<T>(promise: Promise<T>, timeoutMs = 10000): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -50,17 +50,18 @@ export async function withDbTimeout<T>(promise: Promise<T>, timeoutMs = 4000): P
 }
 
 /**
- * Runs a database operation safely with a resilient timeout (default 5000ms) and fallback.
+ * Runs a database operation safely with a resilient timeout (default 10000ms) and fallback.
  */
 export async function safePrismaQuery<T>(
   queryFn: () => Promise<T>,
   fallbackFn?: () => T | Promise<T>,
-  timeoutMs = 5000
+  timeoutMs = 10000
 ): Promise<T | null> {
   if (!isDbAvailable()) {
     return fallbackFn ? await fallbackFn() : null;
   }
   try {
+    await ensureDatabaseSchema();
     return await withDbTimeout(queryFn(), timeoutMs);
   } catch (err) {
     handleDbError(err);
@@ -327,17 +328,28 @@ export async function updateUserPasswordInAllStores(email: string, newPassword: 
   let prismaUpdated = false;
   if (isDbAvailable()) {
     try {
-      const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
+      await ensureDatabaseSchema();
+      const existing = await withDbTimeout(
+        prisma.user.findUnique({ where: { email: cleanEmail } }),
+        10000
+      );
       if (existing) {
-        const updated = await prisma.user.update({
-          where: { email: cleanEmail },
-          data: { passwordHash: newPasswordHash },
-        });
+        const updated = await withDbTimeout(
+          prisma.user.update({
+            where: { email: cleanEmail },
+            data: { passwordHash: newPasswordHash },
+          }),
+          10000
+        );
         if (updated) {
           prismaUpdated = true;
-          await prisma.session.deleteMany({
-            where: { userId: updated.id },
-          }).catch(() => {});
+          await prisma.session
+            .deleteMany({
+              where: { userId: updated.id },
+            })
+            .catch((sessionErr) => {
+              console.warn('[auth-server] Failed to revoke sessions after password update:', sessionErr);
+            });
         }
       }
     } catch (err) {
@@ -617,6 +629,7 @@ export async function createSession(userId: string, userAgent = 'Web Browser', i
 
   if (isDbAvailable()) {
     try {
+      await ensureDatabaseSchema();
       await withDbTimeout(
         prisma.session.create({
           data: {
@@ -627,10 +640,13 @@ export async function createSession(userId: string, userAgent = 'Web Browser', i
             expiresAt,
           },
         }),
-        4000
+        10000
       );
     } catch (error) {
       handleDbError(error);
+      if (process.env.NODE_ENV === 'production' && !isLocalFallbackEnabled()) {
+        throw new Error('Gagal menyimpan sesi autentikasi ke database.');
+      }
       // Expected when PostgreSQL is offline in local dev mode
       console.warn('Prisma session creation skipped (database might be offline):', error);
     }
@@ -650,12 +666,13 @@ export async function verifySession(token: string) {
   // 1. Try PostgreSQL if available
   if (isDbAvailable()) {
     try {
+      await ensureDatabaseSchema();
       const session = await withDbTimeout(
         prisma.session.findUnique({
           where: { tokenHash },
           include: { user: true },
         }),
-        4000
+        10000
       );
 
       if (session) {

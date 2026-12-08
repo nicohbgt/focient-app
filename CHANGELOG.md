@@ -4,6 +4,24 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-08 (Hotfix Produksi)] — Perbaikan Supabase PostgreSQL, Autentikasi & Isolasi Mode Demo
+> Arsip lengkap: [`docs/changelogs/2026-12-08-production-auth-supabase-demo-hotfix.md`](docs/changelogs/2026-12-08-production-auth-supabase-demo-hotfix.md)  
+> Laporan Audit Pra-Commit: [`docs/audits/2026-12-08-production-hotfix-audit.md`](docs/audits/2026-12-08-production-hotfix-audit.md)
+
+### Database & Supabase Compatibility
+- **Normalisasi Supabase PgBouncer (`packages/database/src/index.ts`):** Menambahkan `normalizeDatabaseUrl()` agar `DATABASE_URL` pooler (`port 6543` / `pooler.supabase.com`) otomatis memakai `pgbouncer=true&connection_limit=1`, mencegah error PostgreSQL `42P05` dan `MaxClientsInSessionMode`.
+- **Sinkronisasi Skema Idempoten Read-First (`ensureDatabaseSchema()` & `scripts/ensure-db-schema.mjs`):** Menginspeksi `information_schema.columns` terlebih dahulu (0 `ACCESS EXCLUSIVE` lock & aman di role non-DDL), hanya menerapkan `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` bagi kolom yang benar-benar belum ada, menerapkan cooldown kegagalan `60s`, serta mencoba `DIRECT_URL` → `DATABASE_URL` saat build deploy dengan timeout `10s`.
+
+### Authentication & OAuth Hardening
+- **Paritas Timeout & Schema-Guard di Seluruh Rute Auth:** Menyelaraskan `ensureDatabaseSchema()` + `withDbTimeout(..., 10000)` pada `auth-server.ts` dan seluruh rute `/api/auth/*` (`google`, `login`, `register`, `verify-otp`, `forgot-password`, `reset-password`, `send-otp`), membedakan error DB (`503`) vs autentikasi (`401`), dan mencegah penerbitan cookie yatim saat `createSession()` gagal di production.
+- **Perbaikan Google OAuth Callback (`apps/web/src/app/auth/callback/page.tsx`):** Menambahkan `hasStartedRef`, menghapus `lang` dari dependency `useEffect`, menukar `?code=` PKCE baru sebelum fallback `getSession()`, membersihkan timer/subscription saat unmount, dan menyetel `prompt: 'select_account'`.
+
+### Demo / Guest Sandbox Isolation & Regression Tests
+- **Isolasi 100% Mode Demo (`focient-store.tsx` & `SettingsScreen.tsx`):** `loginAsGuest()` kini mencabut cookie `HttpOnly` via `POST /api/auth/logout`, menjalankan `supabase.auth.signOut()`, menyapu cache `localStorage` akun sebelumnya, menghapus panggilan 404 `/api/auth/demo`, serta memblokir seluruh sinkronisasi/mutasi backend (`/api/auth/me`, `/api/tasks`, `/api/settings`, `/api/categories`, `/api/notifications`, `/api/onboarding/complete`, `/api/schedule/rebalance`, dan SSE `/api/realtime`) saat `isGuestUser` aktif.
+- **Pengujian Regresi (`apps/web/test/api-routes-runtime.test.ts`):** Mengunci perilaku normalisasi PgBouncer, self-heal read-only + cooldown, isolasi Mode Demo/SSE, dan urutan PKCE callback.
+
+---
+
 ## [2026-12-08] — Refaktor Kualitas Kode 7 Kriteria (Readability, Maintainability, Reliability, Security, Testability, Efficiency, Modularity)
 > Arsip lengkap: [`docs/changelogs/2026-12-08-code-quality-refactoring.md`](docs/changelogs/2026-12-08-code-quality-refactoring.md)  
 > Laporan Audit Before vs After: [`docs/audits/2026-12-08-code-quality-7-criteria-audit.md`](docs/audits/2026-12-08-code-quality-7-criteria-audit.md)

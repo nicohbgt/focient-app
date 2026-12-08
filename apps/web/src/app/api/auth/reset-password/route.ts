@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, ensureDatabaseSchema } from '@focient/database';
 import {
   findLocalUserByEmail,
   isDbAvailable,
@@ -77,16 +77,17 @@ export async function POST(request: Request) {
     let userExists = false;
     if (isDbAvailable()) {
       try {
+        await ensureDatabaseSchema();
         const dbUser = await withDbTimeout(
           prisma.user.findUnique({
             where: { email: cleanEmail },
             select: { id: true },
           }),
-          4000
+          10000
         );
         if (dbUser) userExists = true;
-      } catch {
-        // PostgreSQL offline
+      } catch (err) {
+        console.warn('[reset-password] User lookup skipped:', err);
       }
     }
     if (!userExists && process.env.NODE_ENV !== 'production') {

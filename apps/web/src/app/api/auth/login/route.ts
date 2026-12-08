@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, ensureDatabaseSchema, type Category, type User } from '@focient/database';
 import {
   verifyPassword,
   needsPasswordRehash,
@@ -11,6 +11,7 @@ import {
   isDbAvailable,
   withDbTimeout,
   handleDbError,
+  type LocalUserRecord,
 } from '../../../../lib/auth-server';
 import {
   checkRateLimit,
@@ -55,25 +56,38 @@ export async function POST(request: Request) {
     }
 
     // 1. Query User from Database or Local Store
-    let user: any = null;
+    let user: ((User & { categories?: Category[] }) | LocalUserRecord) | null = null;
     let fromPrisma = false;
+    let dbFailed = false;
     if (isDbAvailable()) {
       try {
+        await ensureDatabaseSchema();
         user = await withDbTimeout(
           prisma.user.findUnique({
             where: { email: cleanEmail },
             include: { categories: true },
           }),
-          4000
+          10000
         );
         if (user) fromPrisma = true;
       } catch (err) {
+        dbFailed = true;
         handleDbError(err);
       }
     }
 
     if (!user && process.env.NODE_ENV !== 'production') {
       user = findLocalUserByEmail(cleanEmail);
+    }
+
+    if (!user && dbFailed && process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Koneksi database sedang mengalami gangguan sementara. Silakan coba lagi beberapa saat lagi.',
+        },
+        { status: 503 }
+      );
     }
 
     if (!user) {
@@ -125,7 +139,7 @@ export async function POST(request: Request) {
       ? user.endWorkTime || user.workHourEnd || '17:00'
       : user.endWorkTime || user.workHourEnd || '';
     const userCategories =
-      user.categories && user.categories.length > 0
+      'categories' in user && Array.isArray(user.categories) && user.categories.length > 0
         ? user.categories
         : getCategoriesFromLocalDb(user.id);
 
@@ -144,7 +158,7 @@ export async function POST(request: Request) {
       workingRhythm: user.workingRhythm || '',
       schedulingStyle: user.schedulingStyle || '',
       restTimePerTask: user.restTimePerTask ?? 10,
-      weekStartDay: (user as any).weekStartDay || 'monday',
+      weekStartDay: user.weekStartDay || 'monday',
       isOnboardingCompleted,
       categories: userCategories,
       provider: 'credentials' as const,

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, ensureDatabaseSchema, type User } from '@focient/database';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../../../../lib/supabase';
 import {
   createSession,
@@ -9,6 +9,7 @@ import {
   isDbAvailable,
   withDbTimeout,
   handleDbError,
+  type LocalUserRecord,
 } from '../../../../lib/auth-server';
 import {
   checkRateLimit,
@@ -119,7 +120,7 @@ async function verifySupabaseAccessToken(accessToken: string): Promise<VerifiedG
   const email = typeof supaUser?.email === 'string' ? supaUser.email.toLowerCase().trim() : '';
   const hasGoogleIdentity =
     Array.isArray(supaUser?.identities) &&
-    supaUser.identities.some((ident: any) => ident?.provider === 'google');
+    supaUser.identities.some((ident: { provider?: string } | null) => ident?.provider === 'google');
   const isVerified = Boolean(
     supaUser?.email_confirmed_at ||
       supaUser?.confirmed_at ||
@@ -155,15 +156,17 @@ async function upsertGoogleUserAndCreateSession(
   const avatarUrl = identity.avatarUrl || '';
 
   let isNewUser = false;
-  let user: any = null;
+  let user: User | LocalUserRecord | null = null;
+  let lastDbError: unknown = null;
 
   if (isDbAvailable()) {
     try {
+      await ensureDatabaseSchema();
       user = await withDbTimeout(
         prisma.user.findUnique({
           where: { email: cleanEmail },
         }),
-        4000
+        10000
       );
 
       if (user && avatarUrl && (user.avatarUrl !== avatarUrl || user.provider !== 'google')) {
@@ -176,13 +179,14 @@ async function upsertGoogleUserAndCreateSession(
                 provider: 'google',
               },
             }),
-            4000
+            10000
           );
         } catch (updateErr) {
           console.warn('Could not update avatarUrl on user:', updateErr);
         }
       }
     } catch (dbErr) {
+      lastDbError = dbErr;
       handleDbError(dbErr);
     }
   }
@@ -192,7 +196,7 @@ async function upsertGoogleUserAndCreateSession(
     if (user && avatarUrl) {
       user.avatarUrl = avatarUrl;
       user.provider = 'google';
-      saveUserToLocalDb(user);
+      saveUserToLocalDb(user as LocalUserRecord);
     }
   }
 
@@ -213,19 +217,21 @@ async function upsertGoogleUserAndCreateSession(
 
     if (isDbAvailable()) {
       try {
+        await ensureDatabaseSchema();
         user = await withDbTimeout(
           prisma.user.create({
             data: newUserData,
           }),
-          4000
+          10000
         );
       } catch (dbCreateErr) {
+        lastDbError = dbCreateErr;
         handleDbError(dbCreateErr);
       }
     }
 
     if (!user && process.env.NODE_ENV !== 'production') {
-      user = {
+      const localCreated: LocalUserRecord = {
         id: `usr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
         ...newUserData,
         username: cleanName,
@@ -237,12 +243,15 @@ async function upsertGoogleUserAndCreateSession(
         restTimePerTask: 10,
         createdAt: new Date().toISOString(),
       };
-      saveUserToLocalDb(user);
+      saveUserToLocalDb(localCreated);
+      user = localCreated;
     }
   }
 
   if (!user) {
-    throw new Error('Tidak dapat membuat atau menemukan akun pengguna.');
+    const dbErrMsg = lastDbError instanceof Error ? lastDbError.message : '';
+    console.error('[GoogleAuth] Failed to upsert Google user in PostgreSQL:', dbErrMsg || lastDbError);
+    throw new Error('DATABASE_UNAVAILABLE');
   }
 
   const { token, expiresAt } = await createSession(user.id, userAgent, ip);
@@ -443,9 +452,15 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error('Google Auth API error:', error);
+    const isDbError = error instanceof Error && error.message === 'DATABASE_UNAVAILABLE';
     return NextResponse.json(
-      { success: false, message: 'Autentikasi Google gagal diproses.' },
-      { status: 500 }
+      {
+        success: false,
+        message: isDbError
+          ? 'Koneksi database sedang mengalami gangguan sementara. Silakan coba masuk kembali beberapa saat lagi.'
+          : 'Autentikasi Google gagal diproses. Silakan coba lagi.',
+      },
+      { status: isDbError ? 503 : 500 }
     );
   }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
-import { prisma } from '@focient/database';
+import { prisma, ensureDatabaseSchema } from '@focient/database';
+import { isDbAvailable, withDbTimeout } from '../../../../lib/auth-server';
 import { saveOtp, checkOtpCooldown } from '../../../../lib/auth-otp-store';
 import { sendOtpEmail } from '../../../../lib/email-service';
 import {
@@ -41,19 +42,25 @@ export async function POST(request: Request) {
     }
 
     // Check if user is already registered in DB
-    try {
-      const existingUser = await prisma.user.findUnique({
-        where: { email: cleanEmail },
-        select: { id: true },
-      });
-      if (existingUser) {
-        return NextResponse.json(
-          { success: false, message: 'Email sudah terdaftar. Silakan masuk atau gunakan email lain.' },
-          { status: 409 }
+    if (isDbAvailable()) {
+      try {
+        await ensureDatabaseSchema();
+        const existingUser = await withDbTimeout(
+          prisma.user.findUnique({
+            where: { email: cleanEmail },
+            select: { id: true },
+          }),
+          10000
         );
+        if (existingUser) {
+          return NextResponse.json(
+            { success: false, message: 'Email sudah terdaftar. Silakan masuk atau gunakan email lain.' },
+            { status: 409 }
+          );
+        }
+      } catch (err) {
+        console.warn('[send-otp] Existing user lookup skipped:', err);
       }
-    } catch {
-      // Prisma offline, proceed in non-production
     }
 
     // Generate cryptographically secure 6-digit OTP code (100000 - 999999 inclusive)

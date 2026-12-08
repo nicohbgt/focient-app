@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { normalizeDatabaseUrl, SCHEMA_SELF_HEAL_STATEMENTS } from '@focient/database';
 import { validateOriginForMutation } from '../src/lib/security.js';
+import { isGuestUser } from '../src/state/focient-store.js';
 import { GET as getTasks, POST as postTask } from '../src/app/api/tasks/route.js';
 import { GET as getTaskById, PUT as putTaskById, DELETE as deleteTaskById } from '../src/app/api/tasks/[id]/route.js';
 import { GET as getCategories, POST as postCategory, DELETE as deleteCategory } from '../src/app/api/categories/route.js';
@@ -101,5 +105,87 @@ describe('Web Next.js API Route Handlers — Real Runtime HTTP Tests', () => {
     );
     const json = (await res.json()) as { success?: boolean };
     assert.notEqual(json.success, true, 'Forged googleUser must never succeed');
+  });
+
+  it('normalizes Supabase PgBouncer pooler URLs and includes idempotent schema self-heal DDL', () => {
+    const poolerUrl = normalizeDatabaseUrl(
+      'postgresql://postgres.ref:secret@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres'
+    );
+    assert.ok(poolerUrl?.includes('pgbouncer=true'), 'Supabase pooler URL must include pgbouncer=true');
+    assert.ok(poolerUrl?.includes('connection_limit=1'), 'Supabase pooler URL must include connection_limit=1');
+
+    const directUrl = normalizeDatabaseUrl('postgresql://postgres:secret@localhost:5432/focient');
+    assert.equal(directUrl, 'postgresql://postgres:secret@localhost:5432/focient');
+
+    const ddlJoined = SCHEMA_SELF_HEAL_STATEMENTS.join('\n');
+    for (const col of ['weekStartDay', 'quietHourEnabled', 'avatarUrl', 'provider', 'isRecurring']) {
+      assert.ok(
+        ddlJoined.includes(`ADD COLUMN IF NOT EXISTS "${col}"`),
+        `SCHEMA_SELF_HEAL_STATEMENTS must self-heal missing column "${col}"`
+      );
+    }
+
+    const dbIndexSource = fs.readFileSync(
+      fileURLToPath(new URL('../../../packages/database/src/index.ts', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(
+      dbIndexSource.includes('information_schema.columns'),
+      'ensureDatabaseSchema must inspect information_schema.columns read-only before running DDL'
+    );
+    assert.ok(
+      dbIndexSource.includes('SCHEMA_RETRY_COOLDOWN_MS'),
+      'ensureDatabaseSchema must apply failure cooldown to prevent DDL retry storms'
+    );
+  });
+
+  it('strictly isolates Demo/Guest sessions from real Google/credentials sessions and prevents PKCE double-run', () => {
+    assert.equal(isGuestUser({ id: 'usr_guest_123', provider: 'guest' }), true);
+    assert.equal(isGuestUser({ id: 'usr_guest_456' }), true);
+    assert.equal(isGuestUser({ id: 'real-uuid', provider: 'google' }), false);
+    assert.equal(isGuestUser({ id: 'real-uuid', provider: 'credentials' }), false);
+    assert.equal(isGuestUser(null), false);
+
+    const storeSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/state/focient-store.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.equal(
+      storeSource.includes("fetch('/api/auth/demo'"),
+      false,
+      'loginAsGuest must not call nonexistent /api/auth/demo'
+    );
+    assert.ok(
+      storeSource.includes("fetch('/api/auth/logout'"),
+      'loginAsGuest must revoke any prior HttpOnly cookie session via /api/auth/logout'
+    );
+    assert.ok(
+      storeSource.includes('supabase.auth.signOut()'),
+      'loginAsGuest and logout must clear Supabase OAuth client session'
+    );
+    assert.ok(
+      storeSource.includes('if (!isAuthenticated || isGuestUser(activeUser))'),
+      'Realtime SSE listener must skip EventSource for unauthenticated or Guest/Demo sessions'
+    );
+
+    const callbackSource = fs.readFileSync(
+      fileURLToPath(new URL('../src/app/auth/callback/page.tsx', import.meta.url)),
+      'utf8'
+    );
+    assert.ok(
+      callbackSource.includes('hasStartedRef'),
+      'OAuth callback must guard PKCE exchange with hasStartedRef'
+    );
+    assert.equal(
+      callbackSource.includes('[router, searchParams, lang]'),
+      false,
+      'OAuth callback must not re-trigger PKCE exchange when lang state updates'
+    );
+    const exchangeIdx = callbackSource.indexOf('exchangeCodeForSession(code)');
+    const fallbackSessionIdx = callbackSource.indexOf('const { data: initialSessionData } = await supabase.auth.getSession()');
+    assert.ok(
+      exchangeIdx > 0 && fallbackSessionIdx > exchangeIdx,
+      'OAuth callback must exchange fresh ?code= PKCE parameter before falling back to cached getSession()'
+    );
   });
 });

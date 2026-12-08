@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, ensureDatabaseSchema } from '@focient/database';
 import {
   hashPassword,
   createSession,
@@ -77,12 +77,13 @@ export async function POST(request: Request) {
     let existingUser: any = null;
     if (isDbAvailable()) {
       try {
+        await ensureDatabaseSchema();
         existingUser = await withDbTimeout(
           prisma.user.findUnique({
             where: { email: cleanEmail },
             select: { id: true },
           }),
-          3000
+          10000
         );
       } catch (err) {
         handleDbError(err);

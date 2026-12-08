@@ -475,22 +475,26 @@ export const SettingsScreen: React.FC = () => {
         isDefault: false,
       });
 
-      // Persist to PostgreSQL
-      const token = authClient.getToken();
-      await fetch('/api/categories', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          id: newId,
-          name: newCatName.trim(),
-          colorToken: newCatColor,
-          colorHex: newCatColor,
-          focusType: newCatFocusType,
-        }),
-      });
+      // Persist to PostgreSQL (skip for isolated Demo/Guest sessions)
+      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+      if (!isGuest) {
+        const token = authClient.getToken();
+        await fetch('/api/categories', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            id: newId,
+            name: newCatName.trim(),
+            colorToken: newCatColor,
+            colorHex: newCatColor,
+            focusType: newCatFocusType,
+          }),
+        });
+      }
 
       setNewCatName('');
       setNewCatFocusType('Medium');
@@ -512,11 +516,15 @@ export const SettingsScreen: React.FC = () => {
   const handleDeleteCategory = async (id: string) => {
     removeCategory(id);
     try {
-      const token = authClient.getToken();
-      await fetch(`/api/categories?id=${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+      if (!isGuest) {
+        const token = authClient.getToken();
+        await fetch(`/api/categories?id=${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+      }
       showToast(
         language === 'id' ? 'Kategori dihapus' : 'Category removed',
         'info'

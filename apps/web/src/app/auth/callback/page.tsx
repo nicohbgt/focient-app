@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
 import { authClient } from '../../../lib/auth-client';
@@ -12,6 +12,7 @@ function AuthCallbackContent() {
   const searchParams = useSearchParams();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lang, setLang] = useState<'id' | 'en'>('id');
+  const hasStartedRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -23,8 +24,20 @@ function AuthCallbackContent() {
   }, []);
 
   useEffect(() => {
+    if (hasStartedRef.current) return;
+    hasStartedRef.current = true;
+
     let isMounted = true;
-    const isId = lang === 'id';
+    let activeTimeoutId: ReturnType<typeof setTimeout> | null = null;
+    let activeUnsubscribe: (() => void) | null = null;
+    let resolvedLang: 'id' | 'en' = 'id';
+    try {
+      const saved = window.localStorage.getItem('focient_language');
+      if (saved === 'en' || saved === 'id') resolvedLang = saved;
+    } catch (err) {
+      console.warn('[auth/callback] Unable to resolve language:', err);
+    }
+    const isId = resolvedLang === 'id';
 
     async function handleAuth() {
       // 1. Check for URL error query parameters
@@ -45,34 +58,37 @@ function AuthCallbackContent() {
 
       try {
         const code = searchParams.get('code');
-        let user: any = null;
+        let user: { id?: string; email?: string } | null = null;
         let supabaseAccessToken = '';
 
-        // 2. Check existing session FIRST (Supabase detectSessionInUrl may already have exchanged the PKCE code)
-        const { data: initialSessionData } = await supabase.auth.getSession();
-        if (initialSessionData?.session?.user && initialSessionData?.session?.access_token) {
-          user = initialSessionData.session.user;
-          supabaseAccessToken = initialSessionData.session.access_token;
-        }
-
-        // 3. PKCE Code Exchange only if session was not already established automatically
-        if (!supabaseAccessToken && code) {
+        // 2. When a fresh OAuth PKCE `?code=` is present, exchange it FIRST so a stale
+        //    Supabase session from an earlier Google account can never hijack the callback.
+        if (code) {
           try {
             const { data: exchangeData, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-            if (!exchangeError && exchangeData?.session?.user) {
+            if (!exchangeError && exchangeData?.session?.user && exchangeData.session.access_token) {
               user = exchangeData.session.user;
-              supabaseAccessToken = exchangeData.session.access_token || '';
+              supabaseAccessToken = exchangeData.session.access_token;
             } else if (exchangeError) {
               console.warn('exchangeCodeForSession warning:', exchangeError);
-              // Re-check session in case auto-detection completed concurrently
+              // Re-check session in case Supabase detectSessionInUrl already consumed this code concurrently
               const { data: afterExchangeSession } = await supabase.auth.getSession();
-              if (afterExchangeSession?.session?.access_token) {
+              if (afterExchangeSession?.session?.user && afterExchangeSession?.session?.access_token) {
                 user = afterExchangeSession.session.user;
                 supabaseAccessToken = afterExchangeSession.session.access_token;
               }
             }
           } catch (codeErr) {
             console.warn('Code exchange exception:', codeErr);
+          }
+        }
+
+        // 3. Fallback: check existing session if no PKCE code was in the URL (e.g., already consumed)
+        if (!supabaseAccessToken) {
+          const { data: initialSessionData } = await supabase.auth.getSession();
+          if (initialSessionData?.session?.user && initialSessionData?.session?.access_token) {
+            user = initialSessionData.session.user;
+            supabaseAccessToken = initialSessionData.session.access_token;
           }
         }
 
@@ -97,21 +113,25 @@ function AuthCallbackContent() {
           }
         }
 
-        // 5. If still resolving, attach one-time listener
+        // 5. If still resolving, attach one-time listener with clean teardown
         if (!supabaseAccessToken) {
           let resolved = false;
           const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
             if (newSession?.user && newSession?.access_token && isMounted && !resolved) {
               resolved = true;
+              if (activeTimeoutId) clearTimeout(activeTimeoutId);
               authListener.subscription.unsubscribe();
+              activeUnsubscribe = null;
               await synchronizeUser(newSession.access_token);
             }
           });
+          activeUnsubscribe = () => authListener.subscription.unsubscribe();
 
           // Timeout guard (4 seconds)
-          setTimeout(async () => {
+          activeTimeoutId = setTimeout(async () => {
             if (isMounted && !resolved && !user) {
               authListener.subscription.unsubscribe();
+              activeUnsubscribe = null;
               const { data: retryData } = await supabase.auth.getSession();
               if (retryData?.session?.access_token) {
                 await synchronizeUser(retryData.session.access_token);
@@ -128,11 +148,12 @@ function AuthCallbackContent() {
         }
 
         await synchronizeUser(supabaseAccessToken);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Supabase auth callback error:', err);
+        const errMessage = err instanceof Error ? err.message : '';
         if (isMounted) {
           setErrorMessage(
-            err?.message ||
+            errMessage ||
               (isId
                 ? 'Gagal menghubungkan akun Google dengan FoCient. Silakan coba lagi.'
                 : 'Could not connect your Google account with FoCient. Please try again.')
@@ -197,8 +218,10 @@ function AuthCallbackContent() {
 
     return () => {
       isMounted = false;
+      if (activeTimeoutId) clearTimeout(activeTimeoutId);
+      if (activeUnsubscribe) activeUnsubscribe();
     };
-  }, [router, searchParams, lang]);
+  }, [router, searchParams]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center px-4 py-8">

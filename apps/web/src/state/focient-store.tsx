@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { authClient, UserSession, PendingRegistration } from '../lib/auth-client';
+import { supabase } from '../lib/supabase';
 import {
   calculateCapacityMinutes,
   formatCurrentDate,
@@ -127,6 +128,12 @@ function getErrorMessage(err: unknown, fallback: string): string {
     return (err as { message: string }).message;
   }
   return fallback;
+}
+
+export function isGuestUser(u?: { id?: string; provider?: string } | null): boolean {
+  return Boolean(
+    u && (u.provider === 'guest' || (typeof u.id === 'string' && u.id.startsWith('usr_guest_')))
+  );
 }
 
 const FocientContext = createContext<FocientContextType | null>(null);
@@ -289,11 +296,19 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      // Guest / Demo sessions are strictly isolated client sandboxes: never call /api/auth/me
+      // so a stale HttpOnly cookie from a previous Google/email login can never overwrite Demo mode.
+      if (isGuestUser(savedUser)) {
+        return;
+      }
+
       // Verify token integrity and synchronize real profile with PostgreSQL backend
       fetch('/api/auth/me', {
+        credentials: 'include',
         headers: { Authorization: `Bearer ${token}` },
       })
         .then((res) => {
+          if (isGuestUser(authClient.getUser())) return null;
           if (res.status === 401) {
             // Grace period: If token was established recently (<2 minutes), avoid wiping it during transient serverless cold starts
             const createdAtStr = typeof window !== 'undefined' ? localStorage.getItem('focient_session_created_at') : null;
@@ -317,6 +332,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           return res.json();
         })
         .then((data) => {
+          // Guard against an in-flight /api/auth/me response overwriting a newly entered Demo session
+          if (isGuestUser(authClient.getUser())) return;
           if (data?.success && data?.user) {
             const latestSaved = authClient.getUser() || savedUser;
             const preservedAvatar = data.user.avatarUrl || latestSaved?.avatarUrl || '';
@@ -1011,6 +1028,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const refreshTasksFromDb = useCallback(async () => {
     if (typeof window === 'undefined') return;
+    if (isGuestUser(user || authClient.getUser())) {
+      setDbSyncStatus('connected');
+      return;
+    }
     try {
       setDbSyncStatus('syncing');
       const token = authClient.getToken();
@@ -1074,10 +1095,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const loadSettingsFromDb = useCallback(async () => {
     if (typeof window === 'undefined') return;
+    if (isGuestUser(authClient.getUser())) return;
     try {
       const token = authClient.getToken();
       if (!token) return;
       const res = await fetch('/api/settings', {
+        credentials: 'include',
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -1268,7 +1291,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           token.startsWith('focient_token_');
 
         // Guest sessions have no server DB row: browser localStorage is their authoritative store
-        if (activeUserSnapshot?.provider === 'guest') {
+        if (isGuestUser(activeUserSnapshot)) {
           if (!options?.silent) {
             showToast(
               language === 'id' ? 'Pengaturan berhasil disimpan' : 'Settings saved successfully',
@@ -1281,6 +1304,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         // Persist to PostgreSQL & local server DB via PUT /api/settings
         const res = await fetch('/api/settings', {
           method: 'PUT',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -1354,9 +1378,17 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     [language, showToast]
   );
 
-  // Real-time synchronization & SSE listener
+  // Real-time synchronization & SSE listener (skip SSE for unauthenticated or Demo/Guest sandboxes)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const activeUser = user || authClient.getUser();
+    if (!isAuthenticated || isGuestUser(activeUser)) {
+      if (isGuestUser(activeUser)) {
+        setDbSyncStatus('connected');
+      }
+      return;
+    }
+
     refreshTasksFromDb();
     loadSettingsFromDb();
 
@@ -1371,18 +1403,19 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             setDbSyncStatus('connected');
           }
         } catch (err) {
-        console.warn('[focient-store] Non-fatal operation error:', err);
-      }
+          console.warn('[focient-store] Non-fatal operation error:', err);
+        }
       };
       es.onerror = () => setDbSyncStatus('offline');
-    } catch {
+    } catch (err) {
+      console.warn('[focient-store] Unable to initialize realtime SSE stream:', err);
       setDbSyncStatus('offline');
     }
 
     return () => {
       es?.close();
     };
-  }, [refreshTasksFromDb]);
+  }, [isAuthenticated, user, refreshTasksFromDb, loadSettingsFromDb]);
 
   // Browser Storage Persistence ($0 operational cost, local-first client)
   useEffect(() => {
@@ -1543,53 +1576,50 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     const generalCategories = isId ? kOccupancyCategoryTemplatesId.General : kOccupancyCategoryTemplates.General;
     const shouldStartOnboarding = Boolean(options && typeof options === 'object' && 'startOnboarding' in options ? options.startOnboarding : true);
 
+    // 1. Revoke any active HttpOnly session cookie & Supabase OAuth session so a prior Google
+    //    or email account can NEVER leak into or overwrite Demo mode.
     try {
-      const res = await fetch('/api/auth/demo', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.token && data.user) {
-          const guestUser: UserSession = {
-            ...data.user,
-            roleArchetype: 'General',
-            occupancy: 'General',
-            categories: generalCategories,
-            isOnboardingCompleted: !shouldStartOnboarding,
-          };
-          authClient.setSession(data.token, guestUser);
-          setUser(guestUser);
-          setIsAuthenticated(true);
-          setSelectedOccupancy('General');
-          setCategories(generalCategories);
-          if (shouldStartOnboarding) {
-            setOnboardingStep(1);
-            setActiveNavTab('dashboard');
-            setAuthView('onboarding');
-          } else {
-            setActiveNavTab('dashboard');
-            setAuthView('dashboard');
-            setOnboardingStep(5);
-          }
-          showToast(
-            isId
-              ? shouldStartOnboarding
-                ? 'Masuk ke Demonstrasi Onboarding FoCient (5 Langkah)'
-                : 'Masuk sebagai Mode Tamu (Profil Umum)'
-              : shouldStartOnboarding
-              ? 'Entered FoCient Onboarding Demonstration (5 Steps)'
-              : 'Signed in with Guest Session (General Role)',
-            'info'
-          );
-          return;
-        }
-      }
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     } catch (err) {
-        console.warn('[focient-store] Non-fatal operation error:', err);
+      console.warn('[focient-store] Non-fatal logout before demo:', err);
+    }
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.warn('[focient-store] Non-fatal Supabase signOut before demo:', err);
+    }
+
+    // 2. Sweep any cached user tasks/notifications from previous accounts on this browser
+    if (typeof window !== 'undefined') {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (
+            key &&
+            (key === 'focient_web_tasks' ||
+              key === 'focient_web_backlog' ||
+              key === 'focient_notifications' ||
+              key.startsWith('focient_web_tasks_') ||
+              key.startsWith('focient_notifications_') ||
+              key.startsWith('focient_web_backlog_'))
+          ) {
+            keysToRemove.push(key);
+          }
+        }
+        for (const key of keysToRemove) {
+          window.localStorage.removeItem(key);
+        }
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal storage sweep before demo:', err);
       }
+    }
 
     const guestSession: UserSession = {
       id: guestId,
       name: isId ? 'Tamu FoCient' : 'FoCient Guest',
       email: `guest_${Date.now()}@demo.focient.local`,
+      avatarUrl: '',
       roleArchetype: 'General',
       occupancy: 'General',
       workingRhythm: 'Steady Pacer',
@@ -1605,9 +1635,13 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       categories: generalCategories,
     };
 
-    authClient.setSession(`focient_token_${Date.now()}`, guestSession);
+    activeUserIdRef.current = guestSession.id;
+    authClient.setSession(`focient_guest_${Date.now()}`, guestSession);
     setUser(guestSession);
     setIsAuthenticated(true);
+    setOnboardingUsername('');
+    setNotifications([]);
+    setBacklogTasks([]);
     setSelectedOccupancy('General');
     setCategories(generalCategories);
     setStartHour('09:00');
@@ -2199,6 +2233,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await authClient.logout();
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.warn('[focient-store] Non-fatal Supabase signOut on logout:', err);
+    }
     authClient.clearSession();
     const currentUserId = user?.id;
     setUser(null);
@@ -2413,7 +2452,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       'success'
     );
 
-    // 2. Background persistence to server / DB
+    // 2. Background persistence to server / DB (strictly skipped for isolated Demo/Guest sessions)
+    if (isGuestUser(updatedUser)) {
+      return;
+    }
+
     const payload = {
       job: selectedOccupancy || user?.roleArchetype || 'General',
       roleArchetype: selectedOccupancy || user?.roleArchetype || 'General',
@@ -2484,15 +2527,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         // fallback
       }
 
-      // Fetch from API in background only when logged in
-      fetch('/api/notifications')
-        .then((res) => res.json())
-        .then((data) => {
-          if (data?.success && Array.isArray(data.notifications) && data.notifications.length > 0) {
-            setNotifications(data.notifications);
-          }
-        })
-        .catch(() => {});
+      // Fetch from API in background only when logged in as a real (non-guest) account
+      if (!isGuestUser(user || authClient.getUser())) {
+        fetch('/api/notifications', { credentials: 'include' })
+          .then((res) => res.json())
+          .then((data) => {
+            if (isGuestUser(authClient.getUser())) return;
+            if (data?.success && Array.isArray(data.notifications) && data.notifications.length > 0) {
+              setNotifications(data.notifications);
+            }
+          })
+          .catch(() => {});
+      }
     }
   }, [isAuthenticated, user?.id]);
 
@@ -2556,8 +2602,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const markNotificationAsRead = useCallback((id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    if (isGuestUser(authClient.getUser())) return;
     fetch('/api/notifications', {
       method: 'PUT',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),
     }).catch(() => {});
@@ -2565,8 +2613,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const markAllNotificationsAsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (isGuestUser(authClient.getUser())) return;
     fetch('/api/notifications', {
       method: 'PUT',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ readAll: true }),
     }).catch(() => {});
@@ -2574,7 +2624,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const deleteNotification = useCallback((id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
-    fetch(`/api/notifications?id=${id}`, { method: 'DELETE' }).catch(() => {});
+    if (isGuestUser(authClient.getUser())) return;
+    fetch(`/api/notifications?id=${id}`, { method: 'DELETE', credentials: 'include' }).catch(() => {});
   }, []);
 
   const recentDispatchedNotifsRef = useRef<Map<string, number>>(new Map());
@@ -2616,15 +2667,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
 
 
-      fetch('/api/notifications', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: notif.title,
-          message: notif.message,
-          category: notif.category,
-        }),
-      }).catch(() => {});
+      if (!isGuestUser(authClient.getUser())) {
+        fetch('/api/notifications', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: notif.title,
+            message: notif.message,
+            category: notif.category,
+          }),
+        }).catch(() => {});
+      }
     },
     [isAuthenticated]
   );
@@ -2750,29 +2804,31 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       }
         }
 
-        fetch('/api/tasks', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify(task),
-        })
-          .then((res) => {
-            if (!res.ok && res.status >= 400 && res.status !== 401 && activeUser?.provider !== 'guest') {
-              setTasks((prev) => prev.filter((t) => t.id !== task.id));
-              showToast(
-                language === 'id'
-                  ? 'Tugas belum dapat disimpan. Silakan coba lagi.'
-                  : 'Task could not be saved. Please try again.',
-                'warning'
-              );
-            }
+        if (!isGuestUser(activeUser)) {
+          fetch('/api/tasks', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify(task),
           })
-          .catch((err) => {
-            console.warn('[FocientStore] addTask background sync deferred:', err);
-          });
+            .then((res) => {
+              if (!res.ok && res.status >= 400 && res.status !== 401) {
+                setTasks((prev) => prev.filter((t) => t.id !== task.id));
+                showToast(
+                  language === 'id'
+                    ? 'Tugas belum dapat disimpan. Silakan coba lagi.'
+                    : 'Task could not be saved. Please try again.',
+                  'warning'
+                );
+              }
+            })
+            .catch((err) => {
+              console.warn('[FocientStore] addTask background sync deferred:', err);
+            });
+        }
       }
 
       // Dispatch in-app notification for task addition to system
@@ -2901,11 +2957,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
-      // Asynchronous Real-Time Database Update
-      if (typeof window !== 'undefined') {
+      // Asynchronous Real-Time Database Update (skip for isolated Demo/Guest sessions)
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
         const token = authClient.getToken();
         fetch(`/api/tasks/${updated.id}`, {
           method: 'PUT',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -2957,8 +3014,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         setSelectedTaskForDetail(null);
       }
 
-      // Asynchronous Real-Time Database Deletion
-      if (typeof window !== 'undefined') {
+      // Asynchronous Real-Time Database Deletion (skip for isolated Demo/Guest sessions)
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
         const token = authClient.getToken();
         fetch(`/api/tasks/${id}`, {
           method: 'DELETE',
@@ -2966,7 +3023,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         })
           .then((res) => {
-            if (!res.ok && res.status >= 500 && target && user?.provider !== 'guest') {
+            if (!res.ok && res.status >= 500 && target) {
               setTasks((prev) => [target, ...prev]);
               showToast(
                 language === 'id'
@@ -3020,8 +3077,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         })
       );
 
-      // 2. Real-Time Database Persistence (strictly outside setState updater)
-      if (typeof window !== 'undefined') {
+      // 2. Real-Time Database Persistence (strictly outside setState updater; skip for guest/demo)
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
         const token = authClient.getToken();
         fetch(`/api/tasks/${id}`, {
           method: 'PUT',
@@ -3033,7 +3090,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ status: nextStatus }),
         })
           .then((res) => {
-            if (!res.ok && res.status >= 500 && user?.provider !== 'guest') {
+            if (!res.ok && res.status >= 500) {
               setTasks((prev) =>
                 prev.map((t) => (t.id === id ? { ...t, status: target.status } : t))
               );
@@ -3088,17 +3145,20 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       setRebalanceProposal(null);
       setRescheduleAlertResolved(true);
 
-      // Persist rebalance to database
-      if (typeof window !== 'undefined') {
+      // Persist rebalance to database (skip for isolated Demo/Guest sessions)
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
         fetch('/api/schedule/rebalance', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'rebalance',
             taskId: rebalanceProposal.id,
             targetDay: targetDayName,
           }),
-        }).catch(() => {});
+        }).catch((err) => {
+          console.warn('[FocientStore] Rebalance sync deferred:', err);
+        });
       }
 
       showToast(
@@ -3156,10 +3216,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         startHourDisplay: p.proposedStart,
       }));
 
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
         const token = authClient.getToken();
         fetch('/api/schedule/rebalance', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -3168,7 +3229,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             action: 'auto_schedule',
             updates: updatesPayload,
           }),
-        }).catch(() => {});
+        }).catch((err) => {
+          console.warn('[FocientStore] Auto-schedule sync deferred:', err);
+        });
       }
 
       const undoFn = () => {
@@ -3179,10 +3242,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             return old ? { ...t, startHourDisplay: old.startHourDisplay, dateDisplay: old.dateDisplay } : t;
           })
         );
-        if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
           const token = authClient.getToken();
           fetch('/api/schedule/rebalance', {
             method: 'POST',
+            credentials: 'include',
             headers: {
               'Content-Type': 'application/json',
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -3198,7 +3262,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
                 })
                 .filter(Boolean),
             }),
-          }).catch(() => {});
+          }).catch((err) => {
+            console.warn('[FocientStore] Undo auto-schedule sync deferred:', err);
+          });
         }
       };
 

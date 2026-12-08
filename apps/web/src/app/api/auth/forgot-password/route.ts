@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, ensureDatabaseSchema } from '@focient/database';
 import { findLocalUserByEmail, isDbAvailable, withDbTimeout } from '../../../../lib/auth-server';
 import { saveOtp, checkOtpCooldown } from '../../../../lib/auth-otp-store';
 import { sendOtpEmail } from '../../../../lib/email-service';
@@ -45,16 +45,17 @@ export async function POST(request: Request) {
     let userExists = false;
     if (isDbAvailable()) {
       try {
+        await ensureDatabaseSchema();
         const dbUser = await withDbTimeout(
           prisma.user.findUnique({
             where: { email: cleanEmail },
             select: { id: true },
           }),
-          4000
+          10000
         );
         if (dbUser) userExists = true;
-      } catch {
-        // PostgreSQL offline
+      } catch (err) {
+        console.warn('[forgot-password] User lookup skipped:', err);
       }
     }
     if (!userExists && process.env.NODE_ENV !== 'production') {

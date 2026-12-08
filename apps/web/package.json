@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "npx prisma generate --schema=../../packages/database/schema.prisma && next build --webpack",
+    "build": "npx prisma generate --schema=../../packages/database/schema.prisma && node ../../scripts/ensure-db-schema.mjs && next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test --test-concurrency=1 --test-timeout=20000 test/*.test.ts"
