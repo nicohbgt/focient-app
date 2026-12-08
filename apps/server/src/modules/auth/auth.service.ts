@@ -324,13 +324,14 @@ export class AuthService {
         : data.visualGoals
       : undefined;
 
+    const legacyJob = (data as { job?: string }).job;
     const updatedUser = await prisma.user.update({
       where: { id: userId },
       data: {
         name: data.username || data.name || user.name,
         username: data.username || data.name || user.name,
-        roleArchetype: (data as any).job || data.occupancy || data.roleArchetype || 'Software Engineer',
-        occupancy: (data as any).job || data.occupancy || data.roleArchetype || 'General',
+        roleArchetype: legacyJob || data.occupancy || data.roleArchetype || 'Software Engineer',
+        occupancy: legacyJob || data.occupancy || data.roleArchetype || 'General',
         workingRhythm: data.workingRhythm || data.energyRhythm || 'Early Bird',
         schedulingStyle: data.schedulingStyle || data.workStyle || 'Structured',
         restTimePerTask: data.restTimePerTask ?? data.restTimeMinutesPerTask ?? 10,
@@ -342,28 +343,29 @@ export class AuthService {
         dailyCapacityMinutes,
         isOnboardingCompleted: true,
         visualGoals: visualGoalsStr,
-        motivationType: (data.motivationType as any) ?? 'ACHIEVEMENT_DRIVEN',
+        motivationType: (data.motivationType as UserProfileDto['motivationType']) ?? 'ACHIEVEMENT_DRIVEN',
         workStyle: data.workStyle ?? 'Hybrid System: Structure + Flexibility',
         timeToFirstPlanSeconds: data.timeToFirstPlanSeconds,
       },
     });
 
-    // Inisiasi daftar kategori default sesuai pilihan peran ke D2: categories
+    // Inisiasi daftar kategori default sesuai pilihan peran ke D2: categories (batch insert, no N+1)
     if (data.selectedCategories && data.selectedCategories.length > 0) {
-      for (const catName of data.selectedCategories) {
-        const existingCat = await prisma.category.findFirst({
-          where: { userId, name: catName },
-        });
-        if (!existingCat) {
-          await prisma.category.create({
-            data: {
-              userId,
-              name: catName,
-              colorToken: 'blue',
-              isDefault: true,
-            },
-          });
-        }
+      const existingCats = await prisma.category.findMany({
+        where: { userId, name: { in: data.selectedCategories } },
+        select: { name: true },
+      });
+      const existingNames = new Set(existingCats.map((c) => c.name));
+      const toCreate = data.selectedCategories
+        .filter((catName) => !existingNames.has(catName))
+        .map((catName) => ({
+          userId,
+          name: catName,
+          colorToken: 'blue',
+          isDefault: true,
+        }));
+      if (toCreate.length > 0) {
+        await prisma.category.createMany({ data: toCreate });
       }
     }
 
@@ -418,20 +420,21 @@ export class AuthService {
       },
     });
 
-    // Inisiasi D2: categories default
+    // Inisiasi D2: categories default (batch insert, no N+1)
     const defaultCategories = ['Perencanaan', 'Pengembangan', 'Fokus Inti', 'Refleksi'];
-    const catMap = new Map<string, string>();
-    for (const cName of defaultCategories) {
-      const cat = await prisma.category.create({
-        data: {
-          userId: user.id,
-          name: cName,
-          colorToken: cName === 'Fokus Inti' ? 'purple' : 'blue',
-          isDefault: true,
-        },
-      });
-      catMap.set(cName, cat.id);
-    }
+    await prisma.category.createMany({
+      data: defaultCategories.map((cName) => ({
+        userId: user.id,
+        name: cName,
+        colorToken: cName === 'Fokus Inti' ? 'purple' : 'blue',
+        isDefault: true,
+      })),
+    });
+    const createdCats = await prisma.category.findMany({
+      where: { userId: user.id },
+      select: { id: true, name: true },
+    });
+    const catMap = new Map<string, string>(createdCats.map((c) => [c.name, c.id]));
 
     // Pre-populate mock tasks & schedule blocks
     const today = new Date().toISOString().split('T')[0];
@@ -734,7 +737,7 @@ export class AuthService {
       weekStartDay: user.weekStartDay || 'monday',
       isOnboardingCompleted: Boolean(user.isOnboardingCompleted),
       visualGoals: parsedVisualGoals,
-      motivationType: (user.motivationType as any) || 'ACHIEVEMENT_DRIVEN',
+      motivationType: (user.motivationType as UserProfileDto['motivationType']) || 'ACHIEVEMENT_DRIVEN',
       workStyle: user.workStyle || 'Hybrid System: Structure + Flexibility',
       timeToFirstPlanSeconds: user.timeToFirstPlanSeconds ?? undefined,
       consistentPlanDays: user.consistentPlanDays ?? 0,

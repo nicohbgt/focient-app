@@ -75,6 +75,9 @@ jobs:
           npm run generate:tokens
           npm run test:tokens
 
+      - name: Lint & Code Quality Gate
+        run: npm run lint
+
       - name: Typecheck Monorepo Packages
         run: npm run typecheck
 

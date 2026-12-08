@@ -4,6 +4,23 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-08] — Refaktor Kualitas Kode 7 Kriteria (Readability, Maintainability, Reliability, Security, Testability, Efficiency, Modularity)
+> Arsip lengkap: [`docs/changelogs/2026-12-08-code-quality-refactoring.md`](docs/changelogs/2026-12-08-code-quality-refactoring.md)  
+> Laporan Audit Before vs After: [`docs/audits/2026-12-08-code-quality-7-criteria-audit.md`](docs/audits/2026-12-08-code-quality-7-criteria-audit.md)
+
+### Architecture, Modularity & Efficiency
+- **Paket Bersama `@focient/engine` (`packages/engine`):** Sumber kebenaran tunggal untuk algoritma `WorkloadEngine`, `Top3PrioritiesEngine`, dan utilitas waktu/kapasitas yang dikonsumsi oleh `@focient/server` dan `@focient/web`.
+- **Server Service Layer (Dependency Injection):** Mengekstrak `TaskService`, `ScheduleService` (+ `plan-templates.ts`), dan `CategoryService` sehingga controller Express (`task.controller.ts` 96 LOC, `schedule.controller.ts` 216 LOC, `category.controller.ts` 44 LOC) tipis dan memiliki **0 query `prisma.*` langsung**.
+- **Dekomposisi UI & Store Web:** Memecah `SettingsScreen.tsx` (1.937 → 927 LOC, 6 section) dan `LandingPageScreen.tsx` (1.477 → 308 LOC, 5 section dengan isolasi timer/simulasi); memisahkan `focient-types.ts`, `focient-defaults.ts`, `focient-title.ts`, `focient-storage.ts`, serta mengekspor selective domain hooks (`useFocientAuth`, `useFocientTasks`, `useFocientTheme`, `useFocientUi`) dan memoization `useMemo` di `FocientContext.Provider`.
+- **Eliminasi N+1 & Dead Code:** Menghapus 4 file dead code (~1.500+ LOC), menyatukan `<GoogleIcon />`, dan mengganti 5 loop insert Prisma dengan batch `createMany`.
+
+### Reliability, Security, Type Safety & Testing
+- **Quality Gate & Ratchet CI:** Menambahkan `.prettierrc`, `scripts/lint-quality.mjs` (`npm run lint`), dan gerbang CI; memangkas explicit `: any` (`103 → 24`, -76,7%) dan seluruh empty `catch {}` (`40 → 0`, -100%).
+- **CSRF Origin Defense & Store Rollback:** Memasang `validateOriginForMutation()` (`403`) pada semua route mutasi API Web, menghapus pembacaan legacy `localStorage` `focient_token` di `pwa-notifications.ts`, menambahkan guard DB production di `/api/notifications`, serta optimistic rollback + cleanup timer toast di `focient-store.tsx`.
+- **Real Runtime Tests:** Menambahkan `packages/engine/test/engine.test.ts`, `apps/server/test/services-unit.test.ts`, dan `apps/web/test/api-routes-runtime.test.ts`; seluruh suite lintas monorepo lulus 100% (termasuk Next.js production build, smoke test, `0` critical vulnerabilities, dan 72/72 Flutter tests).
+
+---
+
 ## [2026-12-07] — Remediasi Komprehensif Audit 12 Domain & Re-Audit Pasca-Remediasi
 > Arsip lengkap: [`docs/changelogs/2026-12-07-audit-remediation.md`](docs/changelogs/2026-12-07-audit-remediation.md)  
 > Laporan Audit & Re-Audit: [`docs/audits/2026-12-07-comprehensive-12-domain-audit.md`](docs/audits/2026-12-07-comprehensive-12-domain-audit.md) · [`docs/audits/2026-12-07-post-remediation-12-domain-reaudit.md`](docs/audits/2026-12-07-post-remediation-12-domain-reaudit.md)

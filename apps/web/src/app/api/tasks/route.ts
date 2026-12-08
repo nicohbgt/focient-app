@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, TaskPriority, type Task } from '@focient/database';
 import {
   isValidTime24,
   normalizeToISODate,
   parseTime24ToMinutes,
 } from '@/lib/date-utils';
-import { clampString } from '@/lib/security';
+import { clampString, validateOriginForMutation } from '@/lib/security';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -113,6 +113,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { error: 'Forbidden', message: 'Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json(
@@ -285,15 +292,15 @@ export async function POST(request: Request) {
         if (safePriority === 'TOP_3' && !taskPayload.isBacklog) {
           if (typeof body.swapWithTaskId === 'string' && body.swapWithTaskId.trim()) {
             await prisma.task.updateMany({
-              where: { id: body.swapWithTaskId.trim(), userId: user.id, priority: 'TOP_3' },
-              data: { priority: 'REGULAR' as any },
+              where: { id: body.swapWithTaskId.trim(), userId: user.id, priority: TaskPriority.TOP_3 },
+              data: { priority: TaskPriority.REGULAR },
             });
           } else {
             const activeTop3 = await prisma.task.findMany({
               where: {
                 userId: user.id,
                 dateDisplay: normalizedDate,
-                priority: 'TOP_3',
+                priority: TaskPriority.TOP_3,
                 isBacklog: false,
                 status: { not: 'COMPLETED' },
               },
@@ -304,11 +311,15 @@ export async function POST(request: Request) {
               const demoteIds = activeTop3.slice(0, activeTop3.length - 2).map((t) => t.id);
               await prisma.task.updateMany({
                 where: { id: { in: demoteIds }, userId: user.id },
-                data: { priority: 'REGULAR' as any },
+                data: { priority: TaskPriority.REGULAR },
               });
             }
           }
         }
+
+        const dbPriority: TaskPriority =
+          safePriority === 'TOP_3' ? TaskPriority.TOP_3 : TaskPriority.REGULAR;
+        const dbEnergy: Task['energyLevel'] = safeEnergy as Task['energyLevel'];
 
         const newTask = await withDbTimeout(
           prisma.task.create({
@@ -324,8 +335,8 @@ export async function POST(request: Request) {
               scheduledEnd,
               categoryName: taskPayload.categoryName,
               categoryColor: taskPayload.categoryColor,
-              priority: safePriority as any,
-              energyLevel: safeEnergy as any,
+              priority: dbPriority,
+              energyLevel: dbEnergy,
               focusType: taskPayload.focusType,
               restMinutes: taskPayload.restMinutes,
               needRestAfter: taskPayload.needRestAfter,

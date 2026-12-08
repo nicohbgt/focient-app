@@ -45,895 +45,88 @@ import {
   buildTaskCompletedCopy,
 } from '../lib/pwa-notifications';
 import { FoCientI18nProvider } from '../components/i18n/I18nContext';
+export * from './focient-types';
+export * from './focient-defaults';
+export { resolveDocumentTitle } from './focient-title';
+import type {
+  ActiveNavTab,
+  AppNotification,
+  AuthView,
+  BacklogTaskItem,
+  CategoryBudgetItem,
+  DailyWorkloadItem,
+  DevicePreviewMode,
+  DraftContextState,
+  EnergyLevel,
+  FocusType,
+  FocientContextType,
+  Language,
+  MobileTask,
+  NotificationCategory,
+  RebalanceTaskProposal,
+  ScreenInspectorView,
+  SettingsUpdatePayload,
+  TaskPriority,
+  TaskStatus,
+  WorkspaceCategory,
+} from './focient-types';
+import {
+  kOccupanciesList,
+  kOccupancyCategoryTemplates,
+  kOccupancyCategoryTemplatesId,
+  kSampleBacklog,
+  kSampleTasks,
+  resolveCategoryFocusType,
+  resolveCategoryFocusTypeByName,
+} from './focient-defaults';
+import { resolveDocumentTitle } from './focient-title';
 
-export type TaskStatus = 'todo' | 'inProgress' | 'completed';
-export type TaskPriority = 'top3' | 'normal' | 'low';
-export type EnergyLevel = 'low' | 'medium' | 'high';
-export type FocusType = 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus';
-export type RecurrencePattern = 'daily' | 'weekdays' | 'weekly' | 'custom';
-export type NotificationCategory = 'task' | 'workload' | 'summary' | 'rest';
-export type AuthView =
-  | 'landing'
-  | 'welcome'
-  | 'login'
-  | 'register'
-  | 'otp'
-  | 'forgotPassword'
-  | 'resetPassword'
-  | 'onboarding'
-  | 'dashboard';
-
-export interface AppNotification {
-  id: string;
-  title: string;
-  message: string;
-  category: NotificationCategory;
-  createdAt: string;
-  read: boolean;
-  actionUrl?: string;
-  actionLabel?: string;
-}
-
-export interface WorkspaceCategory {
+interface RawCategoryPayload {
   id: string;
   name: string;
-  colorHex: string;
+  colorToken?: string;
+  colorHex?: string;
   focusType?: FocusType;
   isDefault?: boolean;
 }
 
-export interface MobileTask {
+interface RawTaskPayload {
   id: string;
   title: string;
-  notes?: string;
-  durationMinutes: number;
-  priority: TaskPriority;
-  energyLevel: EnergyLevel;
-  status: TaskStatus;
-  categoryName: string;
-  categoryColor: string;
-  restMinutes: number;
-  dateDisplay: string;
-  startHourDisplay: string;
-  focusType: FocusType;
-  isBacklog?: boolean;
-  needRestAfter?: boolean;
-  isRecurring?: boolean;
-  recurrencePattern?: RecurrencePattern;
-  recurrenceDays?: number[];
-}
-
-export interface CategoryBudgetItem {
-  name: string;
-  allocatedMinutes: number;
-  maxMinutes?: number;
-  colorHex?: string;
-}
-
-export interface DailyWorkloadItem {
-  dayKey: string;
-  fullDayName: string;
-  percentage: number;
-}
-
-export interface RebalanceTaskProposal {
-  id: string;
-  title: string;
-  previousSchedule: string;
-  newSchedule: string;
-  taskDurationMinutes: number;
-  restDurationMinutes: number;
-  categoryName: string;
-  categoryColor: string;
-}
-
-export interface BacklogTaskItem {
-  id: string;
-  title: string;
-  durationMinutes: number;
-  categoryName: string;
-  categoryColor: string;
-  focusType: FocusType;
+  durationMinutes?: number;
+  priority?: string;
+  energyLevel?: string;
+  status?: string;
+  categoryName?: string;
+  categoryColor?: string;
+  focusType?: FocusType;
   restMinutes?: number;
+  dateDisplay?: string;
+  startHourDisplay?: string;
+  isBacklog?: boolean;
 }
 
-export type ScreenInspectorView =
-  | 'fullFlow'
-  | 'landing'
-  | 'welcome'
-  | 'login'
-  | 'register'
-  | 'otp'
-  | 'forgotPassword'
-  | 'resetPassword'
-  | 'step1Workspace'
-  | 'step2Rhythm'
-  | 'step3Time'
-  | 'step4Task'
-  | 'step5Review'
-  | 'dashboard'
-  | 'todayPlan'
-  | 'taskList'
-  | 'addTask'
-  | 'taskDetail'
-  | 'reschedule'
-  | 'insights'
-  | 'settings';
-
-export type ActiveNavTab = 'dashboard' | 'plan' | 'addTask' | 'tasks' | 'insights' | 'reschedule' | 'settings';
-export type DevicePreviewMode = 'responsive' | 'mobile' | 'tablet' | 'desktop';
-export type Language = 'en' | 'id';
-
-export const kOccupanciesList = [
-  'General',
-  'Professional',
-  'Entrepreneur',
-  'Student',
-];
-
-export const kOccupancyCategoryTemplates: Record<string, WorkspaceCategory[]> = {
-  General: [
-    { id: 'cat-gen-1', name: 'Focus', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-gen-2', name: 'Sync', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-gen-3', name: 'Admin', colorHex: '#64748B', focusType: 'Low', isDefault: true },
-    { id: 'cat-gen-4', name: 'Personal', colorHex: '#059669', focusType: 'Low', isDefault: true },
-  ],
-  Professional: [
-    { id: 'cat-pro-1', name: 'Project', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-pro-2', name: 'Review', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-pro-3', name: 'Tech', colorHex: '#7C3AED', focusType: 'Medium', isDefault: true },
-    { id: 'cat-pro-4', name: 'Ops', colorHex: '#64748B', focusType: 'Low', isDefault: true },
-  ],
-  Entrepreneur: [
-    { id: 'cat-ent-1', name: 'Strategy', colorHex: '#7C3AED', focusType: 'High', isDefault: true },
-    { id: 'cat-ent-2', name: 'Product', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-ent-3', name: 'Sales', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-ent-4', name: 'Finance', colorHex: '#059669', focusType: 'Low', isDefault: true },
-  ],
-  Student: [
-    { id: 'cat-stu-1', name: 'Study', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-stu-2', name: 'Assignment', colorHex: '#7C3AED', focusType: 'High', isDefault: true },
-    { id: 'cat-stu-3', name: 'Exam', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-stu-4', name: 'Campus', colorHex: '#059669', focusType: 'Low', isDefault: true },
-  ],
+type UserWithExtras = UserSession & {
+  categories?: RawCategoryPayload[];
+  energyRhythm?: string;
 };
 
-export const kOccupancyCategoryTemplatesId: Record<string, WorkspaceCategory[]> = {
-  General: [
-    { id: 'cat-gen-1', name: 'Fokus', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-gen-2', name: 'Komunikasi', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-gen-3', name: 'Administrasi', colorHex: '#64748B', focusType: 'Low', isDefault: true },
-    { id: 'cat-gen-4', name: 'Pribadi', colorHex: '#059669', focusType: 'Low', isDefault: true },
-  ],
-  Professional: [
-    { id: 'cat-pro-1', name: 'Proyek', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-pro-2', name: 'Review', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-pro-3', name: 'Teknis', colorHex: '#7C3AED', focusType: 'Medium', isDefault: true },
-    { id: 'cat-pro-4', name: 'Operasional', colorHex: '#64748B', focusType: 'Low', isDefault: true },
-  ],
-  Entrepreneur: [
-    { id: 'cat-ent-1', name: 'Strategi', colorHex: '#7C3AED', focusType: 'High', isDefault: true },
-    { id: 'cat-ent-2', name: 'Produk', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-ent-3', name: 'Penjualan', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-ent-4', name: 'Keuangan', colorHex: '#059669', focusType: 'Low', isDefault: true },
-  ],
-  Student: [
-    { id: 'cat-stu-1', name: 'Belajar', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-stu-2', name: 'Tugas', colorHex: '#7C3AED', focusType: 'High', isDefault: true },
-    { id: 'cat-stu-3', name: 'Ujian', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-stu-4', name: 'Organisasi', colorHex: '#059669', focusType: 'Low', isDefault: true },
-  ],
-};
-
-export const resolveCategoryFocusTypeByName = (name?: string): FocusType => {
-  if (!name) return 'Medium';
-  const clean = name.trim().toLowerCase();
-
-  // 1. Direct template matching
-  for (const list of Object.values(kOccupancyCategoryTemplates)) {
-    const found = list.find((t) => t.name.toLowerCase() === clean);
-    if (found?.focusType) return found.focusType;
-  }
-  for (const list of Object.values(kOccupancyCategoryTemplatesId)) {
-    const found = list.find((t) => t.name.toLowerCase() === clean);
-    if (found?.focusType) return found.focusType;
-  }
-
-  // 2. Keyword heuristic for Low intensity
-  if (
-    clean.includes('admin') ||
-    clean.includes('pribadi') ||
-    clean.includes('personal') ||
-    clean.includes('keuangan') ||
-    clean.includes('finance') ||
-    clean.includes('ops') ||
-    clean.includes('operasional') ||
-    clean.includes('campus') ||
-    clean.includes('organisasi') ||
-    clean.includes('recovery') ||
-    clean.includes('errand') ||
-    clean.includes('rutin') ||
-    clean.includes('routine') ||
-    clean.includes('santai') ||
-    clean.includes('istirahat') ||
-    clean.includes('break')
-  ) {
-    return 'Low';
-  }
-
-  // 3. Keyword heuristic for High intensity
-  if (
-    clean.includes('fokus') ||
-    clean.includes('focus') ||
-    clean.includes('deep') ||
-    clean.includes('core') ||
-    clean.includes('strateg') ||
-    clean.includes('proyek') ||
-    clean.includes('project') ||
-    clean.includes('belajar') ||
-    clean.includes('study') ||
-    clean.includes('tugas') ||
-    clean.includes('assignment') ||
-    clean.includes('produk') ||
-    clean.includes('product') ||
-    clean.includes('research') ||
-    clean.includes('riset')
-  ) {
-    return 'High';
-  }
-
-  // 4. Default for communications, sync, reviews, meetings, etc.
-  return 'Medium';
-};
-
-export const resolveCategoryFocusType = (cat?: Partial<WorkspaceCategory> | null): FocusType => {
-  if (!cat) return 'Medium';
-  const name = cat.name || '';
-
-  // If it's a default category, respect the canonical template intensity
-  if (cat.isDefault) {
-    return resolveCategoryFocusTypeByName(name);
-  }
-
-  // If explicitly configured for custom category
-  if (cat.focusType) {
-    const ft = cat.focusType;
-    if (ft === 'Deep Focus') return 'High';
-    if (ft === 'Light') return 'Low';
-    if (ft === 'High' || ft === 'Medium' || ft === 'Low') return ft;
-  }
-
-  return resolveCategoryFocusTypeByName(name);
-};
-
-const monDateStr = formatCurrentDate(getWeekDayDate(0), 'en');
-const tueDateStr = formatCurrentDate(getWeekDayDate(1), 'en');
-const wedDateStr = formatCurrentDate(getWeekDayDate(2), 'en');
-const thuDateStr = formatCurrentDate(getWeekDayDate(3), 'en');
-const friDateStr = formatCurrentDate(getWeekDayDate(4), 'en');
-const todayDateStr = formatCurrentDate(new Date(), 'en');
-const prevDateStr = formatCurrentDate(new Date(Date.now() - 86400000 * 2), 'en');
-
-export const kSampleTasks: MobileTask[] = [
-  {
-    id: 't-1',
-    title: 'Complete Weekly Report',
-    durationMinutes: 45,
-    priority: 'top3',
-    energyLevel: 'high',
-    status: 'todo',
-    categoryName: 'Focus',
-    categoryColor: '#2563EB',
-    restMinutes: 15,
-    dateDisplay: monDateStr,
-    startHourDisplay: '09:30',
-    focusType: 'High',
-    needRestAfter: true,
-  },
-  {
-    id: 't-2',
-    title: 'Team Sync & Schedule Alignment',
-    durationMinutes: 30,
-    priority: 'top3',
-    energyLevel: 'medium',
-    status: 'todo',
-    categoryName: 'Sync',
-    categoryColor: '#0284C7',
-    restMinutes: 10,
-    dateDisplay: wedDateStr,
-    startHourDisplay: '11:00',
-    focusType: 'Medium',
-    needRestAfter: true,
-  },
-  {
-    id: 't-3',
-    title: 'Organize Key Documents & Records',
-    durationMinutes: 30,
-    priority: 'top3',
-    energyLevel: 'low',
-    status: 'todo',
-    categoryName: 'Admin',
-    categoryColor: '#64748B',
-    restMinutes: 10,
-    dateDisplay: tueDateStr,
-    startHourDisplay: '13:00',
-    focusType: 'Low',
-    needRestAfter: true,
-  },
-  {
-    id: 't-4',
-    title: 'Department Coordination Meeting',
-    durationMinutes: 30,
-    priority: 'normal',
-    energyLevel: 'medium',
-    status: 'todo',
-    categoryName: 'Sync',
-    categoryColor: '#0284C7',
-    restMinutes: 10,
-    dateDisplay: thuDateStr,
-    startHourDisplay: '14:00',
-    focusType: 'Medium',
-    needRestAfter: true,
-  },
-  {
-    id: 't-5',
-    title: 'Prepare Presentation Slides',
-    durationMinutes: 35,
-    priority: 'normal',
-    energyLevel: 'high',
-    status: 'todo',
-    categoryName: 'Focus',
-    categoryColor: '#2563EB',
-    restMinutes: 10,
-    dateDisplay: thuDateStr,
-    startHourDisplay: '14:40',
-    focusType: 'High',
-    needRestAfter: true,
-  },
-  {
-    id: 't-6',
-    title: 'Follow-up Email & Message Triage',
-    durationMinutes: 25,
-    priority: 'normal',
-    energyLevel: 'low',
-    status: 'todo',
-    categoryName: 'Admin',
-    categoryColor: '#64748B',
-    restMinutes: 10,
-    dateDisplay: friDateStr,
-    startHourDisplay: '15:30',
-    focusType: 'Low',
-    needRestAfter: true,
-  },
-  {
-    id: 't-7',
-    title: 'Draft Monthly Activity Summary',
-    durationMinutes: 30,
-    priority: 'normal',
-    energyLevel: 'medium',
-    status: 'todo',
-    categoryName: 'Focus',
-    categoryColor: '#2563EB',
-    restMinutes: 10,
-    dateDisplay: wedDateStr,
-    startHourDisplay: '16:00',
-    focusType: 'High',
-    needRestAfter: true,
-    isRecurring: false,
-  },
-  {
-    id: 't-8',
-    title: 'Sort Invoices & Expense Receipts',
-    durationMinutes: 20,
-    priority: 'normal',
-    energyLevel: 'low',
-    status: 'todo',
-    categoryName: 'Admin',
-    categoryColor: '#64748B',
-    restMinutes: 10,
-    dateDisplay: tueDateStr,
-    startHourDisplay: '16:30',
-    focusType: 'Low',
-    needRestAfter: true,
-  },
-  {
-    id: 't-9',
-    title: 'Lunch Break & Relaxing Walk',
-    durationMinutes: 45,
-    priority: 'low',
-    energyLevel: 'low',
-    status: 'todo',
-    categoryName: 'Personal',
-    categoryColor: '#059669',
-    restMinutes: 0,
-    dateDisplay: thuDateStr,
-    startHourDisplay: '12:00',
-    focusType: 'Low',
-    needRestAfter: false,
-  },
-  {
-    id: 't-10',
-    title: 'Clean Desktop Workspace & Files',
-    durationMinutes: 15,
-    priority: 'low',
-    energyLevel: 'low',
-    status: 'todo',
-    categoryName: 'Admin',
-    categoryColor: '#64748B',
-    restMinutes: 5,
-    dateDisplay: monDateStr,
-    startHourDisplay: '17:00',
-    focusType: 'Low',
-    needRestAfter: false,
-  },
-  // Recent tasks matching mockups
-  {
-    id: 't-oct3-1',
-    title: 'Morning Walk & Light Stretching',
-    durationMinutes: 30,
-    priority: 'normal',
-    energyLevel: 'medium',
-    status: 'completed',
-    categoryName: 'Personal',
-    categoryColor: '#059669',
-    restMinutes: 10,
-    dateDisplay: prevDateStr,
-    startHourDisplay: '08:30',
-    focusType: 'Low',
-    needRestAfter: true,
-  },
-  {
-    id: 't-oct3-2',
-    title: 'Review Weekly Expenses & Budget',
-    durationMinutes: 30,
-    priority: 'normal',
-    energyLevel: 'low',
-    status: 'completed',
-    categoryName: 'Admin',
-    categoryColor: '#64748B',
-    restMinutes: 10,
-    dateDisplay: prevDateStr,
-    startHourDisplay: '09:15',
-    focusType: 'Low',
-    needRestAfter: true,
-  },
-  {
-    id: 't-oct3-3',
-    title: 'Project Progress Discussion',
-    durationMinutes: 45,
-    priority: 'top3',
-    energyLevel: 'high',
-    status: 'completed',
-    categoryName: 'Sync',
-    categoryColor: '#0284C7',
-    restMinutes: 10,
-    dateDisplay: prevDateStr,
-    startHourDisplay: '11:40',
-    focusType: 'High',
-    needRestAfter: true,
-  },
-  {
-    id: 't-oct3-4',
-    title: 'Team Weekly Check-in',
-    durationMinutes: 30,
-    priority: 'top3',
-    energyLevel: 'medium',
-    status: 'todo',
-    categoryName: 'Sync',
-    categoryColor: '#0284C7',
-    restMinutes: 10,
-    dateDisplay: prevDateStr,
-    startHourDisplay: '13:00',
-    focusType: 'Medium',
-    needRestAfter: true,
-  },
-  {
-    id: 't-oct3-5',
-    title: 'Draft Core Proposal Document',
-    durationMinutes: 40,
-    priority: 'normal',
-    energyLevel: 'high',
-    status: 'todo',
-    categoryName: 'Focus',
-    categoryColor: '#2563EB',
-    restMinutes: 10,
-    dateDisplay: prevDateStr,
-    startHourDisplay: '14:30',
-    focusType: 'High',
-    needRestAfter: true,
-  },
-];
-
-export const kSampleBacklog: BacklogTaskItem[] = [
-  {
-    id: 'backlog-1',
-    title: 'Plan Next Quarter Key Milestones',
-    durationMinutes: 45,
-    categoryName: 'Focus',
-    categoryColor: '#2563EB',
-    focusType: 'High',
-  },
-  {
-    id: 'backlog-2',
-    title: 'Draft User Guide Documentation',
-    durationMinutes: 30,
-    categoryName: 'Sync',
-    categoryColor: '#0284C7',
-    focusType: 'Medium',
-  },
-  {
-    id: 'backlog-3',
-    title: 'Archive Completed Project Folders',
-    durationMinutes: 20,
-    categoryName: 'Admin',
-    categoryColor: '#64748B',
-    focusType: 'Low',
-  },
-];
-
-interface FocientContextType {
-  // Auth
-  user: UserSession | null;
-  isAuthenticated: boolean;
-  isOtpPending: boolean;
-  otpEmail: string;
-  setOtpEmail: (email: string) => void;
-  otpPurpose: 'register' | 'forgotPassword';
-  setOtpPurpose: (purpose: 'register' | 'forgotPassword') => void;
-  pendingRegistration: PendingRegistration | null;
-  sendRegistrationOtp: (name: string, email: string, password?: string) => Promise<boolean>;
-  resendOtp: () => Promise<boolean>;
-  isResetPasswordPending: boolean;
-  authView: AuthView;
-  startOnboarding: () => void;
-  login: (email: string, password?: string) => Promise<boolean>;
-  loginAsGuest: (options?: { startOnboarding?: boolean } | React.MouseEvent | any) => Promise<void>;
-  loginWithGoogle: (payload?: { credential?: string; supabaseAccessToken?: string }) => Promise<boolean>;
-  startGoogleOAuth: (mode?: 'login' | 'register') => void;
-  isGoogleAuthModalOpen: boolean;
-  openGoogleAuthModal: (mode?: 'login' | 'register') => void;
-  closeGoogleAuthModal: () => void;
-  googleAuthMode: 'login' | 'register';
-  register: (name: string, email: string, password?: string, overwrite?: boolean) => Promise<boolean>;
-  cleanUser: (email: string) => Promise<boolean>;
-  resetDb: () => Promise<boolean>;
-  verifyOtp: (code: string) => Promise<boolean>;
-  forgotPassword: (email: string) => Promise<boolean>;
-  resetPassword: (newPassword: string, otpCode?: string) => Promise<boolean>;
-  cancelOtp: () => void;
-  logout: () => void;
-  setAuthView: (view: AuthView) => void;
-
-  // Onboarding
-  onboardingStep: number;
-  onboardingUsername: string;
-  selectedOccupancy: string | null;
-  categories: WorkspaceCategory[];
-  setCategories: (cats: WorkspaceCategory[]) => void;
-  selectedRhythm: string | null;
-  selectedStyle: string | null;
-  startHour: string;
-  endHour: string;
-  focusHourStart: string;
-  focusHourEnd: string;
-  quietHourStart: string;
-  quietHourEnd: string;
-  quietHourEnabled: boolean;
-  restMinutesPerTask: number;
-  setOnboardingStep: (step: number) => void;
-  setOnboardingUsername: (name: string) => void;
-  setSelectedOccupancy: (occ: string | null) => void;
-  addCategory: (cat: WorkspaceCategory) => void;
-  updateCategory: (cat: WorkspaceCategory) => void;
-  removeCategory: (id: string) => void;
-  setSelectedRhythm: (rhythm: string | null) => void;
-  setSelectedStyle: (style: string | null) => void;
-  setQuietHours: (start: string, end: string, enabled?: boolean) => void;
-  setTimeAllocation: (
-    start: string,
-    end: string,
-    rest: number,
-    focusStart?: string,
-    focusEnd?: string,
-    quietStart?: string,
-    quietEnd?: string,
-    quietEnabled?: boolean
-  ) => void;
-  completeOnboarding: () => void;
-
-  // Tasks
-  tasks: MobileTask[];
-  addTask: (task: Omit<MobileTask, 'id'> & { id?: string }) => boolean;
-  updateTask: (task: MobileTask) => void;
-  removeTask: (id: string) => void;
-  toggleTaskComplete: (id: string) => void;
-  selectedCalendarDay: number;
-  setSelectedCalendarDay: (day: number) => void;
-  selectedDateTitle: string;
-  selectedTaskForDetail: MobileTask | null;
-  setSelectedTaskForDetail: (task: MobileTask | null) => void;
-
-  // Planning & Rebalancer
-  weeklyWorkloads: DailyWorkloadItem[];
-  weekStartDay: WeekStartDay;
-  setWeekStartDay: (day: WeekStartDay) => void;
-  categoryBudgets: CategoryBudgetItem[];
-  backlogTasks: BacklogTaskItem[];
-  rebalanceProposal: RebalanceTaskProposal | null;
-  rescheduleOverloadedTasks: () => void;
-  applyAutoSchedule: (proposals: AutoScheduleProposalItem[]) => void;
-  suggestOptimalTaskSlot: (
-    durationMinutes: number,
-    focusType?: FocusType | null,
-    targetDateStr?: string,
-    restMinutes?: number
-  ) => string;
-  keepCurrentSchedule: () => void;
-  scheduleBacklogTask: (id: string, targetTime: string) => void;
-
-  // Dashboard Reschedule Suggestion Alert
-  rescheduleAlertResolved: boolean;
-  rescheduleAlertDismissed: boolean;
-  resolveRescheduleNow: () => void;
-  dismissRescheduleLater: () => void;
-
-  // UI state
-  activeNavTab: ActiveNavTab;
-  setActiveNavTab: (tab: ActiveNavTab) => void;
-  inspectorView: ScreenInspectorView;
-  setInspectorView: (view: ScreenInspectorView) => void;
-  emptyStateMode: boolean;
-  setEmptyStateMode: (empty: boolean) => void;
-  devicePreview: DevicePreviewMode;
-  setDevicePreview: (mode: DevicePreviewMode) => void;
-  language: Language;
-  setLanguage: (lang: Language) => void;
-  toggleLanguage: () => void;
-  isTermsOpen: boolean;
-  setIsTermsOpen: (open: boolean) => void;
-  isAddTaskModalOpen: boolean;
-  setIsAddTaskModalOpen: (open: boolean) => void;
-  taskToEdit: MobileTask | null;
-  initialTaskDate: string;
-  setInitialTaskDate: (date: string) => void;
-  openAddTaskModal: (taskToEdit?: MobileTask, defaultDate?: string) => void;
-  closeAddTaskModal: () => void;
-
-  // Toast
-  toast: { message: string; type: 'success' | 'warning' | 'error' | 'info'; undoAction?: () => void } | null;
-  showToast: (message: string, type?: 'success' | 'warning' | 'error' | 'info', undoAction?: () => void) => void;
-  hideToast: () => void;
-
-  // Navigation & Low-Friction Interaction
-  isSidebarCollapsed: boolean;
-  toggleSidebar: () => void;
-  setSidebarCollapsed: (collapsed: boolean) => void;
-  isScrolled: boolean;
-  setIsScrolled: (scrolled: boolean) => void;
-  isCommandPaletteOpen: boolean;
-  setIsCommandPaletteOpen: (open: boolean) => void;
-  toggleCommandPalette: () => void;
-  isMobileKeyboardActive: boolean;
-  setIsMobileKeyboardActive: (active: boolean) => void;
-  calendarOffsetDays: number;
-  activeCalendarDate: string;
-  navigateDate: (direction: 'prev' | 'next' | 'today') => void;
-  badgeCounts: {
-    todayPlan: number;
-    tasks: number;
-    reschedule: number;
-    insights: number;
-    notifications: number;
-  };
-  draftContext: {
-    isDirty: boolean;
-    draftTitle?: string;
-    onSaveDraft?: () => Promise<boolean> | void;
-    onDiscardDraft?: () => void;
-    pendingNavTab?: ActiveNavTab | null;
-  };
-  setDraftContext: (
-    ctx:
-      | {
-          isDirty: boolean;
-          draftTitle?: string;
-          onSaveDraft?: () => Promise<boolean> | void;
-          onDiscardDraft?: () => void;
-          pendingNavTab?: ActiveNavTab | null;
-        }
-      | ((prev: {
-          isDirty: boolean;
-          draftTitle?: string;
-          onSaveDraft?: () => Promise<boolean> | void;
-          onDiscardDraft?: () => void;
-          pendingNavTab?: ActiveNavTab | null;
-        }) => {
-          isDirty: boolean;
-          draftTitle?: string;
-          onSaveDraft?: () => Promise<boolean> | void;
-          onDiscardDraft?: () => void;
-          pendingNavTab?: ActiveNavTab | null;
-        })
-  ) => void;
-  isPreservationDialogOpen: boolean;
-  setIsPreservationDialogOpen: (open: boolean) => void;
-  safeNavigate: (tab: ActiveNavTab, event?: { preventDefault: () => void }) => void;
-  registerRouteNavigator: (fn: ((path: string) => void) | null) => void;
-  confirmPendingNavigation: (action: 'save' | 'discard' | 'cancel') => Promise<void>;
-
-  // Display Preferences & Theme Engine (Zero-Neon Calm Light / Dark / System)
-  themeMode: 'light' | 'dark' | 'system';
-  resolvedTheme: 'light' | 'dark';
-  themePreset: string;
-  setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
-  setThemePreset: (preset: string) => void;
-
-  // Real-Time Data & Database Sync
-  dbSyncStatus: 'connected' | 'syncing' | 'offline';
-  isLiveDbSync: boolean;
-  refreshTasksFromDb: () => Promise<void>;
-  allocatedMinutes: number;
-
-  // Settings & Real Database Preferences
-  notificationPrefs: {
-    focusReminders: boolean;
-    capacityAlerts: boolean;
-    rippleSuggestions: boolean;
-    dailySummary: boolean;
-    quietHoursStart: string;
-    quietHoursEnd: string;
-  };
-  loadSettingsFromDb: () => Promise<void>;
-  updateSettings: (newSettings: any, options?: { silent?: boolean }) => Promise<boolean>;
-
-  // PWA & Web Notifications Engine
-  notifications: AppNotification[];
-  isNotificationPanelOpen: boolean;
-  pwaPermission: NotificationPermission;
-  unreadNotificationCount: number;
-  openNotificationPanel: () => void;
-  closeNotificationPanel: () => void;
-  toggleNotificationPanel: () => void;
-  markNotificationAsRead: (id: string) => void;
-  markAllNotificationsAsRead: () => void;
-  deleteNotification: (id: string) => void;
-  addAppNotification: (notification: Omit<AppNotification, 'id' | 'createdAt' | 'read'>) => void;
-  requestPwaPermission: () => Promise<NotificationPermission>;
-  triggerTaskReminder: (taskTitle: string, startHour: string, durationMinutes: number) => Promise<boolean>;
-  triggerTaskLeadReminder: (taskTitle: string, startHour: string, leadHours: 1 | 3 | 6) => Promise<boolean>;
-  triggerTop3DailyReminder: (top3Tasks: Array<{ title: string }>) => Promise<boolean>;
-  triggerDailyQuietTimeSummary: (completedCount: number, restMinutes: number) => Promise<boolean>;
-  triggerScheduleRecommendation: (workloadPercent: number, allocatedMinutes: number, capacityMinutes: number) => Promise<boolean>;
-  triggerWorkloadAlert: (workloadPercent: number, allocatedMinutes: number, capacityMinutes: number, type?: 'high' | 'low') => Promise<boolean>;
-  triggerDailySummary: (completedCount: number, restMinutes: number) => Promise<boolean>;
-  triggerRestBufferAlert: (restMinutes: number) => Promise<boolean>;
-  triggerWebPushTest: () => Promise<{ success: boolean; sentCount?: number; message?: string }>;
+function mapRawCategories(list: RawCategoryPayload[]): WorkspaceCategory[] {
+  return list.map((c) => ({
+    id: c.id,
+    name: c.name,
+    colorHex: c.colorToken || c.colorHex || '#0284C7',
+    focusType: resolveCategoryFocusType(c),
+    isDefault: Boolean(c.isDefault),
+  }));
 }
 
-/**
- * Tab title naming resolution strictly following FoCient design specification:
- * - Landing page: "FoCient"
- * - All other pages: "[nama page] - FoCient"
- * - Zero decorative icons or emojis (no bell/alert icons)
- */
-export function resolveDocumentTitle({
-  authView,
-  activeNavTab,
-  inspectorView,
-  language = 'id',
-  isAuthenticated = false,
-  pathname = '',
-}: {
-  authView?: AuthView;
-  activeNavTab?: ActiveNavTab;
-  inspectorView?: ScreenInspectorView;
-  language?: Language;
-  isAuthenticated?: boolean;
-  pathname?: string;
-}): string {
-  // 1. Inspector Overrides (development testing)
-  if (inspectorView && inspectorView !== 'fullFlow') {
-    if (inspectorView === 'landing' || inspectorView === 'welcome') {
-      return 'FoCient';
-    }
-    let inspectorPage = '';
-    switch (inspectorView) {
-      case 'login':
-        inspectorPage = language === 'en' ? 'Log In' : 'Masuk';
-        break;
-      case 'register':
-        inspectorPage = language === 'en' ? 'Sign Up' : 'Daftar';
-        break;
-      case 'forgotPassword':
-        inspectorPage = language === 'en' ? 'Forgot Password' : 'Lupa Kata Sandi';
-        break;
-      case 'resetPassword':
-        inspectorPage = language === 'en' ? 'Reset Password' : 'Reset Kata Sandi';
-        break;
-      case 'step1Workspace':
-      case 'step2Rhythm':
-      case 'step3Time':
-      case 'step4Task':
-      case 'step5Review':
-        inspectorPage = 'Onboarding';
-        break;
-      case 'dashboard':
-        inspectorPage = 'Dashboard';
-        break;
-      case 'todayPlan':
-        inspectorPage = language === 'en' ? "Today's Plan" : 'Rencana Hari Ini';
-        break;
-      case 'taskList':
-        inspectorPage = language === 'en' ? 'Tasks' : 'Daftar Tugas';
-        break;
-      case 'reschedule':
-        inspectorPage = language === 'en' ? 'Reschedule' : 'Penyesuaian Jadwal';
-        break;
-      case 'insights':
-        inspectorPage = language === 'en' ? 'Insights' : 'Refleksi';
-        break;
-      case 'settings':
-        inspectorPage = language === 'en' ? 'Settings' : 'Pengaturan';
-        break;
-      case 'addTask':
-        inspectorPage = language === 'en' ? 'Add Task' : 'Tambah Tugas';
-        break;
-      default:
-        inspectorPage = '';
-    }
-    return inspectorPage ? `${inspectorPage} - FoCient` : 'FoCient';
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (err && typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string') {
+    return (err as { message: string }).message;
   }
-
-  const cleanPath = (pathname || '').toLowerCase();
-
-  // 2. Landing page exception: strictly 'FoCient' without page name
-  if (cleanPath === '/' || cleanPath === '/welcome') {
-    return 'FoCient';
-  }
-  if (authView === 'landing' || authView === 'welcome') {
-    return 'FoCient';
-  }
-
-  // 3. Auth views / pages & marketing pages
-  let pageName = '';
-  if (cleanPath.startsWith('/about')) {
-    pageName = language === 'en' ? 'About Us' : 'Tentang Kami';
-  } else if (cleanPath.startsWith('/guidance')) {
-    pageName = language === 'en' ? 'Guidance' : 'Panduan';
-  } else if (authView === 'login' || cleanPath.startsWith('/login') || cleanPath.startsWith('/auth/login')) {
-    pageName = language === 'en' ? 'Log In' : 'Masuk';
-  } else if (authView === 'register' || cleanPath.startsWith('/register') || cleanPath.startsWith('/auth/register')) {
-    pageName = language === 'en' ? 'Sign Up' : 'Daftar';
-  } else if (authView === 'forgotPassword' || cleanPath.startsWith('/forgot-password') || cleanPath.startsWith('/auth/forgot-password')) {
-    pageName = language === 'en' ? 'Forgot Password' : 'Lupa Kata Sandi';
-  } else if (authView === 'resetPassword' || cleanPath.startsWith('/reset-password') || cleanPath.startsWith('/auth/reset-password')) {
-    pageName = language === 'en' ? 'Reset Password' : 'Reset Kata Sandi';
-  } else if (authView === 'otp' || cleanPath.startsWith('/verify-otp') || cleanPath.startsWith('/auth/verify-otp') || cleanPath.startsWith('/auth/otp')) {
-    pageName = language === 'en' ? 'Verify OTP' : 'Verifikasi OTP';
-  } else if (authView === 'onboarding' || cleanPath.startsWith('/onboarding')) {
-    pageName = 'Onboarding';
-  } else {
-    // 4. Main app authenticated screens / tabs
-    if (activeNavTab === 'dashboard' || cleanPath.startsWith('/dashboard')) {
-      pageName = 'Dashboard';
-    } else if (activeNavTab === 'plan' || cleanPath.startsWith('/plan') || cleanPath.startsWith('/today')) {
-      pageName = language === 'en' ? "Today's Plan" : 'Rencana Hari Ini';
-    } else if (activeNavTab === 'tasks' || cleanPath.startsWith('/tasks')) {
-      pageName = language === 'en' ? 'Tasks' : 'Daftar Tugas';
-    } else if (activeNavTab === 'reschedule' || cleanPath.startsWith('/rescheduling')) {
-      pageName = language === 'en' ? 'Reschedule' : 'Penyesuaian Jadwal';
-    } else if (activeNavTab === 'insights' || cleanPath.startsWith('/insights')) {
-      pageName = language === 'en' ? 'Insights' : 'Refleksi';
-    } else if (activeNavTab === 'settings' || cleanPath.startsWith('/settings')) {
-      pageName = language === 'en' ? 'Settings' : 'Pengaturan';
-    } else if (activeNavTab === 'addTask') {
-      pageName = language === 'en' ? 'Add Task' : 'Tambah Tugas';
-    } else {
-      pageName = 'Dashboard';
-    }
-  }
-
-  return pageName ? `${pageName} - FoCient` : 'FoCient';
+  return fallback;
 }
 
 const FocientContext = createContext<FocientContextType | null>(null);
@@ -1065,16 +258,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           if (savedUser.quietHourStart) setQuietHourStart(savedUser.quietHourStart);
           if (savedUser.quietHourEnd) setQuietHourEnd(savedUser.quietHourEnd);
           if (savedUser.quietHourEnabled !== undefined) setQuietHourEnabled(savedUser.quietHourEnabled);
-          if (Array.isArray((savedUser as any).categories) && (savedUser as any).categories.length > 0) {
-            setCategories(
-              (savedUser as any).categories.map((c: any) => ({
-                id: c.id,
-                name: c.name,
-                colorHex: c.colorToken || c.colorHex || '#0284C7',
-                focusType: resolveCategoryFocusType(c),
-                isDefault: Boolean(c.isDefault),
-              }))
-            );
+          const savedWithExtras = savedUser as UserWithExtras;
+          if (Array.isArray(savedWithExtras.categories) && savedWithExtras.categories.length > 0) {
+            setCategories(mapRawCategories(savedWithExtras.categories));
           }
           try {
             const userTasks = window.localStorage.getItem(`focient_web_tasks_${savedUser.id}`);
@@ -1084,7 +270,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
                 setTasks(parsed);
               }
             }
-          } catch {}
+          } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
         } else if (onboardingStepRef.current <= 1) {
           setOnboardingStep(1);
           setSelectedOccupancy(null);
@@ -1168,15 +356,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
                 setWeekStartDayState(data.user.weekStartDay);
               }
               if (Array.isArray(data.user.categories) && data.user.categories.length > 0) {
-                setCategories(
-                  data.user.categories.map((c: any) => ({
-                    id: c.id,
-                    name: c.name,
-                    colorHex: c.colorToken || c.colorHex || '#0284C7',
-                    focusType: resolveCategoryFocusType(c),
-                    isDefault: Boolean(c.isDefault),
-                  }))
-                );
+                setCategories(mapRawCategories(data.user.categories as RawCategoryPayload[]));
               }
             } else if (onboardingStepRef.current < 1) {
               // Only initialize to step 1 if user hasn't already begun onboarding steps
@@ -1276,15 +456,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   });
   const [categories, setCategories] = useState<WorkspaceCategory[]>(() => {
     if (typeof window !== 'undefined') {
-      const u = authClient.getUser();
-      if (u?.isOnboardingCompleted && Array.isArray((u as any).categories) && (u as any).categories.length > 0) {
-        return (u as any).categories.map((c: any) => ({
-          id: c.id,
-          name: c.name,
-          colorHex: c.colorToken || c.colorHex || '#0284C7',
-          focusType: resolveCategoryFocusType(c),
-          isDefault: Boolean(c.isDefault),
-        }));
+      const u = authClient.getUser() as UserWithExtras | null;
+      if (u?.isOnboardingCompleted && Array.isArray(u.categories) && u.categories.length > 0) {
+        return mapRawCategories(u.categories);
       }
     }
     return [];
@@ -1375,7 +549,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             if (Array.isArray(parsed)) return parsed;
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
     return [];
   });
@@ -1387,7 +563,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       try {
         const saved = window.localStorage.getItem('focient_week_start_day');
         if (saved === 'sunday' || saved === 'monday') return saved;
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
     return 'monday';
   });
@@ -1397,7 +575,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem('focient_week_start_day', day);
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
     setUser((prev) => {
       if (!prev) return prev;
@@ -1417,14 +597,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       try {
         const saved = window.localStorage.getItem('focient_week_start_day');
         if (saved === 'sunday' || saved === 'monday') initialStart = saved;
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
     let initialLang: Language = 'id';
     if (typeof window !== 'undefined') {
       try {
         const savedLang = window.localStorage.getItem('focient_language');
         if (savedLang === 'en' || savedLang === 'id') initialLang = savedLang;
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
     const keys = getWeekDayKeys(initialStart, initialLang);
     return keys.map((key, i) => ({
@@ -1449,7 +633,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) return parsed;
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
     return [];
   });
@@ -1479,7 +665,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       try {
         const saved = window.localStorage.getItem('focient_language');
         if (saved === 'en' || saved === 'id') return saved;
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
     return 'id';
   });
@@ -1490,7 +678,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (typeof window !== 'undefined') {
         try {
           window.localStorage.setItem('focient_language', next);
-        } catch {}
+        } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
       }
       if (typeof document !== 'undefined') {
         document.documentElement.lang = next;
@@ -1516,18 +706,34 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     undoAction?: () => void;
   } | null>(null);
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const showToast = useCallback(
     (message: string, type: 'success' | 'warning' | 'error' | 'info' = 'info', undoAction?: () => void) => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
       setToast({ message, type, undoAction });
-      setTimeout(() => {
+      toastTimerRef.current = setTimeout(() => {
         setToast((current) => (current?.message === message ? null : current));
+        toastTimerRef.current = null;
       }, 4500);
     },
     []
   );
 
   const hideToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     setToast(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   // Listen for Google OAuth postMessage completion from the popup window
@@ -1763,7 +969,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           computedWorkloads.find((d) => d.percentage < 65 && d.dayKey !== overloadedDay.dayKey) ||
           computedWorkloads[(dayKeys.findIndex((dk) => dk.dayKey === overloadedDay.dayKey) + 1) % 7];
 
-        const currentRhythm = user?.workingRhythm || (user as any)?.energyRhythm || selectedRhythm || 'Steady Pacer';
+        const currentRhythm =
+          user?.workingRhythm || (user as UserWithExtras | null)?.energyRhythm || selectedRhythm || 'Steady Pacer';
         const currentStyle = user?.schedulingStyle || selectedStyle || 'Structured';
         const isHighFocus = candidateTask.focusType === 'High' || candidateTask.focusType === 'Deep Focus';
 
@@ -1814,7 +1021,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          const mapped: MobileTask[] = data.map((t: any) => ({
+          const mapped: MobileTask[] = (data as RawTaskPayload[]).map((t) => ({
             id: t.id,
             title: t.title,
             durationMinutes: t.durationMinutes || 25,
@@ -1882,7 +1089,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             setWeekStartDayState(serverWeekStart);
             try {
               window.localStorage.setItem('focient_week_start_day', serverWeekStart);
-            } catch {}
+            } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
           }
 
           const quietStart =
@@ -1908,7 +1117,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           }
 
           const updatedUserObj: UserSession = {
-            ...(cachedUser || ({} as any)),
+            ...(cachedUser ?? {}),
             ...data.user,
             avatarUrl: data.user.avatarUrl || cachedUser?.avatarUrl || '',
             provider: data.user.provider || cachedUser?.provider || 'credentials',
@@ -1941,15 +1150,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             if (quietStart) setQuietHourStart(quietStart);
             if (quietEnd) setQuietHourEnd(quietEnd);
             if (Array.isArray(data.categories) && data.categories.length > 0) {
-              setCategories(
-                data.categories.map((c: any) => ({
-                  id: c.id,
-                  name: c.name,
-                  colorHex: c.colorToken || c.colorHex || '#0284C7',
-                  focusType: resolveCategoryFocusType(c),
-                  isDefault: Boolean(c.isDefault),
-                }))
-              );
+              setCategories(mapRawCategories(data.categories as RawCategoryPayload[]));
             }
           }
         }
@@ -1960,7 +1161,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   }, [setOnboardingStep]);
 
   const updateSettings = useCallback(
-    async (newSettings: any, options?: { silent?: boolean }): Promise<boolean> => {
+    async (newSettings: SettingsUpdatePayload, options?: { silent?: boolean }): Promise<boolean> => {
       try {
         const resolvedQuietStart = newSettings.quietHourStart || newSettings.preferences?.quietHoursStart;
         const resolvedQuietEnd = newSettings.quietHourEnd || newSettings.preferences?.quietHoursEnd;
@@ -2014,7 +1215,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           if (typeof window !== 'undefined') {
             try {
               window.localStorage.setItem('focient_week_start_day', newSettings.weekStartDay);
-            } catch {}
+            } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
           }
         }
         if (resolvedQuietStart) {
@@ -2027,20 +1230,21 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           optimisticUserPatch.quietHourEnd = resolvedQuietEnd;
           optimisticUserPatch.quietHourEnabled = true;
         }
-        if (newSettings.preferences) {
+        const incomingPrefs = newSettings.preferences;
+        if (incomingPrefs) {
           setNotificationPrefs((prev) => ({
             ...prev,
-            ...(typeof newSettings.preferences.focusReminders === 'boolean'
-              ? { focusReminders: newSettings.preferences.focusReminders }
+            ...(typeof incomingPrefs.focusReminders === 'boolean'
+              ? { focusReminders: incomingPrefs.focusReminders }
               : {}),
-            ...(typeof newSettings.preferences.capacityAlerts === 'boolean'
-              ? { capacityAlerts: newSettings.preferences.capacityAlerts }
+            ...(typeof incomingPrefs.capacityAlerts === 'boolean'
+              ? { capacityAlerts: incomingPrefs.capacityAlerts }
               : {}),
-            ...(typeof newSettings.preferences.rippleSuggestions === 'boolean'
-              ? { rippleSuggestions: newSettings.preferences.rippleSuggestions }
+            ...(typeof incomingPrefs.rippleSuggestions === 'boolean'
+              ? { rippleSuggestions: incomingPrefs.rippleSuggestions }
               : {}),
-            ...(typeof newSettings.preferences.dailySummary === 'boolean'
-              ? { dailySummary: newSettings.preferences.dailySummary }
+            ...(typeof incomingPrefs.dailySummary === 'boolean'
+              ? { dailySummary: incomingPrefs.dailySummary }
               : {}),
             ...(resolvedQuietStart ? { quietHoursStart: resolvedQuietStart } : {}),
             ...(resolvedQuietEnd ? { quietHoursEnd: resolvedQuietEnd } : {}),
@@ -2104,7 +1308,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               if (typeof window !== 'undefined') {
                 try {
                   window.localStorage.setItem('focient_week_start_day', data.user.weekStartDay);
-                } catch {}
+                } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
               }
             }
           }
@@ -2164,7 +1370,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           if (msg.type === 'sync' || msg.type === 'heartbeat') {
             setDbSyncStatus('connected');
           }
-        } catch {}
+        } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
       };
       es.onerror = () => setDbSyncStatus('offline');
     } catch {
@@ -2295,17 +1503,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }
 
         // Synchronize categories
-        const cats = (res as any).categories || (res.user as any)?.categories;
+        const resWithCats = res as { categories?: RawCategoryPayload[]; user?: UserWithExtras };
+        const cats = resWithCats.categories || resWithCats.user?.categories;
         if (Array.isArray(cats) && cats.length > 0) {
-          setCategories(
-            cats.map((c: any) => ({
-              id: c.id,
-              name: c.name,
-              colorHex: c.colorToken || c.colorHex || '#0284C7',
-              focusType: resolveCategoryFocusType(c),
-              isDefault: Boolean(c.isDefault),
-            }))
-          );
+          setCategories(mapRawCategories(cats));
         } else {
           loadSettingsFromDb();
         }
@@ -2320,7 +1521,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
                 setTasks(parsed);
               }
             }
-          } catch {}
+          } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
         }
 
         // Refresh tasks from server / local database
@@ -2329,12 +1532,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
       throw new Error(res.message || (language === 'id' ? 'Email atau kata sandi tidak cocok' : 'Invalid email or password'));
-    } catch (err: any) {
+    } catch (err: unknown) {
       throw err;
     }
   }, [language, loadSettingsFromDb, refreshTasksFromDb]);
 
-  const loginAsGuest = useCallback(async (options?: { startOnboarding?: boolean } | React.MouseEvent | any) => {
+  const loginAsGuest = useCallback(async (options?: { startOnboarding?: boolean } | React.MouseEvent) => {
     const isId = language === 'id';
     const guestId = `usr_guest_${Date.now()}`;
     const generalCategories = isId ? kOccupancyCategoryTemplatesId.General : kOccupancyCategoryTemplates.General;
@@ -2379,7 +1582,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           return;
         }
       }
-    } catch {}
+    } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
 
     const guestSession: UserSession = {
       id: guestId,
@@ -2581,7 +1786,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem(`focient_web_tasks_${guestId}`, JSON.stringify(demoTasks));
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
 
     const demoBacklog: BacklogTaskItem[] = isId
@@ -2892,17 +2099,21 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       try {
         sessionStorage.setItem('focient_reset_email', cleanEmail);
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
 
     try {
       await authClient.forgotPassword(cleanEmail);
-    } catch (err: any) {
+    } catch (err: unknown) {
       showToast(
-        err?.message ||
-          (language === 'id'
+        getErrorMessage(
+          err,
+          language === 'id'
             ? 'Gagal mengirim kode verifikasi pemulihan. Silakan coba lagi.'
-            : 'Could not send recovery verification code. Please try again.'),
+            : 'Could not send recovery verification code. Please try again.'
+        ),
         'error'
       );
       throw err;
@@ -2952,7 +2163,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (typeof window !== 'undefined') {
         try {
           sessionStorage.removeItem('focient_reset_email');
-        } catch {}
+        } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
       }
       showToast(
         language === 'id'
@@ -2961,9 +2174,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         'success'
       );
       return true;
-    } catch (err: any) {
+    } catch (err: unknown) {
       showToast(
-        err?.message || (language === 'id' ? 'Gagal memperbarui kata sandi' : 'Failed to update password'),
+        getErrorMessage(
+          err,
+          language === 'id' ? 'Gagal memperbarui kata sandi' : 'Failed to update password'
+        ),
         'error'
       );
       return false;
@@ -3028,7 +2244,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           window.localStorage.removeItem(key);
         }
         window.sessionStorage.clear();
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
       if (typeof document !== 'undefined') {
         document.title = 'FoCient';
       }
@@ -3147,7 +2365,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     const token = authClient.getToken();
 
     // 1. Optimistic immediate transition (0ms latency for button click response)
-    const baseUser: any = user || {
+    const baseUser: Partial<UserSession> & { id: string; email: string; name: string } = user || {
       id: 'usr_' + Date.now(),
       email: 'user@focient.app',
       name: onboardingUsername || 'FoCient Member',
@@ -3180,7 +2398,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem(`focient_web_tasks_${updatedUser.id}`, JSON.stringify(tasks));
-      } catch {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
 
     setOnboardingStep(5);
@@ -3285,7 +2505,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem(`focient_notifications_${user.id}`, JSON.stringify(notifications));
         }
         localStorage.setItem('focient_notifications', JSON.stringify(notifications));
-      } catch (e) {}
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
     }
   }, [notifications, isAuthenticated, user?.id]);
 
@@ -3506,7 +2728,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           if (typeof window !== 'undefined') {
             try {
               window.localStorage.setItem('focient_web_backlog', JSON.stringify(next));
-            } catch {}
+            } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
           }
           return next;
         });
@@ -3519,19 +2743,36 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         if (activeUser?.id) {
           try {
             const currentStored = window.localStorage.getItem(`focient_web_tasks_${activeUser.id}`);
-            const list = currentStored ? JSON.parse(currentStored) : [];
-            window.localStorage.setItem(`focient_web_tasks_${activeUser.id}`, JSON.stringify([task, ...list.filter((t: any) => t.id !== task.id)]));
-          } catch {}
+            const list: MobileTask[] = currentStored ? (JSON.parse(currentStored) as MobileTask[]) : [];
+            window.localStorage.setItem(`focient_web_tasks_${activeUser.id}`, JSON.stringify([task, ...list.filter((t) => t.id !== task.id)]));
+          } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
         }
 
         fetch('/api/tasks', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify(task),
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (!res.ok && res.status >= 400 && res.status !== 401 && activeUser?.provider !== 'guest') {
+              setTasks((prev) => prev.filter((t) => t.id !== task.id));
+              showToast(
+                language === 'id'
+                  ? 'Tugas belum dapat disimpan. Silakan coba lagi.'
+                  : 'Task could not be saved. Please try again.',
+                'warning'
+              );
+            }
+          })
+          .catch((err) => {
+            console.warn('[FocientStore] addTask background sync deferred:', err);
+          });
       }
 
       // Dispatch in-app notification for task addition to system
@@ -3549,11 +2790,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       showToast(
         language === 'id'
           ? (task.isBacklog
-              ? `Tugas "${task.title}" disimpan ke backlog.`
+              ? `Tugas "${task.title}" disimpan ke antrean tugas.`
               : `Tugas "${task.title}" ditambahkan ke jadwal.`)
           : (task.isBacklog
-              ? `Task "${task.title}" saved to backlog.`
-              : `Task "${task.title}" added to schedule successfully!`),
+              ? `Task "${task.title}" saved to Later List.`
+              : `Task "${task.title}" added to schedule.`),
         'success'
       );
       return true;
@@ -3640,7 +2881,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           if (typeof window !== 'undefined') {
             try {
               window.localStorage.setItem('focient_web_backlog', JSON.stringify(next));
-            } catch {}
+            } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
           }
           return next;
         });
@@ -3650,7 +2893,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           if (typeof window !== 'undefined') {
             try {
               window.localStorage.setItem('focient_web_backlog', JSON.stringify(next));
-            } catch {}
+            } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
           }
           return next;
         });
@@ -3691,7 +2936,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
             }
             window.localStorage.setItem('focient_web_tasks', JSON.stringify(next));
-          } catch {}
+          } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
         }
         return next;
       });
@@ -3700,7 +2947,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         if (typeof window !== 'undefined') {
           try {
             window.localStorage.setItem('focient_web_backlog', JSON.stringify(next));
-          } catch {}
+          } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
         }
         return next;
       });
@@ -3715,7 +2964,21 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           method: 'DELETE',
           credentials: 'include',
           headers: token ? { Authorization: `Bearer ${token}` } : {},
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (!res.ok && res.status >= 500 && target && user?.provider !== 'guest') {
+              setTasks((prev) => [target, ...prev]);
+              showToast(
+                language === 'id'
+                  ? 'Penghapusan tugas belum dapat disimpan. Tugas dikembalikan.'
+                  : 'Could not delete task right now. The task has been restored.',
+                'warning'
+              );
+            }
+          })
+          .catch((err) => {
+            console.warn('[FocientStore] removeTask sync deferred:', err);
+          });
       }
 
       showToast(
@@ -3762,12 +3025,29 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         const token = authClient.getToken();
         fetch(`/api/tasks/${id}`, {
           method: 'PUT',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({ status: nextStatus }),
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (!res.ok && res.status >= 500 && user?.provider !== 'guest') {
+              setTasks((prev) =>
+                prev.map((t) => (t.id === id ? { ...t, status: target.status } : t))
+              );
+              showToast(
+                language === 'id'
+                  ? 'Status tugas belum dapat disimpan. Silakan coba lagi.'
+                  : 'Task status could not be saved. Please try again.',
+                'warning'
+              );
+            }
+          })
+          .catch((err) => {
+            console.warn('[FocientStore] toggleTaskComplete sync deferred:', err);
+          });
       }
 
       // 3. Exactly one guilt-free notification when completing a task (strictly outside setState updater)
@@ -4021,20 +3301,24 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         if (typeof window !== 'undefined') {
           try {
             window.localStorage.setItem('focient_web_backlog', JSON.stringify(next));
-          } catch {}
+          } catch (err) {
+        console.warn('[focient-store] Non-fatal operation error:', err);
+      }
         }
         return next;
       });
 
-      const currentRhythm = user?.workingRhythm || (user as any)?.energyRhythm || selectedRhythm || 'Steady Pacer';
+      const currentRhythm =
+        user?.workingRhythm || (user as UserWithExtras | null)?.energyRhythm || selectedRhythm || 'Steady Pacer';
       const currentStyle = user?.schedulingStyle || selectedStyle || 'Structured';
       const isHighFocus = backlogItem.focusType === 'High' || backlogItem.focusType === 'Deep Focus';
 
       // Retain backlogItem's configured rest buffer or user's preference without restricting it
       const userRestPref = restMinutesPerTask > 0 ? restMinutesPerTask : (user?.restTimePerTask ?? 10);
-      const taskRestBuffer = (backlogItem as any).restMinutes !== undefined && (backlogItem as any).restMinutes !== null
-        ? (backlogItem as any).restMinutes
-        : userRestPref;
+      const taskRestBuffer =
+        backlogItem.restMinutes !== undefined && backlogItem.restMinutes !== null
+          ? backlogItem.restMinutes
+          : userRestPref;
 
       const targetDate = targetTime.includes('Tomorrow') || targetTime.includes('Besok')
         ? formatCurrentDate(new Date(Date.now() + 86400000), language)
@@ -4803,184 +4087,254 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const contextValue = useMemo<FocientContextType>(
+    () => ({
+      user,
+      isAuthenticated,
+      isOtpPending,
+      otpEmail,
+      setOtpEmail,
+      otpPurpose,
+      setOtpPurpose,
+      pendingRegistration,
+      sendRegistrationOtp,
+      resendOtp,
+      isResetPasswordPending,
+      authView,
+      startOnboarding,
+      login,
+      loginAsGuest,
+      loginWithGoogle,
+      startGoogleOAuth,
+      isGoogleAuthModalOpen,
+      openGoogleAuthModal,
+      closeGoogleAuthModal,
+      googleAuthMode,
+      register,
+      cleanUser,
+      resetDb,
+      verifyOtp,
+      forgotPassword,
+      resetPassword,
+      cancelOtp,
+      logout,
+      setAuthView,
+
+      onboardingStep,
+      onboardingUsername,
+      selectedOccupancy,
+      categories,
+      setCategories,
+      selectedRhythm,
+      selectedStyle,
+      startHour,
+      endHour,
+      focusHourStart,
+      focusHourEnd,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      restMinutesPerTask,
+      setOnboardingStep,
+      setOnboardingUsername,
+      setSelectedOccupancy,
+      addCategory,
+      updateCategory,
+      removeCategory,
+      setSelectedRhythm: handleSetSelectedRhythm,
+      setSelectedStyle,
+      setQuietHours,
+      setTimeAllocation,
+      completeOnboarding,
+
+      tasks,
+      addTask,
+      updateTask,
+      removeTask,
+      toggleTaskComplete,
+      selectedCalendarDay,
+      setSelectedCalendarDay,
+      selectedDateTitle,
+      selectedTaskForDetail,
+      setSelectedTaskForDetail,
+
+      weeklyWorkloads,
+      weekStartDay,
+      setWeekStartDay,
+      categoryBudgets,
+      backlogTasks: allBacklogTasks,
+      rebalanceProposal,
+      rescheduleOverloadedTasks,
+      applyAutoSchedule,
+      suggestOptimalTaskSlot,
+      keepCurrentSchedule,
+      scheduleBacklogTask,
+
+      rescheduleAlertResolved,
+      rescheduleAlertDismissed,
+      resolveRescheduleNow,
+      dismissRescheduleLater,
+
+      activeNavTab,
+      setActiveNavTab,
+      inspectorView,
+      setInspectorView,
+      emptyStateMode,
+      setEmptyStateMode,
+      devicePreview,
+      setDevicePreview,
+      language,
+      setLanguage,
+      toggleLanguage,
+      isTermsOpen,
+      setIsTermsOpen,
+      isAddTaskModalOpen,
+      setIsAddTaskModalOpen,
+      taskToEdit,
+      initialTaskDate,
+      setInitialTaskDate,
+      openAddTaskModal,
+      closeAddTaskModal,
+
+      toast,
+      showToast,
+      hideToast,
+
+      isSidebarCollapsed,
+      toggleSidebar,
+      setSidebarCollapsed: setIsSidebarCollapsed,
+      isScrolled,
+      setIsScrolled,
+      isCommandPaletteOpen,
+      setIsCommandPaletteOpen,
+      toggleCommandPalette,
+      isMobileKeyboardActive,
+      setIsMobileKeyboardActive,
+      calendarOffsetDays,
+      activeCalendarDate,
+      navigateDate,
+      badgeCounts,
+      draftContext,
+      setDraftContext,
+      isPreservationDialogOpen,
+      setIsPreservationDialogOpen,
+      safeNavigate,
+      registerRouteNavigator,
+      confirmPendingNavigation,
+
+      // Display Preferences & Theme Engine
+      themeMode,
+      resolvedTheme,
+      themePreset,
+      setThemeMode,
+      setThemePreset,
+
+      // Real-Time Data & Database Sync
+      dbSyncStatus,
+      isLiveDbSync,
+      refreshTasksFromDb,
+      allocatedMinutes,
+
+      // Settings & Real Database Preferences
+      notificationPrefs,
+      loadSettingsFromDb,
+      updateSettings,
+
+      // PWA & Web Notifications Engine
+      notifications,
+      isNotificationPanelOpen,
+      pwaPermission,
+      unreadNotificationCount,
+      openNotificationPanel,
+      closeNotificationPanel,
+      toggleNotificationPanel,
+      markNotificationAsRead,
+      markAllNotificationsAsRead,
+      deleteNotification,
+      addAppNotification,
+      requestPwaPermission,
+      triggerTaskReminder,
+      triggerTaskLeadReminder,
+      triggerTop3DailyReminder,
+      triggerDailyQuietTimeSummary,
+      triggerScheduleRecommendation,
+      triggerWorkloadAlert,
+      triggerDailySummary,
+      triggerRestBufferAlert,
+      triggerWebPushTest,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      user,
+      isAuthenticated,
+      isOtpPending,
+      otpEmail,
+      otpPurpose,
+      pendingRegistration,
+      isResetPasswordPending,
+      authView,
+      isGoogleAuthModalOpen,
+      googleAuthMode,
+      onboardingStep,
+      onboardingUsername,
+      selectedOccupancy,
+      categories,
+      selectedRhythm,
+      selectedStyle,
+      startHour,
+      endHour,
+      focusHourStart,
+      focusHourEnd,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      restMinutesPerTask,
+      tasks,
+      selectedCalendarDay,
+      selectedDateTitle,
+      selectedTaskForDetail,
+      weeklyWorkloads,
+      weekStartDay,
+      categoryBudgets,
+      allBacklogTasks,
+      rebalanceProposal,
+      rescheduleAlertResolved,
+      rescheduleAlertDismissed,
+      activeNavTab,
+      inspectorView,
+      emptyStateMode,
+      devicePreview,
+      language,
+      isTermsOpen,
+      isAddTaskModalOpen,
+      taskToEdit,
+      initialTaskDate,
+      toast,
+      isSidebarCollapsed,
+      isScrolled,
+      isCommandPaletteOpen,
+      isMobileKeyboardActive,
+      calendarOffsetDays,
+      activeCalendarDate,
+      badgeCounts,
+      draftContext,
+      isPreservationDialogOpen,
+      themeMode,
+      resolvedTheme,
+      themePreset,
+      dbSyncStatus,
+      isLiveDbSync,
+      allocatedMinutes,
+      notificationPrefs,
+      notifications,
+      isNotificationPanelOpen,
+      pwaPermission,
+      unreadNotificationCount,
+    ]
+  );
+
   return (
-    <FocientContext.Provider
-      value={{
-        user,
-        isAuthenticated,
-        isOtpPending,
-        otpEmail,
-        setOtpEmail,
-        otpPurpose,
-        setOtpPurpose,
-        pendingRegistration,
-        sendRegistrationOtp,
-        resendOtp,
-        isResetPasswordPending,
-        authView,
-        startOnboarding,
-        login,
-        loginAsGuest,
-        loginWithGoogle,
-        startGoogleOAuth,
-        isGoogleAuthModalOpen,
-        openGoogleAuthModal,
-        closeGoogleAuthModal,
-        googleAuthMode,
-        register,
-        cleanUser,
-        resetDb,
-        verifyOtp,
-        forgotPassword,
-        resetPassword,
-        cancelOtp,
-        logout,
-        setAuthView,
-
-        onboardingStep,
-        onboardingUsername,
-        selectedOccupancy,
-        categories,
-        setCategories,
-        selectedRhythm,
-        selectedStyle,
-        startHour,
-        endHour,
-        focusHourStart,
-        focusHourEnd,
-        quietHourStart,
-        quietHourEnd,
-        quietHourEnabled,
-        restMinutesPerTask,
-        setOnboardingStep,
-        setOnboardingUsername,
-        setSelectedOccupancy,
-        addCategory,
-        updateCategory,
-        removeCategory,
-        setSelectedRhythm: handleSetSelectedRhythm,
-        setSelectedStyle,
-        setQuietHours,
-        setTimeAllocation,
-        completeOnboarding,
-
-        tasks,
-        addTask,
-        updateTask,
-        removeTask,
-        toggleTaskComplete,
-        selectedCalendarDay,
-        setSelectedCalendarDay,
-        selectedDateTitle,
-        selectedTaskForDetail,
-        setSelectedTaskForDetail,
-
-        weeklyWorkloads,
-        weekStartDay,
-        setWeekStartDay,
-        categoryBudgets,
-        backlogTasks: allBacklogTasks,
-        rebalanceProposal,
-        rescheduleOverloadedTasks,
-        applyAutoSchedule,
-        suggestOptimalTaskSlot,
-        keepCurrentSchedule,
-        scheduleBacklogTask,
-
-        rescheduleAlertResolved,
-        rescheduleAlertDismissed,
-        resolveRescheduleNow,
-        dismissRescheduleLater,
-
-        activeNavTab,
-        setActiveNavTab,
-        inspectorView,
-        setInspectorView,
-        emptyStateMode,
-        setEmptyStateMode,
-        devicePreview,
-        setDevicePreview,
-        language,
-        setLanguage,
-        toggleLanguage,
-        isTermsOpen,
-        setIsTermsOpen,
-        isAddTaskModalOpen,
-        setIsAddTaskModalOpen,
-        taskToEdit,
-        initialTaskDate,
-        setInitialTaskDate,
-        openAddTaskModal,
-        closeAddTaskModal,
-
-        toast,
-        showToast,
-        hideToast,
-
-        isSidebarCollapsed,
-        toggleSidebar,
-        setSidebarCollapsed: setIsSidebarCollapsed,
-        isScrolled,
-        setIsScrolled,
-        isCommandPaletteOpen,
-        setIsCommandPaletteOpen,
-        toggleCommandPalette,
-        isMobileKeyboardActive,
-        setIsMobileKeyboardActive,
-        calendarOffsetDays,
-        activeCalendarDate,
-        navigateDate,
-        badgeCounts,
-        draftContext,
-        setDraftContext,
-        isPreservationDialogOpen,
-        setIsPreservationDialogOpen,
-        safeNavigate,
-        registerRouteNavigator,
-        confirmPendingNavigation,
-
-        // Display Preferences & Theme Engine
-        themeMode,
-        resolvedTheme,
-        themePreset,
-        setThemeMode,
-        setThemePreset,
-
-        // Real-Time Data & Database Sync
-        dbSyncStatus,
-        isLiveDbSync,
-        refreshTasksFromDb,
-        allocatedMinutes,
-
-        // Settings & Real Database Preferences
-        notificationPrefs,
-        loadSettingsFromDb,
-        updateSettings,
-
-        // PWA & Web Notifications Engine
-        notifications,
-        isNotificationPanelOpen,
-        pwaPermission,
-        unreadNotificationCount,
-        openNotificationPanel,
-        closeNotificationPanel,
-        toggleNotificationPanel,
-        markNotificationAsRead,
-        markAllNotificationsAsRead,
-        deleteNotification,
-        addAppNotification,
-        requestPwaPermission,
-        triggerTaskReminder,
-        triggerTaskLeadReminder,
-        triggerTop3DailyReminder,
-        triggerDailyQuietTimeSummary,
-        triggerScheduleRecommendation,
-        triggerWorkloadAlert,
-        triggerDailySummary,
-        triggerRestBufferAlert,
-        triggerWebPushTest,
-      }}
-    >
+    <FocientContext.Provider value={contextValue}>
       <FoCientI18nProvider locale={language} onLocaleChange={setLanguage}>
         {children}
       </FoCientI18nProvider>
@@ -4994,4 +4348,120 @@ export function useFocient() {
     throw new Error('useFocient must be used within a FocientProvider');
   }
   return context;
+}
+
+/** Selective domain hook for authentication and session state. */
+export function useFocientAuth() {
+  const ctx = useFocient();
+  return useMemo(
+    () => ({
+      user: ctx.user,
+      isAuthenticated: ctx.isAuthenticated,
+      authView: ctx.authView,
+      setAuthView: ctx.setAuthView,
+      login: ctx.login,
+      loginAsGuest: ctx.loginAsGuest,
+      loginWithGoogle: ctx.loginWithGoogle,
+      startGoogleOAuth: ctx.startGoogleOAuth,
+      register: ctx.register,
+      logout: ctx.logout,
+    }),
+    [
+      ctx.user,
+      ctx.isAuthenticated,
+      ctx.authView,
+      ctx.setAuthView,
+      ctx.login,
+      ctx.loginAsGuest,
+      ctx.loginWithGoogle,
+      ctx.startGoogleOAuth,
+      ctx.register,
+      ctx.logout,
+    ]
+  );
+}
+
+/** Selective domain hook for tasks, backlog, and scheduling actions. */
+export function useFocientTasks() {
+  const ctx = useFocient();
+  return useMemo(
+    () => ({
+      tasks: ctx.tasks,
+      backlogTasks: ctx.backlogTasks,
+      categories: ctx.categories,
+      allocatedMinutes: ctx.allocatedMinutes,
+      addTask: ctx.addTask,
+      updateTask: ctx.updateTask,
+      removeTask: ctx.removeTask,
+      toggleTaskComplete: ctx.toggleTaskComplete,
+      refreshTasksFromDb: ctx.refreshTasksFromDb,
+    }),
+    [
+      ctx.tasks,
+      ctx.backlogTasks,
+      ctx.categories,
+      ctx.allocatedMinutes,
+      ctx.addTask,
+      ctx.updateTask,
+      ctx.removeTask,
+      ctx.toggleTaskComplete,
+      ctx.refreshTasksFromDb,
+    ]
+  );
+}
+
+/** Selective domain hook for color mode, theme preset, and language. */
+export function useFocientTheme() {
+  const ctx = useFocient();
+  return useMemo(
+    () => ({
+      themeMode: ctx.themeMode,
+      resolvedTheme: ctx.resolvedTheme,
+      themePreset: ctx.themePreset,
+      setThemeMode: ctx.setThemeMode,
+      setThemePreset: ctx.setThemePreset,
+      language: ctx.language,
+      setLanguage: ctx.setLanguage,
+      toggleLanguage: ctx.toggleLanguage,
+    }),
+    [
+      ctx.themeMode,
+      ctx.resolvedTheme,
+      ctx.themePreset,
+      ctx.setThemeMode,
+      ctx.setThemePreset,
+      ctx.language,
+      ctx.setLanguage,
+      ctx.toggleLanguage,
+    ]
+  );
+}
+
+/** Selective domain hook for navigation, toast, and modal UI state. */
+export function useFocientUi() {
+  const ctx = useFocient();
+  return useMemo(
+    () => ({
+      activeNavTab: ctx.activeNavTab,
+      setActiveNavTab: ctx.setActiveNavTab,
+      safeNavigate: ctx.safeNavigate,
+      toast: ctx.toast,
+      showToast: ctx.showToast,
+      hideToast: ctx.hideToast,
+      isSidebarCollapsed: ctx.isSidebarCollapsed,
+      toggleSidebar: ctx.toggleSidebar,
+      badgeCounts: ctx.badgeCounts,
+    }),
+    [
+      ctx.activeNavTab,
+      ctx.setActiveNavTab,
+      ctx.safeNavigate,
+      ctx.toast,
+      ctx.showToast,
+      ctx.hideToast,
+      ctx.isSidebarCollapsed,
+      ctx.toggleSidebar,
+      ctx.badgeCounts,
+    ]
+  );
 }

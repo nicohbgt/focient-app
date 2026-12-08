@@ -9,7 +9,7 @@ import {
   findLocalUserById,
   resolveCategoryFocusTypeByName,
 } from '@/lib/auth-server';
-import { clampString } from '@/lib/security';
+import { clampString, validateOriginForMutation } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,6 +70,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -135,6 +139,10 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

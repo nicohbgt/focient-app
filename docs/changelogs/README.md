@@ -4,7 +4,8 @@ Untuk ringkasan kronologis tingkat proyek, lihat [`CHANGELOG.md`](../../CHANGELO
 
 | Tanggal | Dokumen | Ringkasan Cakupan | Commit Referensi |
 | :--- | :--- | :--- | :--- |
-| **7 Des 2026** | [2026-12-07-audit-remediation.md](2026-12-07-audit-remediation.md) | Remediasi menyeluruh audit 12 domain, patch `cross-spawn`, CI critical gate, verifikasi 377 tes & re-audit pasca-remediasi (**3.58 → 4.35 / 5**) | *(pending commit)* |
+| **8 Des 2026** | [2026-12-08-code-quality-refactoring.md](2026-12-08-code-quality-refactoring.md) | Refaktor penuh kualitas kode 7 kriteria: quality gate CI, dekomposisi UI & store, ekstraksi Server Services (DI), paket bersama `@focient/engine`, CSRF origin guard, `: any` **103 → 24**, empty `catch {}` **40 → 0**, real runtime HTTP/DI tests | *(pending commit)* |
+| **7 Des 2026** | [2026-12-07-audit-remediation.md](2026-12-07-audit-remediation.md) | Remediasi menyeluruh audit 12 domain, patch `cross-spawn`, CI critical gate, verifikasi 377 tes & re-audit pasca-remediasi (**3.58 → 4.35 / 5**) | `930787c` |
 | **6–7 Des 2026** | [2026-12-06-branding-and-docs-reorg.md](2026-12-06-branding-and-docs-reorg.md) | Standardisasi nama sistem `FoCient (Focus & Efficient)` lintas monorepo & reorganisasi total struktur dokumentasi | `5b3356c` |
 | **4 Des 2026** | [2026-12-04-ux-darkmode-and-security.md](2026-12-04-ux-darkmode-and-security.md) | Penguatan keamanan P0/P1/P2, Mode Gelap bebas neon + tab *Referensi Tampilan*, `InfoTooltip` portal, penguatan scheduling engine, pemurnian UX writing | `ca51931`, `37b218c`, `48290b3`, `3b15f1e` |
 | **3 Des 2026** | [2026-12-03-web-rework-and-top3.md](2026-12-03-web-rework-and-top3.md) | Rework Web (Onboarding Phase 2, TimePicker 24 Jam, persistensi Settings, Mobile PWA, Energy Auto-Scheduler, kuota ketat Top 3, pembersihan ikon dekoratif) | `15285cc`, `2fe02fe` |

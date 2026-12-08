@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, type User } from '@focient/database';
+import { validateOriginForMutation } from '../../../../lib/security';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -13,10 +14,30 @@ import {
   handleDbError,
 } from '../../../../lib/auth-server';
 
+type SelectedCategoryInput =
+  | string
+  | { name: string; colorHex?: string; focusType?: string; isDefault?: boolean };
+
+function resolveCategoryColorHex(item: SelectedCategoryInput, catName: string): string {
+  if (typeof item === 'object' && item.colorHex) return item.colorHex;
+  const lower = catName.toLowerCase();
+  if (lower.includes('strategic') || lower.includes('fokus')) return '#7C3AED';
+  if (lower.includes('communication') || lower.includes('komunikasi')) return '#0284C7';
+  if (lower.includes('admin')) return '#64748B';
+  return '#059669';
+}
+
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { error: 'Forbidden', message: 'Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json(
@@ -59,7 +80,7 @@ export async function POST(request: Request) {
     const dailyCapacityMinutes = Math.round(Number(workHoursLimit) * 60);
 
     // 1. Update user profile in PostgreSQL database
-    let updatedDbUser: any = null;
+    let updatedDbUser: User | null = null;
     if (isDbAvailable()) {
       try {
         updatedDbUser = await withDbTimeout(
@@ -83,40 +104,34 @@ export async function POST(request: Request) {
           4000
         );
 
-        // 2. Persist initial user categories scoped strictly to user.id
+        // 2. Persist initial user categories scoped strictly to user.id in batch (avoids N+1 queries)
         if (Array.isArray(selectedCategories) && selectedCategories.length > 0) {
-          for (const item of selectedCategories) {
-            const catName = typeof item === 'string' ? item : item.name;
-            const existing = await withDbTimeout(
-              prisma.category.findFirst({
-                where: { userId: user.id, name: catName },
-              }),
+          const existingCats = await withDbTimeout(
+            prisma.category.findMany({
+              where: { userId: user.id },
+              select: { name: true },
+            }),
+            4000
+          );
+          const existingNames = new Set(existingCats.map((c) => c.name));
+          const toInsert = (selectedCategories as SelectedCategoryInput[])
+            .map((item) => {
+              const catName = typeof item === 'string' ? item : item.name;
+              return {
+                userId: user.id,
+                name: catName,
+                colorToken: resolveCategoryColorHex(item, catName),
+                isDefault:
+                  typeof item === 'object' && item.isDefault !== undefined ? item.isDefault : true,
+              };
+            })
+            .filter((row) => row.name && !existingNames.has(row.name));
+
+          if (toInsert.length > 0) {
+            await withDbTimeout(
+              prisma.category.createMany({ data: toInsert }),
               4000
             );
-            if (!existing) {
-              const colorToken =
-                typeof item === 'object' && item.colorHex
-                  ? item.colorHex
-                  : catName.toLowerCase().includes('strategic') || catName.toLowerCase().includes('fokus')
-                  ? '#7C3AED'
-                  : catName.toLowerCase().includes('communication') || catName.toLowerCase().includes('komunikasi')
-                  ? '#0284C7'
-                  : catName.toLowerCase().includes('admin')
-                  ? '#64748B'
-                  : '#059669';
-
-              await withDbTimeout(
-                prisma.category.create({
-                  data: {
-                    userId: user.id,
-                    name: catName,
-                    colorToken,
-                    isDefault: typeof item === 'object' && item.isDefault !== undefined ? item.isDefault : true,
-                  },
-                }),
-                4000
-              );
-            }
           }
         }
 
@@ -168,18 +183,9 @@ export async function POST(request: Request) {
     }
 
     if (Array.isArray(selectedCategories) && selectedCategories.length > 0) {
-      const catObjects = selectedCategories.map((item: any) => {
+      const catObjects = (selectedCategories as SelectedCategoryInput[]).map((item) => {
         const catName = typeof item === 'string' ? item : item.name;
-        const colorHex =
-          typeof item === 'object' && item.colorHex
-            ? item.colorHex
-            : catName.toLowerCase().includes('strategic') || catName.toLowerCase().includes('fokus')
-            ? '#7C3AED'
-            : catName.toLowerCase().includes('communication') || catName.toLowerCase().includes('komunikasi')
-            ? '#0284C7'
-            : catName.toLowerCase().includes('admin')
-            ? '#64748B'
-            : '#059669';
+        const colorHex = resolveCategoryColorHex(item, catName);
         const focusType =
           typeof item === 'object' && item.focusType
             ? item.focusType
@@ -195,14 +201,15 @@ export async function POST(request: Request) {
     }
 
     const savedCategories = getCategoriesFromLocalDb(user.id);
+    const sessionUserMeta = user as Partial<User>;
 
     const updatedUser = {
       id: user.id,
       name: updatedDbUser?.name || user.name,
-      username: updatedDbUser?.username || (user as any).username || user.name,
+      username: updatedDbUser?.username || sessionUserMeta.username || user.name,
       email: updatedDbUser?.email || user.email,
-      avatarUrl: updatedDbUser?.avatarUrl || (user as any).avatarUrl || '',
-      provider: updatedDbUser?.provider || (user as any).provider || 'credentials',
+      avatarUrl: updatedDbUser?.avatarUrl || sessionUserMeta.avatarUrl || '',
+      provider: updatedDbUser?.provider || sessionUserMeta.provider || 'credentials',
       roleArchetype,
       occupancy,
       workingRhythm,

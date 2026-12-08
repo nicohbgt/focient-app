@@ -1,3 +1,5 @@
+import { calculateWorkCapacityMinutes } from '@focient/engine';
+
 /**
  * FoCient Real Date & Time Utilities
  * Provides dynamic current dates, calendar computations, and capacity hours.
@@ -109,7 +111,9 @@ export function normalizeToISODate(dateStr?: string | null): string {
       const day = String(d.getDate()).padStart(2, '0');
       return `${y}-${m}-${day}`;
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[date-utils] Unable to parse date string:', trimmed, err);
+  }
 
   return trimmed;
 }
@@ -133,25 +137,7 @@ export function formatToDisplayDate(dateStr?: string | null): string {
  * Eliminates artificial capacity limits by giving the user full schedule control.
  */
 export function calculateCapacityMinutes(startHour24?: string | null, endHour24?: string | null): number {
-  if (!startHour24 || !endHour24) return 480; // Standard 8 hours fallback if unset
-  try {
-    const parse = (timeStr: string) => {
-      const trimmed = timeStr.trim().toUpperCase();
-      const isPm = trimmed.includes('PM');
-      const isAm = trimmed.includes('AM');
-      const clean = trimmed.replace('AM', '').replace('PM', '').trim();
-      const parts = clean.split(':');
-      let hour = parseInt(parts[0], 10);
-      const min = parseInt(parts[1] || '0', 10);
-      if (isPm && hour < 12) hour += 12;
-      if (isAm && hour === 12) hour = 0;
-      return hour * 60 + min;
-    };
-    const diff = parse(endHour24) - parse(startHour24);
-    return diff > 0 ? diff : 480;
-  } catch {
-    return 480;
-  }
+  return calculateWorkCapacityMinutes(startHour24, endHour24, 480);
 }
 
 export function formatMinutesToHours(minutes: number, locale: 'id' | 'en' = 'en'): string {
@@ -364,7 +350,9 @@ export function getDefaultWeekStartDay(): WeekStartDay {
     try {
       const saved = window.localStorage.getItem('focient_week_start_day');
       if (saved === 'sunday' || saved === 'monday') return saved;
-    } catch {}
+    } catch (err) {
+      console.warn('[date-utils] Unable to read week_start_day from storage:', err);
+    }
   }
   return 'monday';
 }

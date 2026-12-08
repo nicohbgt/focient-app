@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@focient/database';
+import { validateOriginForMutation } from '../../../lib/security';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
         take: 50,
       });
 
-      if (dbNotifications && dbNotifications.length > 0) {
+      if (dbNotifications && (dbNotifications.length > 0 || process.env.NODE_ENV === 'production')) {
         const notifications = dbNotifications.map((n) => ({
           id: n.id,
           title: n.title,
@@ -79,8 +80,15 @@ export async function GET(request: Request) {
 
         return NextResponse.json({ success: true, notifications });
       }
-    } catch {
-      // PostgreSQL is offline
+    } catch (dbErr) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('GET /api/notifications DB error:', dbErr);
+        return NextResponse.json(
+          { success: false, error: 'Database sementara tidak dapat dijangkau.' },
+          { status: 503 }
+        );
+      }
+      // PostgreSQL is offline in local dev
     }
 
     // 2. Fall back to local persistent store
@@ -105,6 +113,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json(
@@ -198,7 +213,14 @@ export async function POST(request: Request) {
           actionUrl: created.type === 'CAPACITY_WARNING' ? '/reschedule' : created.type === 'DAILY_SUMMARY' ? '/insights' : '/plan',
         },
       });
-    } catch {
+    } catch (dbErr) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('POST /api/notifications DB error:', dbErr);
+        return NextResponse.json(
+          { success: false, error: 'Gagal menyimpan notifikasi ke database.' },
+          { status: 500 }
+        );
+      }
       // Prisma offline: return resilient local notification
       return NextResponse.json({
         success: true,
@@ -221,6 +243,13 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json(
@@ -256,7 +285,15 @@ export async function PUT(request: Request) {
           data: { isRead: true },
         });
       }
-    } catch {}
+    } catch (dbErr) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('PUT /api/notifications DB error:', dbErr);
+        return NextResponse.json(
+          { success: false, error: 'Gagal memperbarui status notifikasi di database.' },
+          { status: 500 }
+        );
+      }
+    }
 
     return NextResponse.json({ success: true, message: 'Notification marked as read' });
   } catch (error) {
@@ -267,6 +304,13 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json(
@@ -298,7 +342,15 @@ export async function DELETE(request: Request) {
       await prisma.notification.deleteMany({
         where: { id, userId: user.id },
       });
-    } catch {}
+    } catch (dbErr) {
+      if (process.env.NODE_ENV === 'production') {
+        console.error('DELETE /api/notifications DB error:', dbErr);
+        return NextResponse.json(
+          { success: false, error: 'Gagal menghapus notifikasi dari database.' },
+          { status: 500 }
+        );
+      }
+    }
 
     return NextResponse.json({ success: true, message: 'Notification deleted' });
   } catch (error) {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, type NotificationPreference, type User } from '@focient/database';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -9,8 +9,34 @@ import {
   LocalUserRecord,
   safePrismaQuery,
 } from '../../../lib/auth-server';
-import { clampString } from '../../../lib/security';
+import { clampString, validateOriginForMutation } from '../../../lib/security';
 import { isValidTime24 } from '../../../lib/date-utils';
+
+interface SettingsUserSource {
+  id: string;
+  name?: string | null;
+  username?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+  provider?: string | null;
+  roleArchetype?: string | null;
+  occupancy?: string | null;
+  workingRhythm?: string | null;
+  schedulingStyle?: string | null;
+  startWorkTime?: string | null;
+  endWorkTime?: string | null;
+  workHourStart?: string | null;
+  workHourEnd?: string | null;
+  dailyCapacityMinutes?: number | null;
+  restTimePerTask?: number | null;
+  quietHourStart?: string | null;
+  quietHourEnd?: string | null;
+  quietHourEnabled?: boolean | null;
+  weekStartDay?: string | null;
+  isOnboardingCompleted?: boolean | null;
+  notificationPreference?: NotificationPreference | null;
+  categories?: unknown[];
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +59,7 @@ export async function GET(request: Request) {
     }
 
     // 1. Try PostgreSQL first with resilient timeout (5000ms for remote pooler)
-    let dbUser: any = await safePrismaQuery(
+    let dbUser: SettingsUserSource | null = await safePrismaQuery(
       () =>
         prisma.user.findUnique({
           where: { id: user.id },
@@ -56,25 +82,26 @@ export async function GET(request: Request) {
     }
 
     if (!dbUser) {
-      dbUser = user;
+      dbUser = user as SettingsUserSource;
     }
 
+    const sessionUserMeta = user as SettingsUserSource;
     const start = dbUser.startWorkTime || dbUser.workHourStart || '09:00';
     const end = dbUser.endWorkTime || dbUser.workHourEnd || '17:00';
     const quietStart =
       dbUser.notificationPreference?.quietHoursStart ||
       localUser?.quietHourStart ||
-      (dbUser as any).quietHourStart ||
+      dbUser.quietHourStart ||
       '22:00';
     const quietEnd =
       dbUser.notificationPreference?.quietHoursEnd ||
       localUser?.quietHourEnd ||
-      (dbUser as any).quietHourEnd ||
+      dbUser.quietHourEnd ||
       '07:00';
     const resolvedWeekStart =
       dbUser.weekStartDay ||
       localUser?.weekStartDay ||
-      (user as any).weekStartDay ||
+      sessionUserMeta.weekStartDay ||
       'monday';
     const resolvedQuietEnabled =
       typeof dbUser.notificationPreference?.quietHourEnabled === 'boolean'
@@ -88,8 +115,8 @@ export async function GET(request: Request) {
         name: dbUser.name,
         username: dbUser.username || dbUser.name,
         email: dbUser.email,
-        avatarUrl: dbUser.avatarUrl || localUser?.avatarUrl || (user as any).avatarUrl || '',
-        provider: dbUser.provider || localUser?.provider || (user as any).provider || 'credentials',
+        avatarUrl: dbUser.avatarUrl || localUser?.avatarUrl || sessionUserMeta.avatarUrl || '',
+        provider: dbUser.provider || localUser?.provider || sessionUserMeta.provider || 'credentials',
         roleArchetype: dbUser.roleArchetype || 'General',
         occupancy: dbUser.occupancy || dbUser.roleArchetype || 'General',
         workingRhythm: dbUser.workingRhythm || 'Steady Pacer',
@@ -128,6 +155,13 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { success: false, message: 'Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json(
@@ -238,6 +272,7 @@ export async function PUT(request: Request) {
       }
       saveUserToLocalDb(localUser);
     } else {
+      const sessionUserMeta = user as SettingsUserSource;
       const createdRecord: LocalUserRecord = {
         id: user.id,
         email: user.email || `${user.id}@focient.local`,
@@ -254,10 +289,10 @@ export async function PUT(request: Request) {
         endWorkTime: endWorkTime || user.workHourEnd || '17:00',
         dailyCapacityMinutes: dailyCapacityMinutes ? Number(dailyCapacityMinutes) : (user.dailyCapacityMinutes || 480),
         restTimePerTask: restTimePerTask !== undefined ? Number(restTimePerTask) : (user.restTimePerTask ?? 10),
-        quietHourStart: safeQuietStart || (user as any).quietHourStart || '22:00',
-        quietHourEnd: safeQuietEnd || (user as any).quietHourEnd || '07:00',
-        quietHourEnabled: quietHourEnabled ?? (user as any).quietHourEnabled ?? true,
-        weekStartDay: weekStartDay || (user as any).weekStartDay || 'monday',
+        quietHourStart: safeQuietStart || sessionUserMeta.quietHourStart || '22:00',
+        quietHourEnd: safeQuietEnd || sessionUserMeta.quietHourEnd || '07:00',
+        quietHourEnabled: quietHourEnabled ?? sessionUserMeta.quietHourEnabled ?? true,
+        weekStartDay: weekStartDay || sessionUserMeta.weekStartDay || 'monday',
         isOnboardingCompleted: true,
         createdAt: new Date().toISOString(),
       };
@@ -280,7 +315,7 @@ export async function PUT(request: Request) {
       ...(weekStartDay && { weekStartDay }),
     };
 
-    let updatedUser: any = await safePrismaQuery(
+    let updatedUser: User | null = await safePrismaQuery(
       () =>
         prisma.user.update({
           where: { id: user.id },
@@ -306,7 +341,7 @@ export async function PUT(request: Request) {
     const dbTargetUserId = updatedUser?.id || user.id;
 
     // Upsert notification preferences if preferences or quiet-hour fields are provided
-    let updatedPreferences: any = null;
+    let updatedPreferences: NotificationPreference | null = null;
     if (preferences || safeQuietStart || safeQuietEnd || quietHourEnabled !== undefined) {
       updatedPreferences = await safePrismaQuery(
         () =>
@@ -337,7 +372,8 @@ export async function PUT(request: Request) {
       );
     }
 
-    const finalUser = updatedUser || localUser || user;
+    const finalUser: SettingsUserSource = (updatedUser || localUser || user) as SettingsUserSource;
+    const sessionUserMeta = user as SettingsUserSource;
     const resolvedQuietStart =
       updatedPreferences?.quietHoursStart ||
       safeQuietStart ||
@@ -362,8 +398,8 @@ export async function PUT(request: Request) {
         name: finalUser.name,
         username: finalUser.username || finalUser.name,
         email: finalUser.email,
-        avatarUrl: finalUser.avatarUrl || localUser?.avatarUrl || (user as any).avatarUrl || '',
-        provider: finalUser.provider || localUser?.provider || (user as any).provider || 'credentials',
+        avatarUrl: finalUser.avatarUrl || localUser?.avatarUrl || sessionUserMeta.avatarUrl || '',
+        provider: finalUser.provider || localUser?.provider || sessionUserMeta.provider || 'credentials',
         roleArchetype: finalUser.roleArchetype,
         occupancy: finalUser.occupancy || finalUser.roleArchetype,
         workingRhythm: finalUser.workingRhythm,

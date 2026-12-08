@@ -257,9 +257,14 @@ describe('FoCient PWA & Web Notification System Test Suite', () => {
       'logout() and landing page must reset document.title to clean default FoCient'
     );
 
+    const titleCode = fs.readFileSync(
+      new URL('../src/state/focient-title.ts', import.meta.url),
+      'utf8'
+    );
+
     // 3. Tab title must follow "[nama page] - FoCient" pattern
     assert.ok(
-      storeCode.includes('`${pageName} - FoCient`'),
+      storeCode.includes('`${pageName} - FoCient`') || titleCode.includes('`${pageName} - FoCient`'),
       'Tab title must format as [nama page] - FoCient'
     );
 

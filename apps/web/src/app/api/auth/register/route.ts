@@ -106,7 +106,9 @@ export async function POST(request: Request) {
               await prisma.user.delete({ where: { id: targetId } }).catch(() => {});
             });
           }
-        } catch {}
+        } catch (err) {
+          console.warn('[auth/register] Failed to purge previous user record before overwrite:', err);
+        }
         deleteLocalUserByEmail(cleanEmail);
       } else {
         return NextResponse.json(

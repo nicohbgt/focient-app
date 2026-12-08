@@ -76,7 +76,9 @@ function findRepoRoot(): string {
       try {
         const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
         if (pkg.workspaces) return dir;
-      } catch {}
+      } catch (err) {
+        console.warn('[auth-server] Ignoring invalid package.json while locating repo root:', err);
+      }
     }
     const parent = path.dirname(dir);
     if (parent === dir) break;
@@ -160,7 +162,7 @@ export interface LocalTaskRecord {
   isBacklog: boolean;
   isRecurring?: boolean;
   recurrencePattern?: string | null;
-  recurrenceDays?: any;
+  recurrenceDays?: number[] | string | null;
   createdAt: string;
 }
 
@@ -666,8 +668,8 @@ export async function verifySession(token: string) {
             id: session.user.id,
             name: session.user.name,
             email: session.user.email,
-            avatarUrl: (session.user as any).avatarUrl || '',
-            provider: (session.user as any).provider || 'credentials',
+            avatarUrl: session.user.avatarUrl || '',
+            provider: session.user.provider || 'credentials',
             roleArchetype: session.user.roleArchetype || '',
             occupancy: session.user.occupancy || session.user.roleArchetype || '',
             workingRhythm: session.user.workingRhythm || '',
@@ -678,7 +680,7 @@ export async function verifySession(token: string) {
             startWorkTime: session.user.startWorkTime || session.user.workHourStart,
             endWorkTime: session.user.endWorkTime || session.user.workHourEnd,
             restTimePerTask: session.user.restTimePerTask ?? 10,
-            weekStartDay: (session.user as any).weekStartDay || 'monday',
+            weekStartDay: session.user.weekStartDay || 'monday',
             isOnboardingCompleted: session.user.isOnboardingCompleted,
           },
         };

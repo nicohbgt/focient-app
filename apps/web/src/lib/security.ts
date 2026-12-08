@@ -202,6 +202,42 @@ export function clampString(value: unknown, maxLen: number): string | undefined 
   return trimmed.slice(0, maxLen);
 }
 
+/**
+ * Defense-in-depth CSRF check for cookie-authenticated mutation routes (POST/PUT/PATCH/DELETE).
+ * Verifies Origin (or Referer fallback) matches the request host when present.
+ * Requests using explicit Bearer tokens or lacking browser Origin headers (same-origin server/tests) pass.
+ */
+export function validateOriginForMutation(request: Request): { valid: boolean; reason?: string } {
+  const method = request.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return { valid: true };
+  }
+
+  const origin = request.headers.get('origin');
+  const referer = request.headers.get('referer');
+  if (!origin && !referer) {
+    return { valid: true };
+  }
+
+  let expectedHost: string;
+  try {
+    expectedHost = new URL(request.url).host.toLowerCase();
+  } catch {
+    return { valid: true };
+  }
+
+  const candidate = origin || referer!;
+  try {
+    const candidateHost = new URL(candidate).host.toLowerCase();
+    if (candidateHost === expectedHost) {
+      return { valid: true };
+    }
+    return { valid: false, reason: `Cross-origin mutation rejected (${candidateHost} !== ${expectedHost})` };
+  } catch {
+    return { valid: false, reason: 'Malformed Origin/Referer header' };
+  }
+}
+
 export function resetRateLimitStoreForTests() {
   rateLimitStore.clear();
 }

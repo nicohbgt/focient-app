@@ -46,15 +46,37 @@ function getLocalDbPaths(): string[] {
   return Array.from(paths);
 }
 
-function readLocalDb(): any {
-  let merged: any = { users: [], sessions: [], webPushSubscriptions: [] };
-  const allSubs: any[] = [];
+interface LocalPushSubscriptionRecord extends StoredPushSubscription {
+  id?: string;
+  createdAt?: string;
+}
+
+interface LocalPushDb {
+  users: unknown[];
+  sessions: unknown[];
+  webPushSubscriptions: LocalPushSubscriptionRecord[];
+}
+
+function getWebPushErrorDetails(err: unknown): { message: string; statusCode?: number } {
+  if (err && typeof err === 'object') {
+    const rec = err as { message?: unknown; statusCode?: unknown };
+    return {
+      message: typeof rec.message === 'string' ? rec.message : 'Push delivery failed',
+      statusCode: typeof rec.statusCode === 'number' ? rec.statusCode : undefined,
+    };
+  }
+  return { message: 'Push delivery failed' };
+}
+
+function readLocalDb(): LocalPushDb {
+  const merged: LocalPushDb = { users: [], sessions: [], webPushSubscriptions: [] };
+  const allSubs: LocalPushSubscriptionRecord[] = [];
   const seenEndpoints = new Set<string>();
 
   for (const p of getLocalDbPaths()) {
     if (fs.existsSync(p)) {
       try {
-        const data = JSON.parse(fs.readFileSync(p, 'utf-8'));
+        const data = JSON.parse(fs.readFileSync(p, 'utf-8')) as Partial<LocalPushDb>;
         if (Array.isArray(data.webPushSubscriptions)) {
           for (const s of data.webPushSubscriptions) {
             if (s?.endpoint && !seenEndpoints.has(s.endpoint)) {
@@ -78,7 +100,7 @@ function readLocalDb(): any {
   return merged;
 }
 
-function writeLocalDb(data: any): void {
+function writeLocalDb(data: LocalPushDb): void {
   for (const p of getLocalDbPaths()) {
     try {
       fs.writeFileSync(p, JSON.stringify(data, null, 2), 'utf-8');
@@ -140,7 +162,7 @@ export async function savePushSubscription(
       db.webPushSubscriptions = [];
     }
     const filtered = db.webPushSubscriptions.filter(
-      (s: any) => s.endpoint !== subscription.endpoint
+      (s) => s.endpoint !== subscription.endpoint
     );
     filtered.push({
       id: `sub_${Date.now()}`,
@@ -238,7 +260,7 @@ export async function removePushSubscription(endpoint: string, userId?: string):
   try {
     const db = readLocalDb();
     if (Array.isArray(db.webPushSubscriptions)) {
-      db.webPushSubscriptions = db.webPushSubscriptions.filter((s: any) =>
+      db.webPushSubscriptions = db.webPushSubscriptions.filter((s) =>
         userId ? !(s.endpoint === endpoint && s.userId === userId) : s.endpoint !== endpoint
       );
       writeLocalDb(db);
@@ -354,9 +376,10 @@ export async function sendWebPushBroadcast(
         payloadString
       );
       sentCount++;
-    } catch (err: any) {
-      errors.push(err.message || 'Push delivery failed');
-      if (err.statusCode === 404 || err.statusCode === 410) {
+    } catch (err: unknown) {
+      const details = getWebPushErrorDetails(err);
+      errors.push(details.message);
+      if (details.statusCode === 404 || details.statusCode === 410) {
         await removePushSubscription(sub.endpoint);
       }
     }
@@ -412,10 +435,11 @@ export async function sendWebPushToUser(
         payloadString
       );
       sentCount++;
-    } catch (err: any) {
-      errors.push(err.message || 'Push delivery failed');
+    } catch (err: unknown) {
+      const details = getWebPushErrorDetails(err);
+      errors.push(details.message);
       // 404 or 410 means subscription expired or uninstalled
-      if (err.statusCode === 404 || err.statusCode === 410) {
+      if (details.statusCode === 404 || details.statusCode === 410) {
         await removePushSubscription(sub.endpoint);
       }
     }

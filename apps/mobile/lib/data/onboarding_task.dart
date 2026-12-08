@@ -20,7 +20,7 @@ class OnboardingTask {
     required this.categoryColor,
     required this.durationMinutes,
     this.focusType = 'Deep Focus',
-    this.dateDisplay = 'October, 10th',
+    this.dateDisplay = '',
     this.startHourDisplay = '10:00',
     this.isBacklog = false,
     this.needsRestAfter = true,

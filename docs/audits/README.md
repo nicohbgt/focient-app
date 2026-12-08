@@ -5,6 +5,7 @@ Direktori ini menyimpan arsip audit teknis dan keamanan sistem beserta status pe
 ## Daftar Laporan Audit
 | Tanggal | Dokumen | Cakupan |
 | :--- | :--- | :--- |
+| **8 Des 2026 (7 Kriteria)** | [2026-12-08-code-quality-7-criteria-audit.md](2026-12-08-code-quality-7-criteria-audit.md) | Audit & refaktor kualitas kode 7 kriteria (Readability, Maintainability, Reliability, Security, Testability, Efficiency, Modularity): skor naik **3.13 → 4.41 / 5**, `: any` **103 → 24**, empty `catch {}` **40 → 0**, 0 `prisma.*` di controller Express, paket bersama `@focient/engine`, dan real runtime HTTP/DI tests |
 | **7 Des 2026 (Pasca-Remediasi)** | [2026-12-07-post-remediation-12-domain-reaudit.md](2026-12-07-post-remediation-12-domain-reaudit.md) | Re-audit 12 domain pasca-eksekusi seluruh perbaikan P0/P1/P2 (skor naik **3.58 → 4.35 / 5**, 377 tes lulus, 0 vulnerabilities critical/high) |
 | **7 Des 2026 (Pra-Remediasi)** | [2026-12-07-comprehensive-12-domain-audit.md](2026-12-07-comprehensive-12-domain-audit.md) | Audit komprehensif awal 12 domain (Authentication, Authorization, Data Protection, Business Logic, Database Integrity, State Management, API Integration, Error Handling, Architecture, Testing, UI/UX, Dokumentasi) |
 | **3 Des 2026** | [2026-12-03-system-audit.md](2026-12-03-system-audit.md) | Audit awal arsitektur, alur fitur, kerentanan keamanan, dan kesiapan produksi |

@@ -33,7 +33,7 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   turbopack: {},
-  transpilePackages: ['@focient/contracts', '@focient/database', '@focient/ui-tokens'],
+  transpilePackages: ['@focient/contracts', '@focient/database', '@focient/engine', '@focient/ui-tokens'],
   async headers() {
     return [
       {

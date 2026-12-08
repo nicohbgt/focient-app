@@ -150,13 +150,18 @@ describe('FoCient Settings Feature & Real Data-Driven State Suite', () => {
     const settingsPath = fileURLToPath(new URL('../src/screens/settings/SettingsScreen.tsx', import.meta.url));
     const content = fs.readFileSync(settingsPath, 'utf8');
 
+    const rhythmSectionPath = fileURLToPath(
+      new URL('../src/screens/settings/sections/RhythmCapacitySection.tsx', import.meta.url)
+    );
+    const rhythmSectionContent = fs.readFileSync(rhythmSectionPath, 'utf8');
+
     // Must be in Rhythm section
     assert.ok(
       content.includes('activeSection === \'rhythm\'') || content.includes('activeSection === "rhythm"'),
       'Rhythm section must exist'
     );
     assert.ok(
-      content.includes('handleSelectWeekStart(\'monday\')'),
+      content.includes('handleSelectWeekStart') && rhythmSectionContent.includes("onSelectWeekStart('monday')"),
       'Week start day selector must be available in Rhythm & Capacity'
     );
 

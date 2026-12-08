@@ -9,6 +9,7 @@
     "apps/web",
     "packages/contracts",
     "packages/database",
+    "packages/engine",
     "packages/ui-tokens"
   ],
   "scripts": {
@@ -19,9 +20,11 @@
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
     "test": "turbo run test",
+    "lint": "node scripts/lint-quality.mjs",
     "typecheck": "turbo run typecheck",
     "generate:tokens": "npm run generate --prefix packages/ui-tokens",
     "test:tokens": "npm test --prefix packages/ui-tokens",
+    "test:engine": "npm test --prefix packages/engine",
     "test:server": "npm test --prefix apps/server",
     "test:web": "npm test --prefix apps/web",
     "typecheck:web": "npm run typecheck --prefix apps/web",

@@ -262,7 +262,9 @@ export const DashboardScreen: React.FC = () => {
         if (!isNaN(d.getTime())) {
           formattedDate = formatCurrentDate(d, language);
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[DashboardScreen] Unable to format task date:', err);
+      }
     }
 
     // Quiet Hours check with suggested slot

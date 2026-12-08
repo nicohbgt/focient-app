@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, TaskPriority, TaskStatus, type Prisma, type Task } from '@focient/database';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -8,7 +8,7 @@ import {
   isDbAvailable,
   handleDbError,
 } from '@/lib/auth-server';
-import { clampString } from '@/lib/security';
+import { clampString, validateOriginForMutation } from '@/lib/security';
 import { isValidTime24, normalizeToISODate } from '@/lib/date-utils';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +30,7 @@ export async function GET(
 
     const { id } = await context.params;
 
-    let task: any = null;
+    let task: Task | null = null;
     try {
       task = await prisma.task.findFirst({
         where: { id, userId: user.id },
@@ -58,6 +58,10 @@ export async function PUT(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -71,7 +75,13 @@ export async function PUT(
     const { id } = await context.params;
     const body = await request.json().catch(() => ({}));
 
-    const patch: any = {};
+    const patch: Prisma.TaskUncheckedUpdateManyInput & {
+      dateDisplay?: string;
+      startHourDisplay?: string;
+      durationMinutes?: number;
+      status?: TaskStatus;
+      priority?: TaskPriority;
+    } = {};
     if (body.title !== undefined) {
       const safeTitle = clampString(body.title, 160);
       if (!safeTitle) {
@@ -114,12 +124,8 @@ export async function PUT(
       const rawPriority = String(body.priority).toUpperCase();
       patch.priority =
         rawPriority === 'TOP3' || rawPriority === 'TOP_3'
-          ? 'TOP_3'
-          : rawPriority === 'LOW'
-            ? 'LOW'
-            : rawPriority === 'NORMAL'
-              ? 'NORMAL'
-              : 'REGULAR';
+          ? TaskPriority.TOP_3
+          : TaskPriority.REGULAR;
     }
     if (body.categoryId !== undefined) {
       if (body.categoryId === null || body.categoryId === '') {
@@ -230,7 +236,7 @@ export async function PUT(
     }
 
     // Resilient local update
-    updateTaskInLocalDb(user.id, id, patch);
+    updateTaskInLocalDb(user.id, id, patch as Record<string, unknown>);
 
     return NextResponse.json({ success: true, id });
   } catch (error) {
@@ -251,6 +257,10 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

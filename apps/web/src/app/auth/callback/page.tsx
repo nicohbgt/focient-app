@@ -17,7 +17,9 @@ function AuthCallbackContent() {
     try {
       const saved = window.localStorage.getItem('focient_language');
       if (saved === 'en' || saved === 'id') setLang(saved);
-    } catch {}
+    } catch (err) {
+      console.warn('[auth/callback] Unable to read saved language preference:', err);
+    }
   }, []);
 
   useEffect(() => {

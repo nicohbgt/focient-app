@@ -1,11 +1,40 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, type Category, type NotificationPreference, type User } from '@focient/database';
 import {
   extractTokenFromRequest,
   verifySession,
   findLocalUserById,
   getCategoriesFromLocalDb,
+  type LocalUserRecord,
 } from '../../../../lib/auth-server';
+
+type CategoryLike = Partial<Category> & { id: string; name: string; colorHex?: string; isDefault?: boolean };
+interface FullUserSource {
+  id: string;
+  name?: string | null;
+  username?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+  provider?: string | null;
+  roleArchetype?: string | null;
+  occupancy?: string | null;
+  workingRhythm?: string | null;
+  schedulingStyle?: string | null;
+  workHoursLimit?: number | null;
+  startWorkTime?: string | null;
+  endWorkTime?: string | null;
+  workHourStart?: string | null;
+  workHourEnd?: string | null;
+  dailyCapacityMinutes?: number | null;
+  restTimePerTask?: number | null;
+  quietHourStart?: string | null;
+  quietHourEnd?: string | null;
+  quietHourEnabled?: boolean | null;
+  weekStartDay?: string | null;
+  isOnboardingCompleted?: boolean | null;
+  categories?: CategoryLike[];
+  notificationPreference?: NotificationPreference | null;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +56,7 @@ export async function GET(request: Request) {
   }
 
   // 1. Try finding full profile from Prisma
-  let fullUser: any = null;
+  let fullUser: FullUserSource | null = null;
   try {
     fullUser = await prisma.user.findUnique({
       where: { id: user.id },
@@ -46,9 +75,10 @@ export async function GET(request: Request) {
 
   if (!fullUser) {
     // If not found in either, still return session user
-    fullUser = user;
+    fullUser = user as FullUserSource;
   }
 
+  const sessionUserMeta = user as FullUserSource;
   const isOnboarding = !fullUser.isOnboardingCompleted;
   const start = isOnboarding ? (fullUser.startWorkTime || fullUser.workHourStart || '') : (fullUser.startWorkTime || fullUser.workHourStart || '09:00');
   const end = isOnboarding ? (fullUser.endWorkTime || fullUser.workHourEnd || '') : (fullUser.endWorkTime || fullUser.workHourEnd || '17:00');
@@ -65,7 +95,7 @@ export async function GET(request: Request) {
   const resolvedWeekStart =
     fullUser.weekStartDay ||
     localUser?.weekStartDay ||
-    (user as any).weekStartDay ||
+    sessionUserMeta.weekStartDay ||
     'monday';
   const resolvedQuietEnabled =
     typeof fullUser.notificationPreference?.quietHourEnabled === 'boolean'
@@ -96,7 +126,7 @@ export async function GET(request: Request) {
       weekStartDay: resolvedWeekStart,
       isOnboardingCompleted: Boolean(fullUser.isOnboardingCompleted),
       categories: Array.isArray(fullUser.categories) && fullUser.categories.length > 0
-        ? fullUser.categories.map((c: any) => ({
+        ? fullUser.categories.map((c: CategoryLike) => ({
             id: c.id,
             name: c.name,
             colorToken: c.colorToken || c.colorHex,
@@ -104,7 +134,7 @@ export async function GET(request: Request) {
           }))
         : getCategoriesFromLocalDb(user.id),
       avatarUrl: fullUser.avatarUrl || localUser?.avatarUrl || user.avatarUrl || '',
-      provider: fullUser.provider || localUser?.provider || (user as any).provider || 'credentials',
+      provider: fullUser.provider || localUser?.provider || sessionUserMeta.provider || 'credentials',
     },
   });
 }

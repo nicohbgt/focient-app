@@ -563,10 +563,20 @@ describe('FoCient Dec 2026 Rework Comprehensive Verification Suite', () => {
       fileURLToPath(new URL('../src/app/globals.css', import.meta.url)),
       'utf8'
     );
+    const appearanceSectionCode = fs.readFileSync(
+      fileURLToPath(new URL('../src/screens/settings/sections/AppearanceSection.tsx', import.meta.url)),
+      'utf8'
+    );
     assert.ok(settingsCode.includes('Preferensi Tampilan'), 'Settings must include dedicated "Preferensi Tampilan" tab');
     assert.ok(settingsCode.includes("activeSection === 'appearance'"), 'Settings must render appearance section panel');
-    assert.ok(settingsCode.includes('Mode Gelap'), 'Display Preferences must provide Dark Mode option');
-    assert.ok(settingsCode.includes('InfoTooltip'), 'Settings must include concise InfoTooltip helpers');
+    assert.ok(
+      settingsCode.includes('Mode Gelap') || appearanceSectionCode.includes('Mode Gelap'),
+      'Display Preferences must provide Dark Mode option'
+    );
+    assert.ok(
+      settingsCode.includes('InfoTooltip') || appearanceSectionCode.includes('InfoTooltip'),
+      'Settings must include concise InfoTooltip helpers'
+    );
     assert.ok(addModalCode.includes('Pilih Jam Terbaik'), 'AddTaskModal must use "Pilih Jam Terbaik" instead of "Auto-Atur Jam"');
     assert.equal(addModalCode.includes('Auto-Atur Jam'), false, 'Obsolete "Auto-Atur Jam" must be removed');
     assert.ok(addModalCode.includes('Dampak prioritas:'), 'AddTaskModal must clearly explain priority impact to user');

@@ -16,7 +16,9 @@ export default function GlobalError({
     try {
       const saved = window.localStorage.getItem('focient_language');
       if (saved === 'en' || saved === 'id') setLang(saved);
-    } catch {}
+    } catch (err) {
+      console.warn('[global-error] Unable to read saved language preference:', err);
+    }
   }, [error]);
 
   const isId = lang === 'id';

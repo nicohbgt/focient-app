@@ -102,18 +102,18 @@ export async function subscribeToWebPush(authToken?: string): Promise<{
       });
     }
 
-    // 3. Register subscription on backend
-    const token = authToken || (typeof localStorage !== 'undefined' ? localStorage.getItem('focient_token') || '' : '');
+    // 3. Register subscription on backend (relies on HttpOnly cookie via credentials: 'include')
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
     }
 
     const subJson = subscription.toJSON();
     const regRes = await fetch('/api/notifications/subscribe', {
       method: 'POST',
+      credentials: 'include',
       headers,
       body: JSON.stringify({
         endpoint: subJson.endpoint,
@@ -145,16 +145,16 @@ export async function triggerServerWebPush(
   authToken?: string
 ): Promise<{ success: boolean; sentCount?: number; message?: string }> {
   try {
-    const token = authToken || (typeof localStorage !== 'undefined' ? localStorage.getItem('focient_token') || '' : '');
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
     }
 
     const res = await fetch('/api/notifications/push', {
       method: 'POST',
+      credentials: 'include',
       headers,
       body: JSON.stringify(payload),
     });

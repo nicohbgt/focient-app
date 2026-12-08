@@ -12,7 +12,9 @@ export default function NotFound() {
     try {
       const saved = window.localStorage.getItem('focient_language');
       if (saved === 'en' || saved === 'id') setLang(saved);
-    } catch {}
+    } catch (err) {
+      console.warn('[not-found] Unable to read saved language preference:', err);
+    }
   }, []);
 
   const isId = lang === 'id';

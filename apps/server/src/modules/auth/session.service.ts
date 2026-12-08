@@ -81,13 +81,13 @@ export class SessionService {
     const token = jwt.sign(
       { sub: userId, sessionId },
       jwtSecret,
-      { expiresIn: securityConfig.jwtExpiresIn as any }
+      { expiresIn: securityConfig.jwtExpiresIn as jwt.SignOptions['expiresIn'] }
     );
 
     const refreshToken = jwt.sign(
       { sub: userId, sessionId, tokenType: 'refresh', jti: crypto.randomUUID() },
       jwtRefreshSecret,
-      { expiresIn: securityConfig.jwtRefreshExpiresIn as any }
+      { expiresIn: securityConfig.jwtRefreshExpiresIn as jwt.SignOptions['expiresIn'] }
     );
 
     const tokenHash = this.hashToken(token);
@@ -200,13 +200,13 @@ export class SessionService {
     const newAccessToken = jwt.sign(
       { sub: session.userId, sessionId: session.id },
       jwtSecret,
-      { expiresIn: securityConfig.jwtExpiresIn as any }
+      { expiresIn: securityConfig.jwtExpiresIn as jwt.SignOptions['expiresIn'] }
     );
 
     const newRefreshToken = jwt.sign(
       { sub: session.userId, sessionId: session.id, tokenType: 'refresh', jti: crypto.randomUUID() },
       jwtRefreshSecret,
-      { expiresIn: securityConfig.jwtRefreshExpiresIn as any }
+      { expiresIn: securityConfig.jwtRefreshExpiresIn as jwt.SignOptions['expiresIn'] }
     );
 
     const newTokenHash = this.hashToken(newAccessToken);

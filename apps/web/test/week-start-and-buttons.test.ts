@@ -148,9 +148,19 @@ describe('FoCient Week-Start Preference & Button UI Optimization Suite', () => {
       new URL('../src/screens/settings/SettingsScreen.tsx', import.meta.url),
       'utf8'
     );
+    const rhythmCode = fs.readFileSync(
+      new URL('../src/screens/settings/sections/RhythmCapacitySection.tsx', import.meta.url),
+      'utf8'
+    );
     assert.equal(settingsCode.includes('(maximum 8 hours)'), false, 'SettingsScreen must not include (maximum 8 hours)');
     assert.equal(settingsCode.includes('(maksimal 8 jam)'), false, 'SettingsScreen must not include (maksimal 8 jam)');
-    assert.ok(settingsCode.includes('Maximum daily capacity enforces FoCient anti-burnout principles.'), 'Clean description present');
+    assert.equal(rhythmCode.includes('(maximum 8 hours)'), false, 'RhythmCapacitySection must not include (maximum 8 hours)');
+    assert.equal(rhythmCode.includes('(maksimal 8 jam)'), false, 'RhythmCapacitySection must not include (maksimal 8 jam)');
+    assert.ok(
+      settingsCode.includes('Maximum daily capacity enforces FoCient anti-burnout principles.') ||
+        rhythmCode.includes('Maximum daily capacity enforces FoCient anti-burnout principles.'),
+      'Clean description present'
+    );
   });
 
   it('10. InsightsScreen thisWeek and lastWeek range selection & weekly completion caption contract', () => {
