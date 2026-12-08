@@ -53,6 +53,7 @@ const REQUIREMENTS = [
   { table: 'tasks', column: 'isRecurring', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "isRecurring" BOOLEAN NOT NULL DEFAULT false` },
   { table: 'tasks', column: 'recurrencePattern', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrencePattern" TEXT` },
   { table: 'tasks', column: 'recurrenceDays', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrenceDays" TEXT` },
+  { table: 'categories', column: 'scheduleWindow', ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "scheduleWindow" TEXT NOT NULL DEFAULT 'active_hours'` },
 ];
 
 let synced = false;
@@ -65,7 +66,7 @@ for (const connectionUrl of uniqueCandidates) {
   try {
     const existingRows = await withTimeout(
       prisma.$queryRawUnsafe(
-        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('users', 'notification_preferences', 'tasks')`
+        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('users', 'notification_preferences', 'tasks', 'categories')`
       ),
       10000
     );

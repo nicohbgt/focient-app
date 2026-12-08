@@ -153,7 +153,7 @@ export const TaskListScreen: React.FC = () => {
             const isSelected = validSelectedDay === dayNum;
             const cellDate = new Date(year, month, dayNum);
             const hasTasks = tasks.some(
-              (t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, cellDate, t)
+              (t) => !t.isBacklog && t.status !== 'completed' && isTaskOnDate(t.dateDisplay, cellDate, t)
             );
 
             return (

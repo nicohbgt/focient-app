@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useFocient, FocusType } from '../../state/focient-store.js';
+import {
+  useFocient,
+  FocusType,
+  CategoryScheduleWindow,
+  WorkspaceCategory,
+  resolveCategoryScheduleWindow,
+} from '../../state/focient-store.js';
 import { calculateCapacityMinutes, WeekStartDay } from '../../lib/date-utils.js';
 import { supabase } from '../../lib/supabase.js';
 import { authClient } from '../../lib/auth-client.js';
@@ -19,6 +25,7 @@ export const SettingsScreen: React.FC = () => {
     setLanguage,
     categories,
     addCategory,
+    updateCategory,
     removeCategory,
     dbSyncStatus,
     refreshTasksFromDb,
@@ -82,6 +89,7 @@ export const SettingsScreen: React.FC = () => {
   const [newCatName, setNewCatName] = useState('');
   const [newCatColor, setNewCatColor] = useState('#2563EB');
   const [newCatFocusType, setNewCatFocusType] = useState<FocusType>('Medium');
+  const [newCatScheduleWindow, setNewCatScheduleWindow] = useState<CategoryScheduleWindow>('active_hours');
   const [isAddingCat, setIsAddingCat] = useState(false);
   const [isPushTesting, setIsPushTesting] = useState(false);
   const [isSyncingGoogle, setIsSyncingGoogle] = useState(false);
@@ -472,6 +480,7 @@ export const SettingsScreen: React.FC = () => {
         name: newCatName.trim(),
         colorHex: newCatColor,
         focusType: newCatFocusType,
+        scheduleWindow: newCatScheduleWindow,
         isDefault: false,
       });
 
@@ -492,12 +501,14 @@ export const SettingsScreen: React.FC = () => {
             colorToken: newCatColor,
             colorHex: newCatColor,
             focusType: newCatFocusType,
+            scheduleWindow: newCatScheduleWindow,
           }),
         });
       }
 
       setNewCatName('');
       setNewCatFocusType('Medium');
+      setNewCatScheduleWindow('active_hours');
       showToast(
         language === 'id' ? 'Kategori berhasil ditambahkan' : 'Category added successfully',
         'success'
@@ -512,8 +523,56 @@ export const SettingsScreen: React.FC = () => {
     }
   };
 
-  // Remove Category Handler
+  // Toggle Category Active Hours vs Outside Active Hours Mode
+  const handleToggleCategoryWindow = async (cat: WorkspaceCategory) => {
+    const currentWindow = resolveCategoryScheduleWindow(cat);
+    const nextWindow: CategoryScheduleWindow =
+      currentWindow === 'active_hours' ? 'outside_active_hours' : 'active_hours';
+
+    updateCategory({ ...cat, scheduleWindow: nextWindow });
+
+    try {
+      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+      if (!isGuest) {
+        const token = authClient.getToken();
+        await fetch('/api/categories', {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            id: cat.id,
+            name: cat.name,
+            colorHex: cat.colorHex,
+            isDefault: Boolean(cat.isDefault),
+            scheduleWindow: nextWindow,
+          }),
+        });
+      }
+      showToast(
+        language === 'id'
+          ? `Kategori "${cat.name}" diatur untuk ${nextWindow === 'active_hours' ? 'di dalam Jam Aktif' : 'di luar Jam Aktif'}.`
+          : `Category "${cat.name}" is now set to ${nextWindow === 'active_hours' ? 'Inside Active Hours' : 'Outside Active Hours'}.`,
+        'success'
+      );
+    } catch (err) {
+      console.warn('[SettingsScreen] Failed to sync category window mode:', err);
+    }
+  };
+
+  // Remove Category Handler (allows removing default categories too, while enforcing minimum 1 category)
   const handleDeleteCategory = async (id: string) => {
+    if (categories.length <= 1) {
+      showToast(
+        language === 'id'
+          ? 'Minimal 1 kategori harus tetap ada.'
+          : 'At least 1 category must remain.',
+        'warning'
+      );
+      return;
+    }
     removeCategory(id);
     try {
       const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
@@ -643,7 +702,7 @@ export const SettingsScreen: React.FC = () => {
           )}
           {saveStatus === 'error' && (
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 animate-fade-in">
-              {language === 'id' ? 'Perubahan belum tersimpan — silakan coba simpan lagi' : 'Could not save yet — please try saving again'}
+              {language === 'id' ? 'Perubahan belum tersimpan. Silakan coba simpan lagi.' : 'Could not save yet. Please try again.'}
             </span>
           )}
           {hasUnsavedChanges && saveStatus !== 'saving' && (
@@ -870,15 +929,22 @@ export const SettingsScreen: React.FC = () => {
             <CategoriesSection
               language={language}
               categories={categories}
+              startWorkTime={startWorkTime}
+              endWorkTime={endWorkTime}
+              quietHoursStart={quietHoursStart}
+              quietHoursEnd={quietHoursEnd}
               newCatName={newCatName}
               setNewCatName={setNewCatName}
               newCatColor={newCatColor}
               setNewCatColor={setNewCatColor}
               newCatFocusType={newCatFocusType}
               setNewCatFocusType={setNewCatFocusType}
+              newCatScheduleWindow={newCatScheduleWindow}
+              setNewCatScheduleWindow={setNewCatScheduleWindow}
               isAddingCat={isAddingCat}
               categoryColorPresets={categoryColorPresets}
               onAddCategorySubmit={handleAddCategorySubmit}
+              onToggleCategoryWindow={handleToggleCategoryWindow}
               onDeleteCategory={handleDeleteCategory}
             />
           )}

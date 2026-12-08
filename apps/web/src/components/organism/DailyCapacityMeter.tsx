@@ -29,10 +29,11 @@ export const DailyCapacityMeter: React.FC<DailyCapacityMeterProps> = ({
 }) => {
   const { copywriting, formatMinutes } = useFoCientI18n();
 
-  const percentage = Math.min(
-    100,
-    Math.max(0, Math.round((allocatedMinutes / Math.max(1, totalCapacityMinutes)) * 100))
+  const percentage = Math.max(
+    0,
+    Math.round((allocatedMinutes / Math.max(1, totalCapacityMinutes)) * 100)
   );
+  const barWidth = Math.min(100, percentage);
 
   const { color, label, isOverload } = useMemo(() => {
     if (percentage < 50) {
@@ -109,7 +110,7 @@ export const DailyCapacityMeter: React.FC<DailyCapacityMeterProps> = ({
           className="focient-capacity-fill"
           data-threshold={percentage < 50 ? 'light' : percentage <= 75 ? 'optimal' : percentage <= 90 ? 'near' : 'overload'}
           style={{
-            width: `${percentage}%`,
+            width: `${barWidth}%`,
             backgroundColor: color,
           }}
         />

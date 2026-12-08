@@ -48,6 +48,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
     isSidebarCollapsed,
     toggleSidebar,
     allocatedMinutes,
+    dailyCapacityMetrics,
     refreshTasksFromDb,
     devicePreview,
     openNotificationPanel,
@@ -97,9 +98,9 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
   const isInsightsActive = pathname.startsWith('/insights');
   const isSettingsActive = pathname.startsWith('/settings');
 
-  // Workload percentage calculation (dynamically tailored to user's schedule window)
-  const capacityMinutes = calculateCapacityMinutes(user?.workHourStart || '09:00', user?.workHourEnd || '17:00');
-  const workloadPercent = Math.min(100, Math.round((allocatedMinutes / capacityMinutes) * 100));
+  // Workload percentage calculation (dynamically tailored to user's active hours + overtime detection)
+  const capacityMinutes = dailyCapacityMetrics.capacityMinutes || calculateCapacityMinutes(user?.workHourStart || '09:00', user?.workHourEnd || '17:00');
+  const workloadPercent = dailyCapacityMetrics.effectivePercentage;
 
   // Active Screen Titles for Header dynamically based on URL pathname
   const getScreenTitle = () => {
@@ -192,6 +193,8 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
             onToggleCollapse={toggleSidebar}
             allocatedMinutes={allocatedMinutes}
             totalCapacityMinutes={capacityMinutes}
+            effectivePercentage={workloadPercent}
+            overtimeMinutes={dailyCapacityMetrics.overtimeMinutes}
           />
         </div>
       )}

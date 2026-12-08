@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useFocient, MobileTask, RecurrencePattern } from '../../state/focient-store';
+import {
+  useFocient,
+  MobileTask,
+  RecurrencePattern,
+  resolveCategoryScheduleWindow,
+} from '../../state/focient-store';
 import {
   BellIcon,
   CheckIcon,
@@ -58,6 +63,7 @@ export const DashboardScreen: React.FC = () => {
     quietHourEnabled,
     selectedRhythm,
     selectedStyle,
+    dailyCapacityMetrics,
   } = useFocient();
 
   const [showDetailedTop3, setShowDetailedTop3] = useState(true);
@@ -97,6 +103,8 @@ export const DashboardScreen: React.FC = () => {
 
   const [quickCategory, setQuickCategory] = useState<string>('');
   const [quickDuration, setQuickDuration] = useState<number | null>(null);
+  const [isQuickCustomDuration, setIsQuickCustomDuration] = useState(false);
+  const [quickCustomDurationInput, setQuickCustomDurationInput] = useState('');
   const [quickError, setQuickError] = useState<string | null>(null);
   const [quickSuggestedTime, setQuickSuggestedTime] = useState<string | null>(null);
   const [quickIsRecurring, setQuickIsRecurring] = useState(false);
@@ -104,12 +112,12 @@ export const DashboardScreen: React.FC = () => {
 
   const durations = [10, 15, 20, 25, 30, 45, 60];
 
-  // Workload calculations: strictly filter tasks for TODAY only
+  // Workload calculations: strictly filter tasks for TODAY only, respecting Active vs Outside-Active categories
   const today = new Date();
   const todayTasks = tasks.filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t));
-  const allocatedMinutes = todayTasks
-    .filter((t) => t.status !== 'completed')
-    .reduce((sum, t) => sum + t.durationMinutes, 0);
+  const allocatedMinutes = dailyCapacityMetrics.activeCategoryMinutes;
+  const overtimeMinutes = dailyCapacityMetrics.overtimeMinutes;
+  const outsideCategoryMinutes = dailyCapacityMetrics.outsideCategoryMinutes;
 
   const activeWorkStart = user?.workHourStart || user?.startWorkTime || startHour || '09:00';
   const activeWorkEnd = user?.workHourEnd || user?.endWorkTime || endHour || '17:00';
@@ -117,8 +125,16 @@ export const DashboardScreen: React.FC = () => {
   const activeRhythmLabel = getLocalizedRhythmLabel(activeRhythm, language);
   const activeStyle = user?.schedulingStyle || selectedStyle || 'Structured';
 
-  const capacityMinutes = calculateCapacityMinutes(activeWorkStart, activeWorkEnd);
-  const workloadPercent = todayTasks.length === 0 ? 0 : Math.min(100, Math.round((allocatedMinutes / capacityMinutes) * 100));
+  const capacityMinutes = dailyCapacityMetrics.capacityMinutes || calculateCapacityMinutes(activeWorkStart, activeWorkEnd);
+  const workloadPercent = todayTasks.length === 0 ? 0 : dailyCapacityMetrics.effectivePercentage;
+
+  const categoryWindowsMap = React.useMemo(() => {
+    const map: Record<string, 'active_hours' | 'outside_active_hours'> = {};
+    for (const c of userCategories) {
+      map[c.name.trim().toLowerCase()] = resolveCategoryScheduleWindow(c);
+    }
+    return map;
+  }, [userCategories]);
 
   // Real schedule collision and overload detection using strict 24h time parsing
   const scheduledTasks = todayTasks
@@ -146,6 +162,7 @@ export const DashboardScreen: React.FC = () => {
         quietHourEnabled,
         defaultRestMinutes: configuredRestMinutes,
         language,
+        categoryWindows: categoryWindowsMap,
       }),
     [
       todayTasks,
@@ -160,6 +177,7 @@ export const DashboardScreen: React.FC = () => {
       user?.quietHourEnd,
       configuredRestMinutes,
       language,
+      categoryWindowsMap,
     ]
   );
 
@@ -204,10 +222,17 @@ export const DashboardScreen: React.FC = () => {
     workloadStatus = language === 'id' ? 'Mendekati Batas' : 'Near Capacity';
     workloadBadgeColor = 'bg-amber-50 text-amber-800 border-amber-200';
     barColor = 'bg-amber-500';
-  } else {
+  } else if (workloadPercent <= 100) {
     workloadStatus = language === 'id' ? 'Kapasitas Penuh' : 'Full Capacity';
     workloadBadgeColor = 'bg-amber-100 text-amber-900 border-amber-300';
     barColor = 'bg-amber-600';
+  } else {
+    workloadStatus =
+      overtimeMinutes > 0
+        ? (language === 'id' ? 'Melebihi Kapasitas (Lembur)' : 'Over Capacity (Overtime)')
+        : (language === 'id' ? 'Melebihi Kapasitas' : 'Over Capacity');
+    workloadBadgeColor = 'bg-amber-100 text-amber-950 border-amber-400';
+    barColor = 'bg-amber-700';
   }
 
   const top3Tasks = resolveTop3Tasks(todayTasks, {
@@ -341,6 +366,8 @@ export const DashboardScreen: React.FC = () => {
     setQuickTitle('');
     setQuickCategory('');
     setQuickDuration(null);
+    setIsQuickCustomDuration(false);
+    setQuickCustomDurationInput('');
     setQuickDate('');
     setQuickStartHour('');
     setQuickNeedRest(false);
@@ -424,9 +451,28 @@ export const DashboardScreen: React.FC = () => {
         <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
           <div
             className={`h-full transition-all duration-500 rounded-full ${barColor}`}
-            style={{ width: `${workloadPercent}%` }}
+            style={{ width: `${Math.min(100, workloadPercent)}%` }}
           />
         </div>
+
+        {(overtimeMinutes > 0 || outsideCategoryMinutes > 0) && (
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            {overtimeMinutes > 0 && (
+              <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 font-semibold border border-amber-200">
+                {language === 'id'
+                  ? `Lembur +${overtimeMinutes} menit (tugas Jam Aktif dikerjakan di luar ${activeWorkStart} - ${activeWorkEnd})`
+                  : `Overtime +${overtimeMinutes} min (Active-Hour task scheduled outside ${activeWorkStart} - ${activeWorkEnd})`}
+              </span>
+            )}
+            {outsideCategoryMinutes > 0 && (
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
+                {language === 'id'
+                  ? `${outsideCategoryMinutes} menit tugas di luar jam aktif (non-lembur)`
+                  : `${outsideCategoryMinutes} min outside active hours (non-overtime)`}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Intensity breakdown tags: Low = Green, Medium = Blue, High = Red */}
         <div className="flex items-center gap-2 pt-1 text-xs">
@@ -786,44 +832,55 @@ export const DashboardScreen: React.FC = () => {
               {quickCategory && (() => {
                 const chosenCat = userCategories.find((c) => c.name === quickCategory);
                 const catFocus = chosenCat?.focusType || 'Medium';
+                const catWindow = resolveCategoryScheduleWindow(chosenCat);
                 const focusLabel = getLocalizedFocusLabel(catFocus, language);
                 const isHigh = catFocus === 'High' || catFocus === 'Deep Focus';
                 const isLow = catFocus === 'Low' || catFocus === 'Light';
+                const windowHint =
+                  catWindow === 'outside_active_hours'
+                    ? language === 'id'
+                      ? 'Zona waktu: Di Luar Jam Aktif (tidak terhitung lembur).'
+                      : 'Time zone: Outside Active Hours (does not count as overtime).'
+                    : language === 'id'
+                    ? `Zona waktu: Di Dalam Jam Aktif (${activeWorkStart} - ${activeWorkEnd}).`
+                    : `Time zone: Inside Active Hours (${activeWorkStart} - ${activeWorkEnd}).`;
                 return (
                   <p className="text-[11px] text-slate-500 mt-1.5 leading-snug">
                     {language === 'id'
-                      ? `Intensitas bawaan kategori: ${focusLabel} — ${
+                      ? `Intensitas bawaan kategori ${focusLabel}. ${
                           isHigh
-                            ? 'masuk kandidat 3 Prioritas Utama & jam puncak.'
+                            ? 'Masuk kandidat 3 Prioritas Utama dan jam puncak.'
                             : isLow
-                            ? 'ditempatkan di luar jam puncak agar fokus inti terjaga.'
-                            : 'dijadwalkan seimbang setelah prioritas utama.'
-                        }`
-                      : `Category default intensity: ${focusLabel} — ${
+                            ? 'Ditempatkan di luar jam puncak agar fokus inti terjaga.'
+                            : 'Dijadwalkan seimbang setelah prioritas utama.'
+                        } ${windowHint}`
+                      : `Default category intensity is ${focusLabel}. ${
                           isHigh
-                            ? 'eligible for Top 3 Focus & peak energy hours.'
+                            ? 'Eligible for Top 3 Focus and peak energy hours.'
                             : isLow
-                            ? 'placed outside peak hours to protect core focus.'
-                            : 'scheduled evenly after core priorities.'
-                        }`}
+                            ? 'Placed outside peak hours to protect core focus.'
+                            : 'Scheduled evenly after core priorities.'
+                        } ${windowHint}`}
                   </p>
                 );
               })()}
             </div>
 
-            {/* Duration selection: horizontally scrollable pills */}
-            <div>
-              <span className="block text-[11px] font-semibold text-slate-500 mb-1.5">
+            {/* Duration selection: horizontally scrollable pills + Custom Duration */}
+            <div className="space-y-2">
+              <span className="block text-[11px] font-semibold text-slate-500">
                 {language === 'id' ? 'Durasi Waktu *' : 'Duration *'}
               </span>
               <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
                 {durations.map((d) => {
-                  const isSelected = quickDuration === d;
+                  const isSelected = !isQuickCustomDuration && quickDuration === d;
                   return (
                     <button
                       key={d}
                       type="button"
                       onClick={() => {
+                        setIsQuickCustomDuration(false);
+                        setQuickCustomDurationInput('');
                         setQuickDuration(isSelected ? null : d);
                         if (quickError) setQuickError(null);
                       }}
@@ -837,7 +894,50 @@ export const DashboardScreen: React.FC = () => {
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsQuickCustomDuration(true);
+                    if (!quickCustomDurationInput && quickDuration) {
+                      setQuickCustomDurationInput(String(quickDuration));
+                    }
+                    if (quickError) setQuickError(null);
+                  }}
+                  className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 min-w-[76px] h-9 rounded-xl text-xs font-semibold border transition-all text-center ${
+                    isQuickCustomDuration
+                      ? 'border-blue-600 bg-blue-600 text-white shadow-xs ring-2 ring-blue-600/20'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  {language === 'id' ? 'Kustom' : 'Custom'}
+                </button>
               </div>
+              {isQuickCustomDuration && (
+                <div className="flex items-center gap-2 animate-fade-in">
+                  <input
+                    type="number"
+                    min={1}
+                    max={720}
+                    value={quickCustomDurationInput}
+                    onChange={(e) => {
+                      setQuickCustomDurationInput(e.target.value);
+                      const parsed = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 720) {
+                        setQuickDuration(parsed);
+                      } else {
+                        setQuickDuration(null);
+                      }
+                      if (quickError) setQuickError(null);
+                    }}
+                    placeholder={language === 'id' ? 'Contoh: 75' : 'e.g. 75'}
+                    className="w-32 h-9 px-3 rounded-xl border border-slate-300 text-xs font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    aria-label={language === 'id' ? 'Durasi kustom dalam menit' : 'Custom duration in minutes'}
+                  />
+                  <span className="text-xs font-medium text-slate-500">
+                    {language === 'id' ? 'menit (1 - 720)' : 'minutes (1 - 720)'}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Start Date & Start Hour (Adjusted for Today) */}
@@ -867,7 +967,8 @@ export const DashboardScreen: React.FC = () => {
                         quickDuration || 30,
                         catObj?.focusType || 'Medium',
                         quickDate || getTodayIsoDate(),
-                        quickNeedRest ? configuredRestMinutes : 0
+                        quickNeedRest ? configuredRestMinutes : 0,
+                        resolveCategoryScheduleWindow(catObj)
                       );
                       setQuickStartHour(slot);
                       setQuickError(null);

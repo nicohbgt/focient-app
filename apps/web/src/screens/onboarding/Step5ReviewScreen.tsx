@@ -3,15 +3,19 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { useFocient } from '../../state/focient-store';
-import { ArrowLeftIcon, CheckCircleIcon, ClockIcon } from '../../components/icons';
-import { calculateCapacityMinutes } from '../../lib/date-utils';
+import { ArrowLeftIcon, ClockIcon } from '../../components/icons';
+import { calculateDailyCapacityMetrics } from '../../lib/capacity-calculator';
 
 export const Step5ReviewScreen: React.FC = () => {
   const router = useRouter();
   const {
     tasks,
+    categories,
     startHour,
     endHour,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
     completeOnboarding,
     setOnboardingStep,
     language,
@@ -20,12 +24,19 @@ export const Step5ReviewScreen: React.FC = () => {
   const scheduledTasks = tasks.filter((t) => !t.isBacklog);
   const backlogCount = tasks.filter((t) => t.isBacklog).length;
 
-  const allocatedMinutes = scheduledTasks
-    .filter((t) => t.status !== 'completed')
-    .reduce((sum, t) => sum + t.durationMinutes + (t.restMinutes || 0), 0);
+  const metrics = calculateDailyCapacityMetrics(scheduledTasks, categories, {
+    workHourStart: startHour || '09:00',
+    workHourEnd: endHour || '17:00',
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
+  });
 
-  const capacityMinutes = calculateCapacityMinutes(startHour, endHour);
-  const percentage = Math.min(100, Math.round((allocatedMinutes / capacityMinutes) * 100));
+  const allocatedMinutes = metrics.activeCategoryMinutes;
+  const capacityMinutes = metrics.capacityMinutes;
+  const percentage = metrics.effectivePercentage;
+  const overtimeMinutes = metrics.overtimeMinutes;
+  const outsideCategoryMinutes = metrics.outsideCategoryMinutes;
 
   let statusText = 'Optimal';
   let statusColor = 'text-blue-700 bg-blue-50 border-blue-200';
@@ -43,14 +54,21 @@ export const Step5ReviewScreen: React.FC = () => {
     statusText = language === 'id' ? 'Optimal' : 'Optimal';
     statusColor = 'text-blue-700 bg-blue-50 border-blue-200';
     barColor = 'bg-blue-600';
-  } else if (percentage <= 90) {
+  } else if (percentage <= 95) {
     statusText = language === 'id' ? 'Mendekati Batas' : 'Near Capacity';
     statusColor = 'text-amber-700 bg-amber-50 border-amber-200';
     barColor = 'bg-amber-500';
-  } else {
+  } else if (percentage <= 100) {
     statusText = language === 'id' ? 'Kapasitas Penuh' : 'Full Capacity';
     statusColor = 'text-amber-800 bg-amber-100 border-amber-300';
     barColor = 'bg-amber-600';
+  } else {
+    statusText =
+      overtimeMinutes > 0
+        ? language === 'id' ? 'Melebihi Kapasitas (Lembur)' : 'Over Capacity (Overtime)'
+        : language === 'id' ? 'Melebihi Kapasitas' : 'Over Capacity';
+    statusColor = 'text-amber-950 bg-amber-100 border-amber-400';
+    barColor = 'bg-amber-700';
   }
 
   const formatHoursMins = (mins: number) => {
@@ -87,16 +105,16 @@ export const Step5ReviewScreen: React.FC = () => {
         </h2>
         <p className="text-sm text-slate-500 mb-6">
           {language === 'id'
-            ? 'Rencana harian Anda sudah siap dan seimbang. Mari mulai hari dengan tenang.'
-            : 'Your daily plan is ready and balanced. Let’s start the day calmly.'}
+            ? 'Rencana harian Anda sudah siap. Periksa kapasitas jam aktif dan keseimbangan jadwal sebelum memulai.'
+            : 'Your daily plan is ready. Review your active-hour capacity and schedule balance before getting started.'}
         </p>
 
-        {/* Workload Capacity Meter Card */}
+        {/* Workload Capacity Meter Card (supports >100% overtime feedback) */}
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 mb-6 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <span className="text-xs font-semibold text-slate-500">
-                {language === 'id' ? 'Total Alokasi Hari Ini' : "Today's Planned Workload"}
+                {language === 'id' ? 'Kapasitas Jam Aktif Hari Ini' : "Today's Active-Hour Capacity"}
               </span>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums">
                 {formatHoursMins(allocatedMinutes)}{' '}
@@ -115,9 +133,28 @@ export const Step5ReviewScreen: React.FC = () => {
           <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
             <div
               className={`h-full transition-all duration-500 rounded-full ${barColor}`}
-              style={{ width: `${percentage}%` }}
+              style={{ width: `${Math.min(100, percentage)}%` }}
             />
           </div>
+
+          {(overtimeMinutes > 0 || outsideCategoryMinutes > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+              {overtimeMinutes > 0 && (
+                <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-950 font-semibold border border-amber-300">
+                  {language === 'id'
+                    ? `Lembur +${overtimeMinutes} menit di luar jam aktif (${startHour || '09:00'} - ${endHour || '17:00'})`
+                    : `Overtime +${overtimeMinutes} min outside active hours (${startHour || '09:00'} - ${endHour || '17:00'})`}
+                </span>
+              )}
+              {outsideCategoryMinutes > 0 && (
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
+                  {language === 'id'
+                    ? `${outsideCategoryMinutes} menit di luar jam aktif (non-lembur)`
+                    : `${outsideCategoryMinutes} min outside active hours (non-overtime)`}
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
             <span>
@@ -125,7 +162,8 @@ export const Step5ReviewScreen: React.FC = () => {
               {backlogCount > 0 ? ` (${backlogCount} ${language === 'id' ? 'Antrean' : 'Later'})` : ''}
             </span>
             <span>
-              {scheduledTasks.filter((t) => t.priority === 'top3').length} {language === 'id' ? 'Prioritas Utama' : 'Top Priorities'}
+              {scheduledTasks.filter((t) => t.priority === 'top3').length}{' '}
+              {language === 'id' ? 'Prioritas Utama' : 'Top Priorities'}
             </span>
           </div>
         </div>

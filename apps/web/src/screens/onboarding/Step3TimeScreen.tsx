@@ -383,6 +383,39 @@ export const Step3TimeScreen: React.FC = () => {
           </div>
           </div>
 
+          {/* 3-Zone Day Model & Overtime Capacity Explanation */}
+          <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2 text-[11px]">
+            <div className="font-bold text-blue-950">
+              {language === 'id' ? '3 Zona Waktu Harian & Kapasitas Lembur' : '3 Daily Time Zones & Overtime Capacity'}
+            </div>
+            <ul className="space-y-1 text-slate-700 leading-relaxed">
+              <li>
+                <span className="font-bold text-blue-800">
+                  {language === 'id' ? '1. Jam Aktif: ' : '1. Active Hours: '}
+                </span>
+                {language === 'id'
+                  ? 'Batas kapasitas kerja utama Anda. Tugas kategori Jam Aktif yang dikerjakan di luar rentang ini mendorong kapasitas meter melewati 100% sebagai lembur.'
+                  : 'Your core work capacity baseline. Active-hour category tasks scheduled outside this range push the capacity meter above 100% as overtime.'}
+              </li>
+              <li>
+                <span className="font-bold text-emerald-800">
+                  {language === 'id' ? '2. Di Luar Jam Aktif: ' : '2. Outside Active Hours: '}
+                </span>
+                {language === 'id'
+                  ? 'Selisih antara Jam Aktif dan Jam Tenang untuk tugas non-kerja atau pribadi tanpa dihitung sebagai lembur.'
+                  : 'The gap between Active Hours and Quiet Hours for personal or non-work tasks without counting as overtime.'}
+              </li>
+              <li>
+                <span className="font-bold text-slate-800">
+                  {language === 'id' ? '3. Jam Tenang: ' : '3. Quiet Hours: '}
+                </span>
+                {language === 'id'
+                  ? 'Waktu istirahat yang dilindungi agar tetap bebas dari tugas.'
+                  : 'Protected recovery period kept free of tasks.'}
+              </li>
+            </ul>
+          </div>
+
           {/* Next Button */}
           <button
             type="button"

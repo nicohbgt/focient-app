@@ -1,14 +1,20 @@
 import { formatCurrentDate, getWeekDayDate } from '../lib/date-utils.js';
-import type { BacklogTaskItem, FocusType, MobileTask, WorkspaceCategory } from './focient-types.js';
+import type {
+  BacklogTaskItem,
+  CategoryScheduleWindow,
+  FocusType,
+  MobileTask,
+  WorkspaceCategory,
+} from './focient-types.js';
 
 export const kOccupanciesList = ['General', 'Professional', 'Entrepreneur', 'Student'];
 
 export const kOccupancyCategoryTemplates: Record<string, WorkspaceCategory[]> = {
   General: [
-    { id: 'cat-gen-1', name: 'Focus', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-gen-2', name: 'Sync', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-gen-3', name: 'Admin', colorHex: '#64748B', focusType: 'Low', isDefault: true },
-    { id: 'cat-gen-4', name: 'Personal', colorHex: '#059669', focusType: 'Low', isDefault: true },
+    { id: 'cat-gen-1', name: 'Focus', colorHex: '#2563EB', focusType: 'High', scheduleWindow: 'active_hours', isDefault: true },
+    { id: 'cat-gen-2', name: 'Sync', colorHex: '#0284C7', focusType: 'Medium', scheduleWindow: 'active_hours', isDefault: true },
+    { id: 'cat-gen-3', name: 'Admin', colorHex: '#64748B', focusType: 'Low', scheduleWindow: 'active_hours', isDefault: true },
+    { id: 'cat-gen-4', name: 'Personal', colorHex: '#059669', focusType: 'Low', scheduleWindow: 'outside_active_hours', isDefault: true },
   ],
   Professional: [
     { id: 'cat-pro-1', name: 'Project', colorHex: '#2563EB', focusType: 'High', isDefault: true },
@@ -32,10 +38,10 @@ export const kOccupancyCategoryTemplates: Record<string, WorkspaceCategory[]> = 
 
 export const kOccupancyCategoryTemplatesId: Record<string, WorkspaceCategory[]> = {
   General: [
-    { id: 'cat-gen-1', name: 'Fokus', colorHex: '#2563EB', focusType: 'High', isDefault: true },
-    { id: 'cat-gen-2', name: 'Komunikasi', colorHex: '#0284C7', focusType: 'Medium', isDefault: true },
-    { id: 'cat-gen-3', name: 'Administrasi', colorHex: '#64748B', focusType: 'Low', isDefault: true },
-    { id: 'cat-gen-4', name: 'Pribadi', colorHex: '#059669', focusType: 'Low', isDefault: true },
+    { id: 'cat-gen-1', name: 'Fokus', colorHex: '#2563EB', focusType: 'High', scheduleWindow: 'active_hours', isDefault: true },
+    { id: 'cat-gen-2', name: 'Komunikasi', colorHex: '#0284C7', focusType: 'Medium', scheduleWindow: 'active_hours', isDefault: true },
+    { id: 'cat-gen-3', name: 'Administrasi', colorHex: '#64748B', focusType: 'Low', scheduleWindow: 'active_hours', isDefault: true },
+    { id: 'cat-gen-4', name: 'Pribadi', colorHex: '#059669', focusType: 'Low', scheduleWindow: 'outside_active_hours', isDefault: true },
   ],
   Professional: [
     { id: 'cat-pro-1', name: 'Proyek', colorHex: '#2563EB', focusType: 'High', isDefault: true },
@@ -130,6 +136,43 @@ export const resolveCategoryFocusType = (cat?: Partial<WorkspaceCategory> | null
   }
 
   return resolveCategoryFocusTypeByName(name);
+};
+
+export const resolveCategoryScheduleWindowByName = (name?: string): CategoryScheduleWindow => {
+  if (!name) return 'active_hours';
+  const clean = name.trim().toLowerCase();
+  if (
+    clean.includes('pribadi') ||
+    clean.includes('personal') ||
+    clean.includes('recovery') ||
+    clean.includes('errand') ||
+    clean.includes('istirahat') ||
+    clean.includes('santai') ||
+    clean.includes('keluarga') ||
+    clean.includes('family') ||
+    clean.includes('hobi') ||
+    clean.includes('hobby') ||
+    clean.includes('olahraga') ||
+    clean.includes('sport') ||
+    clean.includes('fitness') ||
+    clean.includes('gym') ||
+    clean.includes('belanja') ||
+    clean.includes('shopping') ||
+    clean.includes('rumah') ||
+    clean.includes('home')
+  ) {
+    return 'outside_active_hours';
+  }
+  return 'active_hours';
+};
+
+export const resolveCategoryScheduleWindow = (
+  cat?: Partial<WorkspaceCategory> | null
+): CategoryScheduleWindow => {
+  if (!cat) return 'active_hours';
+  if (cat.scheduleWindow === 'outside_active_hours') return 'outside_active_hours';
+  if (cat.scheduleWindow === 'active_hours') return 'active_hours';
+  return resolveCategoryScheduleWindowByName(cat.name);
 };
 
 const monDateStr = formatCurrentDate(getWeekDayDate(0), 'en');

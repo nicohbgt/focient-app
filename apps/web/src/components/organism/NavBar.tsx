@@ -200,6 +200,8 @@ export interface SideNavBarProps {
   onToggleCollapse?: () => void;
   allocatedMinutes?: number;
   totalCapacityMinutes?: number;
+  effectivePercentage?: number;
+  overtimeMinutes?: number;
   userName?: string;
   userRole?: string;
   className?: string;
@@ -218,12 +220,18 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
   onToggleCollapse,
   allocatedMinutes = 240,
   totalCapacityMinutes = 360,
+  effectivePercentage,
+  overtimeMinutes = 0,
   userName = 'FoCient Pro',
   userRole = 'Flow Optimizer',
   className = '',
 }) => {
-  const { copywriting } = useFoCientI18n();
-  const workloadPercent = totalCapacityMinutes > 0 ? Math.min(100, Math.round((allocatedMinutes / totalCapacityMinutes) * 100)) : 0;
+  const { copywriting, locale } = useFoCientI18n();
+  const computedPercent =
+    totalCapacityMinutes > 0 ? Math.round((allocatedMinutes / totalCapacityMinutes) * 100) : 0;
+  const workloadPercent =
+    typeof effectivePercentage === 'number' ? Math.max(0, effectivePercentage) : computedPercent;
+  const isOvertime = workloadPercent > 100 || overtimeMinutes > 0;
 
   return (
     <aside
@@ -368,7 +376,14 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                   {copywriting.capacity.dailyWorkload}
                 </span>
               </div>
-              <span className="focient-tnum" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text-main, #0F172A)' }}>
+              <span
+                className="focient-tnum"
+                style={{
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  color: isOvertime ? '#B45309' : 'var(--color-text-main, #0F172A)',
+                }}
+              >
                 {workloadPercent}%
               </span>
             </div>
@@ -377,7 +392,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                 style={{
                   width: `${Math.min(100, workloadPercent)}%`,
                   height: '100%',
-                  backgroundColor: workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#3B82F6' : '#14B8A6',
+                  backgroundColor: isOvertime ? '#B45309' : workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#3B82F6' : '#14B8A6',
                   borderRadius: '3px',
                   transition: 'width 250ms ease',
                 }}
@@ -387,6 +402,13 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
               <span>{allocatedMinutes}m</span>
               <span>{totalCapacityMinutes}m</span>
             </div>
+            {overtimeMinutes > 0 && (
+              <div style={{ fontSize: '10px', fontWeight: 700, color: '#B45309' }}>
+                {locale === 'id'
+                  ? `Lembur +${overtimeMinutes}m di luar jam aktif`
+                  : `Overtime +${overtimeMinutes}m outside active hours`}
+              </div>
+            )}
           </div>
         ) : (
           <div

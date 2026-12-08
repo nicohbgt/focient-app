@@ -135,12 +135,15 @@ export interface LocalSessionRecord {
   revokedAt?: string | null;
 }
 
+export type CategoryScheduleWindowValue = 'active_hours' | 'outside_active_hours';
+
 export interface LocalCategoryRecord {
   id: string;
   userId: string;
   name: string;
   colorHex: string;
   focusType: string;
+  scheduleWindow?: CategoryScheduleWindowValue;
   isDefault: boolean;
   createdAt: string;
 }
@@ -447,6 +450,34 @@ export function resolveCategoryFocusTypeByName(name?: string): string {
   return 'Medium';
 }
 
+export function resolveCategoryScheduleWindowByName(name?: string): CategoryScheduleWindowValue {
+  if (!name) return 'active_hours';
+  const clean = name.trim().toLowerCase();
+  if (
+    clean.includes('pribadi') ||
+    clean.includes('personal') ||
+    clean.includes('recovery') ||
+    clean.includes('errand') ||
+    clean.includes('istirahat') ||
+    clean.includes('santai') ||
+    clean.includes('keluarga') ||
+    clean.includes('family') ||
+    clean.includes('hobi') ||
+    clean.includes('hobby') ||
+    clean.includes('olahraga') ||
+    clean.includes('sport') ||
+    clean.includes('fitness') ||
+    clean.includes('gym') ||
+    clean.includes('belanja') ||
+    clean.includes('shopping') ||
+    clean.includes('rumah') ||
+    clean.includes('home')
+  ) {
+    return 'outside_active_hours';
+  }
+  return 'active_hours';
+}
+
 export function saveCategoriesToLocalDb(
   userId: string,
   categories: Array<{
@@ -455,6 +486,7 @@ export function saveCategoriesToLocalDb(
     colorHex?: string;
     colorToken?: string;
     focusType?: string;
+    scheduleWindow?: CategoryScheduleWindowValue;
     isDefault?: boolean;
   }>
 ): void {
@@ -467,6 +499,10 @@ export function saveCategoriesToLocalDb(
     const resolvedFocus = cat.isDefault
       ? resolveCategoryFocusTypeByName(cat.name)
       : cat.focusType || resolveCategoryFocusTypeByName(cat.name);
+    const resolvedWindow: CategoryScheduleWindowValue =
+      cat.scheduleWindow === 'outside_active_hours' || cat.scheduleWindow === 'active_hours'
+        ? cat.scheduleWindow
+        : resolveCategoryScheduleWindowByName(cat.name);
 
     const catRecord: LocalCategoryRecord = {
       id: cat.id || `cat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -474,6 +510,7 @@ export function saveCategoriesToLocalDb(
       name: cat.name,
       colorHex: cat.colorHex || cat.colorToken || '#0284C7',
       focusType: resolvedFocus,
+      scheduleWindow: resolvedWindow,
       isDefault: cat.isDefault !== undefined ? cat.isDefault : true,
       createdAt: now,
     };
@@ -484,6 +521,23 @@ export function saveCategoriesToLocalDb(
     }
   }
   writeLocalDb(db);
+}
+
+export function updateCategoryInLocalDb(
+  userId: string,
+  categoryId: string,
+  patch: Partial<Pick<LocalCategoryRecord, 'name' | 'colorHex' | 'focusType' | 'scheduleWindow'>>
+): boolean {
+  const db = readLocalDb();
+  const idx = db.categories.findIndex(
+    (c) => c.userId === userId && (c.id === categoryId || c.name === categoryId)
+  );
+  if (idx >= 0) {
+    db.categories[idx] = { ...db.categories[idx], ...patch };
+    writeLocalDb(db);
+    return true;
+  }
+  return false;
 }
 
 export function getCategoriesFromLocalDb(userId: string): LocalCategoryRecord[] {

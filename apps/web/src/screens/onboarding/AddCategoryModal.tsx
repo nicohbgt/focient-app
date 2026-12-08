@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { WorkspaceCategory, FocusType } from '../../state/focient-store';
+import {
+  WorkspaceCategory,
+  FocusType,
+  CategoryScheduleWindow,
+  resolveCategoryScheduleWindow,
+} from '../../state/focient-store';
 import { XIcon } from '../../components/icons';
 
 interface AddCategoryModalProps {
@@ -59,6 +64,7 @@ export const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
   const [name, setName] = useState('');
   const [color, setColor] = useState(SWATCHES[0]);
   const [focusType, setFocusType] = useState<FocusType>('Medium');
+  const [scheduleWindow, setScheduleWindow] = useState<CategoryScheduleWindow>('active_hours');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,10 +72,12 @@ export const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
       setName(categoryToEdit.name);
       setColor(categoryToEdit.colorHex || SWATCHES[0]);
       setFocusType(categoryToEdit.focusType || 'Medium');
+      setScheduleWindow(resolveCategoryScheduleWindow(categoryToEdit));
     } else {
       setName('');
       setColor(SWATCHES[0]);
       setFocusType('Medium');
+      setScheduleWindow('active_hours');
     }
     setError(null);
   }, [categoryToEdit, isOpen]);
@@ -89,6 +97,7 @@ export const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
         name: name.trim(),
         colorHex: color,
         focusType,
+        scheduleWindow,
       });
     } else {
       onAdd({
@@ -96,6 +105,7 @@ export const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
         name: name.trim(),
         colorHex: color,
         focusType,
+        scheduleWindow,
         isDefault: false,
       });
     }
@@ -240,6 +250,51 @@ export const AddCategoryModal: React.FC<AddCategoryModalProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Category Time-Window Mode (Active Hours vs Outside Active Hours) */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              {language === 'id' ? 'Zona Waktu Kategori' : 'Category Time Zone'}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setScheduleWindow('active_hours')}
+                className={`p-2.5 rounded-xl border text-left transition-all ${
+                  scheduleWindow === 'active_hours'
+                    ? 'border-blue-600 bg-blue-50 text-blue-900 ring-2 ring-blue-500/20'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold">
+                  {language === 'id' ? 'Di Dalam Jam Aktif' : 'Inside Active Hours'}
+                </div>
+                <div className="text-[10px] opacity-80 mt-0.5 leading-snug">
+                  {language === 'id'
+                    ? 'Tugas kerja; di luar jam aktif terhitung lembur'
+                    : 'Work tasks; outside active hours counts as overtime'}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setScheduleWindow('outside_active_hours')}
+                className={`p-2.5 rounded-xl border text-left transition-all ${
+                  scheduleWindow === 'outside_active_hours'
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <div className="text-xs font-bold">
+                  {language === 'id' ? 'Di Luar Jam Aktif' : 'Outside Active Hours'}
+                </div>
+                <div className="text-[10px] opacity-80 mt-0.5 leading-snug">
+                  {language === 'id'
+                    ? 'Selisih jam aktif & jam tenang, non-lembur'
+                    : 'Between active & quiet hours, non-overtime'}
+                </div>
+              </button>
             </div>
           </div>
 

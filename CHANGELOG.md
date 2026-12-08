@@ -4,6 +4,21 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-08 (Feature & Logic Fix)] — Mode Zona Waktu Kategori, Kapasitas Meter Lembur (>100%), Perbaikan Badge & Quick Add
+> Arsip lengkap: [`docs/changelogs/2026-12-08-category-zones-overtime-and-ux-fixes.md`](docs/changelogs/2026-12-08-category-zones-overtime-and-ux-fixes.md)
+
+### Category Time-Window Modes & Overtime Capacity Meter (>100%)
+- **2 Mode Zona Waktu Kategori (`scheduleWindow`):** Menambahkan kolom `categories.scheduleWindow` (`active_hours` | `outside_active_hours`) pada Prisma schema, migrasi SQL, auto-heal database, serta endpoint `GET/POST/PATCH /api/categories`, `/api/auth/me`, dan `/api/onboarding/complete`.
+- **Model 3 Zona Waktu Harian & Deteksi Lembur (`capacity-calculator.ts`):** Memisahkan **Jam Aktif**, **Di Luar Jam Aktif** (selisih antara Jam Aktif & Jam Tenang untuk tugas non-kerja tanpa lembur), dan **Jam Tenang**. Tugas kategori Jam Aktif yang dikerjakan di luar jam aktif mendorong Kapasitas Meter melewati `100%` (*Melebihi Kapasitas (Lembur)*) di Dashboard, Sidebar, `DailyCapacityMeter`, dan Onboarding Setup (`Step1`, `Step3`, `Step4`, `Step5`).
+- **Hapus Kategori Bawaan (Minimal 1):** Pengguna kini dapat menghapus kategori bawaan maupun kustom baik di Pengaturan maupun Onboarding Setup dengan penjagaan ketat minimal 1 kategori tetap ada.
+
+### Bug Fixes & UX Polish
+- **Badge Sidebar "Daftar Tugas" & Scope Backlog:** Badge Daftar Tugas tidak lagi menghitung `backlogTasks` (Antrean Tugas) maupun tugas selesai/lampau; cache `focient_web_backlog_${userId}` dipisah per akun; titik biru kalender hanya muncul pada tanggal dengan tugas aktif.
+- **Persistensi Tugas Quick Add & Durasi Kustom:** Menambahkan `ensureDatabaseSchema()` + timeout `10000ms` pada seluruh rute `/api/tasks` dan `/api/tasks/[id]`, rollback cache lokal yang sinkron dengan pesan error server, serta input **Durasi Kustom (`1 - 720` menit)** pada Quick Add Dashboard.
+- **Zero Em-Dash AI Slop:** Menghapus seluruh em-dash (`—`) pada teks UX antarmuka web dan menguncinya dengan uji regresi otomatis.
+
+---
+
 ## [2026-12-08 (Hotfix Produksi)] — Perbaikan Supabase PostgreSQL, Autentikasi & Isolasi Mode Demo
 > Arsip lengkap: [`docs/changelogs/2026-12-08-production-auth-supabase-demo-hotfix.md`](docs/changelogs/2026-12-08-production-auth-supabase-demo-hotfix.md)  
 > Laporan Audit Pra-Commit: [`docs/audits/2026-12-08-production-hotfix-audit.md`](docs/audits/2026-12-08-production-hotfix-audit.md)

@@ -148,8 +148,8 @@ export default function AboutPage() {
               </h4>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
                 {language === 'id'
-                  ? 'Kami merancang FoCient agar tugas tersimpan seketika di perangkat Anda dengan keamanan tinggi dan pencadangan otomatis—tanpa jeda yang mengganggu fokus.'
-                  : 'We built FoCient so your tasks save instantly on your device with strong security and automatic cloud backup—no waiting or interruptions while you focus.'}
+                  ? 'Kami merancang FoCient agar tugas tersimpan seketika di perangkat Anda dengan keamanan tinggi dan pencadangan otomatis, tanpa jeda yang mengganggu fokus.'
+                  : 'We built FoCient so your tasks save instantly on your device with strong security and automatic cloud backup, with no waiting or interruptions while you focus.'}
               </p>
             </div>
           </div>
@@ -167,8 +167,8 @@ export default function AboutPage() {
               </h4>
               <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
                 {language === 'id'
-                  ? 'Setiap halaman—Rencana Hari Ini, Daftar Tugas, Refleksi, dan Pengaturan—memiliki alamat yang jelas agar mudah ditandai, dibuka kembali, dan dinavigasi dengan lancar.'
-                  : 'Every view—Today’s Plan, Task List, Insights, and Settings—has its own clear page so you can bookmark, switch tabs, and pick up right where you left off.'}
+                  ? 'Setiap halaman, mulai dari Rencana Hari Ini, Daftar Tugas, Refleksi, hingga Pengaturan, memiliki alamat yang jelas agar mudah ditandai, dibuka kembali, dan dinavigasi dengan lancar.'
+                  : 'Every view, including Today’s Plan, Task List, Insights, and Settings, has its own clear page so you can bookmark, switch tabs, and pick up right where you left off.'}
               </p>
             </div>
           </div>

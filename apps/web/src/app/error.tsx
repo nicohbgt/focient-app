@@ -41,7 +41,7 @@ export default function AppError({
         <p className="text-sm text-slate-500 font-normal leading-relaxed mb-8">
           {isId
             ? 'Halaman ini mengalami kendala tak terduga. Jangan khawatir, jadwal dan tugas Anda tetap aman. Silakan coba muat ulang tampilan ini.'
-            : 'This page ran into an unexpected issue. Do not worry—your schedule and tasks remain safe. Please try refreshing this view.'}
+            : 'This page ran into an unexpected issue. Do not worry, your schedule and tasks remain safe. Please try refreshing this view.'}
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
           <button

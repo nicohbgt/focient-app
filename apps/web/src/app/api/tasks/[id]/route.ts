@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { prisma, TaskPriority, TaskStatus, type Prisma, type Task } from '@focient/database';
+import { prisma, ensureDatabaseSchema, TaskPriority, TaskStatus, type Prisma, type Task } from '@focient/database';
 import {
   extractTokenFromRequest,
   verifySession,
   updateTaskInLocalDb,
   deleteTaskFromLocalDb,
   isDbAvailable,
+  withDbTimeout,
   handleDbError,
 } from '@/lib/auth-server';
 import { clampString, validateOriginForMutation } from '@/lib/security';
@@ -32,9 +33,13 @@ export async function GET(
 
     let task: Task | null = null;
     try {
-      task = await prisma.task.findFirst({
-        where: { id, userId: user.id },
-      });
+      await ensureDatabaseSchema();
+      task = await withDbTimeout(
+        prisma.task.findFirst({
+          where: { id, userId: user.id },
+        }),
+        10000
+      );
     } catch (err) {
       handleDbError(err);
       if (process.env.NODE_ENV === 'production') {
@@ -216,17 +221,21 @@ export async function PUT(
     // Attempt PostgreSQL update first in production
     if (isDbAvailable()) {
       try {
-        await prisma.task.updateMany({
-          where: { id, userId: user.id },
-          data: {
-            ...patch,
-            ...(patch.status === 'COMPLETED'
-              ? { completedAt: new Date() }
-              : patch.status !== undefined
-                ? { completedAt: null }
-                : {}),
-          },
-        });
+        await ensureDatabaseSchema();
+        await withDbTimeout(
+          prisma.task.updateMany({
+            where: { id, userId: user.id },
+            data: {
+              ...patch,
+              ...(patch.status === 'COMPLETED'
+                ? { completedAt: new Date() }
+                : patch.status !== undefined
+                  ? { completedAt: null }
+                  : {}),
+            },
+          }),
+          10000
+        );
       } catch (dbErr) {
         handleDbError(dbErr);
         if (process.env.NODE_ENV === 'production') {
@@ -275,9 +284,13 @@ export async function DELETE(
 
     if (isDbAvailable()) {
       try {
-        await prisma.task.deleteMany({
-          where: { id, userId: user.id },
-        });
+        await ensureDatabaseSchema();
+        await withDbTimeout(
+          prisma.task.deleteMany({
+            where: { id, userId: user.id },
+          }),
+          10000
+        );
       } catch (dbErr) {
         handleDbError(dbErr);
         if (process.env.NODE_ENV === 'production') {

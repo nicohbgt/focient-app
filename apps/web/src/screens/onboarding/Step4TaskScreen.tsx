@@ -1,7 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useFocient, MobileTask, FocusType, RecurrencePattern, resolveCategoryFocusType } from '../../state/focient-store';
+import {
+  useFocient,
+  MobileTask,
+  FocusType,
+  RecurrencePattern,
+  resolveCategoryFocusType,
+  resolveCategoryScheduleWindow,
+} from '../../state/focient-store';
 import { ArrowLeftIcon, ArrowRightIcon, PlusIcon, TrashIcon, ClockIcon, RepeatIcon, MoonIcon } from '../../components/icons';
 import {
   formatCurrentDate,
@@ -251,6 +258,22 @@ export const Step4TaskScreen: React.FC = () => {
                 );
               })}
             </div>
+            {selectedCategory && (() => {
+              const chosenCat = categories.find((c) => c.name === selectedCategory);
+              if (!chosenCat) return null;
+              const isOutside = resolveCategoryScheduleWindow(chosenCat) === 'outside_active_hours';
+              return (
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {isOutside
+                    ? language === 'id'
+                      ? 'Zona waktu kategori: Di Luar Jam Aktif (tidak dihitung sebagai lembur).'
+                      : 'Category time zone: Outside Active Hours (does not count as overtime).'
+                    : language === 'id'
+                    ? 'Zona waktu kategori: Di Dalam Jam Aktif (dikerjakan di luar jam aktif akan terhitung lembur).'
+                    : 'Category time zone: Inside Active Hours (working outside active hours counts as overtime).'}
+                </p>
+              );
+            })()}
           </div>
 
           {/* Duration Chips (10, 15, 30, 45, 50, 60, custom) */}

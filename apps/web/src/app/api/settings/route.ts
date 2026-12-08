@@ -58,7 +58,7 @@ export async function GET(request: Request) {
       );
     }
 
-    // 1. Try PostgreSQL first with resilient timeout (5000ms for remote pooler)
+    // 1. Try PostgreSQL first with resilient timeout (10000ms for remote pooler)
     let dbUser: SettingsUserSource | null = await safePrismaQuery(
       () =>
         prisma.user.findUnique({
@@ -66,7 +66,7 @@ export async function GET(request: Request) {
           include: { notificationPreference: true, categories: true },
         }),
       () => null,
-      5000
+      10000
     );
 
     const localUser = findLocalUserById(user.id);

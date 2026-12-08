@@ -8,7 +8,13 @@ import {
   type LocalUserRecord,
 } from '../../../../lib/auth-server';
 
-type CategoryLike = Partial<Category> & { id: string; name: string; colorHex?: string; isDefault?: boolean };
+type CategoryLike = Partial<Category> & {
+  id: string;
+  name: string;
+  colorHex?: string;
+  scheduleWindow?: string;
+  isDefault?: boolean;
+};
 interface FullUserSource {
   id: string;
   name?: string | null;
@@ -130,6 +136,8 @@ export async function GET(request: Request) {
             id: c.id,
             name: c.name,
             colorToken: c.colorToken || c.colorHex,
+            scheduleWindow:
+              c.scheduleWindow === 'outside_active_hours' ? 'outside_active_hours' : 'active_hours',
             isDefault: c.isDefault,
           }))
         : getCategoriesFromLocalDb(user.id),

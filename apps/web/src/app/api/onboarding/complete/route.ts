@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma, type User } from '@focient/database';
+import { prisma, ensureDatabaseSchema, type User } from '@focient/database';
 import { validateOriginForMutation } from '../../../../lib/security';
 import {
   extractTokenFromRequest,
@@ -9,14 +9,22 @@ import {
   saveCategoriesToLocalDb,
   getCategoriesFromLocalDb,
   resolveCategoryFocusTypeByName,
+  resolveCategoryScheduleWindowByName,
   isDbAvailable,
   withDbTimeout,
   handleDbError,
+  type CategoryScheduleWindowValue,
 } from '../../../../lib/auth-server';
 
 type SelectedCategoryInput =
   | string
-  | { name: string; colorHex?: string; focusType?: string; isDefault?: boolean };
+  | {
+      name: string;
+      colorHex?: string;
+      focusType?: string;
+      scheduleWindow?: CategoryScheduleWindowValue;
+      isDefault?: boolean;
+    };
 
 function resolveCategoryColorHex(item: SelectedCategoryInput, catName: string): string {
   if (typeof item === 'object' && item.colorHex) return item.colorHex;
@@ -83,6 +91,7 @@ export async function POST(request: Request) {
     let updatedDbUser: User | null = null;
     if (isDbAvailable()) {
       try {
+        await ensureDatabaseSchema();
         updatedDbUser = await withDbTimeout(
           prisma.user.update({
             where: { id: user.id },
@@ -101,7 +110,7 @@ export async function POST(request: Request) {
               isOnboardingCompleted: true,
             },
           }),
-          4000
+          10000
         );
 
         // 2. Persist initial user categories scoped strictly to user.id in batch (avoids N+1 queries)
@@ -111,16 +120,22 @@ export async function POST(request: Request) {
               where: { userId: user.id },
               select: { name: true },
             }),
-            4000
+            10000
           );
           const existingNames = new Set(existingCats.map((c) => c.name));
           const toInsert = (selectedCategories as SelectedCategoryInput[])
             .map((item) => {
               const catName = typeof item === 'string' ? item : item.name;
+              const scheduleWindow =
+                typeof item === 'object' &&
+                (item.scheduleWindow === 'active_hours' || item.scheduleWindow === 'outside_active_hours')
+                  ? item.scheduleWindow
+                  : resolveCategoryScheduleWindowByName(catName);
               return {
                 userId: user.id,
                 name: catName,
                 colorToken: resolveCategoryColorHex(item, catName),
+                scheduleWindow,
                 isDefault:
                   typeof item === 'object' && item.isDefault !== undefined ? item.isDefault : true,
               };
@@ -130,7 +145,7 @@ export async function POST(request: Request) {
           if (toInsert.length > 0) {
             await withDbTimeout(
               prisma.category.createMany({ data: toInsert }),
-              4000
+              10000
             );
           }
         }
@@ -155,7 +170,7 @@ export async function POST(request: Request) {
               status: 'LIGHT',
             },
           }),
-          4000
+          10000
         );
       } catch (dbErr) {
         handleDbError(dbErr);
@@ -190,10 +205,16 @@ export async function POST(request: Request) {
           typeof item === 'object' && item.focusType
             ? item.focusType
             : resolveCategoryFocusTypeByName(catName);
+        const scheduleWindow =
+          typeof item === 'object' &&
+          (item.scheduleWindow === 'active_hours' || item.scheduleWindow === 'outside_active_hours')
+            ? item.scheduleWindow
+            : resolveCategoryScheduleWindowByName(catName);
         return {
           name: catName,
           colorHex,
           focusType,
+          scheduleWindow,
           isDefault: typeof item === 'object' && item.isDefault !== undefined ? item.isDefault : true,
         };
       });

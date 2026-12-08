@@ -26,8 +26,8 @@ export const MarketingFooter: React.FC = () => {
             </Link>
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
               {language === 'id'
-                ? 'Perencana fokus harian yang tenang dengan 3 prioritas utama, batas jam kerja sehat, dan penyesuaian jadwal tanpa rasa bersalah—dirancang untuk kejernihan dan ketenangan pikiran.'
-                : 'A calm daily focus planner built around Top 3 priorities, healthy daily work limits, and guilt-free rescheduling—designed for clarity and peace of mind.'}
+                ? 'Perencana fokus harian yang tenang dengan 3 prioritas utama, batas jam kerja sehat, dan penyesuaian jadwal tanpa rasa bersalah, dirancang untuk kejernihan dan ketenangan pikiran.'
+                : 'A calm daily focus planner built around Top 3 priorities, healthy daily work limits, and guilt-free rescheduling, designed for clarity and peace of mind.'}
             </p>
           </div>
 

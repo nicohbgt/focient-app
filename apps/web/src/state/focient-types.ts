@@ -7,6 +7,7 @@ export type TaskStatus = 'todo' | 'inProgress' | 'completed';
 export type TaskPriority = 'top3' | 'normal' | 'low';
 export type EnergyLevel = 'low' | 'medium' | 'high';
 export type FocusType = 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus';
+export type CategoryScheduleWindow = 'active_hours' | 'outside_active_hours';
 export type RecurrencePattern = 'daily' | 'weekdays' | 'weekly' | 'custom';
 export type NotificationCategory = 'task' | 'workload' | 'summary' | 'rest';
 
@@ -37,6 +38,7 @@ export interface WorkspaceCategory {
   name: string;
   colorHex: string;
   focusType?: FocusType;
+  scheduleWindow?: CategoryScheduleWindow;
   isDefault?: boolean;
 }
 
@@ -264,7 +266,8 @@ export interface FocientContextType {
     durationMinutes: number,
     focusType?: FocusType | null,
     targetDateStr?: string,
-    restMinutes?: number
+    restMinutes?: number,
+    scheduleWindow?: CategoryScheduleWindow
   ) => string;
   keepCurrentSchedule: () => void;
   scheduleBacklogTask: (id: string, targetTime: string) => void;
@@ -343,6 +346,17 @@ export interface FocientContextType {
   isLiveDbSync: boolean;
   refreshTasksFromDb: () => Promise<void>;
   allocatedMinutes: number;
+  dailyCapacityMetrics: {
+    capacityMinutes: number;
+    activeCategoryMinutes: number;
+    outsideCategoryMinutes: number;
+    overtimeMinutes: number;
+    overtimeTaskCount: number;
+    effectivePercentage: number;
+    isOverCapacity: boolean;
+    hasOvertime: boolean;
+    flexibleGapMinutes: number;
+  };
 
   // Settings & Real Database Preferences
   notificationPrefs: NotificationPrefsState;

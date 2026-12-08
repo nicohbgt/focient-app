@@ -106,6 +106,11 @@ export const SCHEMA_COLUMN_REQUIREMENTS: readonly SchemaColumnRequirement[] = [
     column: 'recurrenceDays',
     ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrenceDays" TEXT`,
   },
+  {
+    table: 'categories',
+    column: 'scheduleWindow',
+    ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "scheduleWindow" TEXT NOT NULL DEFAULT 'active_hours'`,
+  },
 ] as const;
 
 export const SCHEMA_SELF_HEAL_STATEMENTS = SCHEMA_COLUMN_REQUIREMENTS.map((req) => req.ddl);
@@ -138,7 +143,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
       const existingRows = await prisma.$queryRawUnsafe<
         Array<{ table_name: string; column_name: string }>
       >(
-        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('users', 'notification_preferences', 'tasks')`
+        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('users', 'notification_preferences', 'tasks', 'categories')`
       );
       const existingSet = new Set(
         existingRows.map((row) => `${row.table_name}.${row.column_name}`)

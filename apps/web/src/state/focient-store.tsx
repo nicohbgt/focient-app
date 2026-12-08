@@ -17,8 +17,10 @@ import {
   isValidTime24,
   normalizeTime24Input,
   normalizeToISODate,
+  parseDateString,
   parseTime24ToMinutes,
 } from '../lib/date-utils';
+import { calculateDailyCapacityMetrics } from '../lib/capacity-calculator';
 import {
   AutoScheduleProposalItem,
   suggestOptimalSlotForTask,
@@ -55,6 +57,7 @@ import type {
   AuthView,
   BacklogTaskItem,
   CategoryBudgetItem,
+  CategoryScheduleWindow,
   DailyWorkloadItem,
   DevicePreviewMode,
   DraftContextState,
@@ -79,6 +82,7 @@ import {
   kSampleTasks,
   resolveCategoryFocusType,
   resolveCategoryFocusTypeByName,
+  resolveCategoryScheduleWindow,
 } from './focient-defaults';
 import { resolveDocumentTitle } from './focient-title';
 
@@ -88,6 +92,7 @@ interface RawCategoryPayload {
   colorToken?: string;
   colorHex?: string;
   focusType?: FocusType;
+  scheduleWindow?: CategoryScheduleWindow;
   isDefault?: boolean;
 }
 
@@ -118,6 +123,7 @@ function mapRawCategories(list: RawCategoryPayload[]): WorkspaceCategory[] {
     name: c.name,
     colorHex: c.colorToken || c.colorHex || '#0284C7',
     focusType: resolveCategoryFocusType(c),
+    scheduleWindow: resolveCategoryScheduleWindow(c),
     isDefault: Boolean(c.isDefault),
   }));
 }
@@ -645,7 +651,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   const [backlogTasks, setBacklogTasks] = useState<BacklogTaskItem[]>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const stored = window.localStorage.getItem('focient_web_backlog');
+        const savedUser = authClient.getUser();
+        const key = savedUser?.id ? `focient_web_backlog_${savedUser.id}` : null;
+        const stored = key ? window.localStorage.getItem(key) : null;
         if (stored) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed)) return parsed;
@@ -813,13 +821,36 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   const [dbSyncStatus, setDbSyncStatus] = useState<'connected' | 'syncing' | 'offline'>('connected');
   const isLiveDbSync = dbSyncStatus === 'connected' || dbSyncStatus === 'syncing';
 
-  // Calculate live allocated minutes across today's active tasks
-  const allocatedMinutes = useMemo(() => {
+  // Calculate live capacity & overtime metrics across today's active tasks (respecting Active vs Outside-Active categories)
+  const dailyCapacityMetrics = useMemo(() => {
     const today = new Date();
-    return tasks
-      .filter((t) => !t.isBacklog && t.status !== 'completed' && isTaskOnDate(t.dateDisplay, today, t))
-      .reduce((sum, t) => sum + (t.durationMinutes || 0), 0);
-  }, [tasks]);
+    const todayTasks = tasks.filter(
+      (t) => !t.isBacklog && t.status !== 'completed' && isTaskOnDate(t.dateDisplay, today, t)
+    );
+    return calculateDailyCapacityMetrics(todayTasks, categories, {
+      workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
+      workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+      quietHourStart: quietHourStart || user?.quietHourStart || '',
+      quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
+      quietHourEnabled,
+    });
+  }, [
+    tasks,
+    categories,
+    user?.workHourStart,
+    user?.startWorkTime,
+    user?.workHourEnd,
+    user?.endWorkTime,
+    user?.quietHourStart,
+    user?.quietHourEnd,
+    startHour,
+    endHour,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
+  ]);
+
+  const allocatedMinutes = dailyCapacityMetrics.activeCategoryMinutes;
 
   // Dynamically compute categoryBudgets based on real user categories and active tasks for today
   useEffect(() => {
@@ -852,7 +883,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     setCategoryBudgets(computedBudgets);
   }, [tasks, categories, user?.workHourStart, user?.workHourEnd]);
 
-  // Memoized unified backlog tasks combining tasks with isBacklog: true and any standalone backlog items
+  // Memoized unified backlog tasks combining active tasks with isBacklog: true and standalone backlog items
+  // Never re-include any item whose ID already exists in `tasks` (prevents completed/scheduled tasks from showing as ghost badges)
   const allBacklogTasks = useMemo(() => {
     const fromTasks: BacklogTaskItem[] = tasks
       .filter((t) => t.isBacklog && t.status !== 'completed')
@@ -865,8 +897,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         focusType: t.focusType,
         restMinutes: t.restMinutes,
       }));
-    const taskIds = new Set(fromTasks.map((t) => t.id));
-    const extra = backlogTasks.filter((b) => !taskIds.has(b.id));
+    const allKnownTaskIds = new Set(tasks.map((t) => t.id));
+    const extra = backlogTasks.filter((b) => !allKnownTaskIds.has(b.id));
     return [...fromTasks, ...extra];
   }, [tasks, backlogTasks]);
 
@@ -1059,7 +1091,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             isBacklog: Boolean(t.isBacklog),
           }));
 
-          const backlog = mapped.filter((t) => t.isBacklog);
+          const backlog = mapped.filter((t) => t.isBacklog && t.status !== 'completed');
           const mappedBacklogItems = backlog.map((t) => ({
             id: t.id,
             title: t.title,
@@ -1078,8 +1110,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           if (typeof window !== 'undefined') {
             const activeUserId = user?.id || authClient.getUser()?.id;
             const storageKey = activeUserId ? `focient_web_tasks_${activeUserId}` : 'focient_web_tasks';
+            const backlogKey = activeUserId ? `focient_web_backlog_${activeUserId}` : 'focient_web_backlog';
             window.localStorage.setItem(storageKey, JSON.stringify(mapped));
-            window.localStorage.setItem('focient_web_backlog', JSON.stringify(mappedBacklogItems));
+            window.localStorage.setItem(backlogKey, JSON.stringify(mappedBacklogItems));
+            // Clean up legacy unscoped backlog cache so it cannot leak across accounts
+            window.localStorage.removeItem('focient_web_backlog');
           }
           setDbSyncStatus('connected');
         } else {
@@ -2303,7 +2338,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const removeCategory = useCallback((id: string) => {
-    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setCategories((prev) => {
+      if (prev.length <= 1) return prev;
+      return prev.filter((c) => c.id !== id);
+    });
   }, []);
 
   const handleSetSelectedRhythm = useCallback((rhythm: string | null) => {
@@ -2814,13 +2852,29 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             },
             body: JSON.stringify(task),
           })
-            .then((res) => {
+            .then(async (res) => {
               if (!res.ok && res.status >= 400 && res.status !== 401) {
+                const errBody = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
                 setTasks((prev) => prev.filter((t) => t.id !== task.id));
+                if (activeUser?.id) {
+                  try {
+                    const stored = window.localStorage.getItem(`focient_web_tasks_${activeUser.id}`);
+                    if (stored) {
+                      const parsed = JSON.parse(stored) as MobileTask[];
+                      window.localStorage.setItem(
+                        `focient_web_tasks_${activeUser.id}`,
+                        JSON.stringify(parsed.filter((t) => t.id !== task.id))
+                      );
+                    }
+                  } catch (storageErr) {
+                    console.warn('[FocientStore] Failed to roll back local task cache:', storageErr);
+                  }
+                }
                 showToast(
-                  language === 'id'
-                    ? 'Tugas belum dapat disimpan. Silakan coba lagi.'
-                    : 'Task could not be saved. Please try again.',
+                  errBody?.message ||
+                    (language === 'id'
+                      ? 'Tugas belum dapat disimpan ke database. Silakan coba lagi.'
+                      : 'Task could not be saved to the database. Please try again.'),
                   'warning'
                 );
               }
@@ -3285,7 +3339,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       durationMinutes: number,
       focusType?: FocusType | null,
       targetDateStr?: string,
-      restMinutes?: number
+      restMinutes?: number,
+      scheduleWindow?: CategoryScheduleWindow
     ): string => {
       const targetISO = normalizeToISODate(targetDateStr || formatCurrentDate(new Date(), 'en'));
       const sameDayTasks = tasks.filter(
@@ -3297,6 +3352,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           durationMinutes: durationMinutes || 30,
           focusType: focusType || 'Medium',
           restMinutes: restMinutes ?? (restMinutesPerTask || user?.restTimePerTask || 10),
+          scheduleWindow,
         },
         sameDayTasks,
         {
@@ -3944,6 +4000,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   // Dynamic Badge Counts
   const badgeCounts = useMemo(() => {
     const today = new Date();
+    const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
     const todayActive = tasks.filter(
       (t) => !t.isBacklog && t.status !== 'completed' && isTaskOnDate(t.dateDisplay, today, t)
     ).length;
@@ -3951,7 +4008,16 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     // Strictly reflect today's active non-backlog tasks (0 when today has no remaining tasks)
     const todayPlanCount = todayActive;
 
-    const tasksCount = tasks.filter((t) => !t.isBacklog && t.status !== 'completed').length + allBacklogTasks.length;
+    // Count only truly active (non-completed, non-backlog) tasks scheduled for today or upcoming dates.
+    // Backlog ("Antrean Tugas") belongs to Today's Plan and is intentionally excluded from the Task List badge.
+    const activeUpcomingScheduled = tasks.filter((t) => {
+      if (t.isBacklog || t.status === 'completed') return false;
+      if (t.isRecurring) return true;
+      const parsedDate = parseDateString(t.dateDisplay);
+      if (!parsedDate) return false;
+      return parsedDate.getTime() >= todayMidnight;
+    }).length;
+    const tasksCount = activeUpcomingScheduled;
     const rescheduleCount = rebalanceProposal && !rescheduleAlertResolved && !rescheduleAlertDismissed ? 1 : 0;
     const insightsCount = weeklyWorkloads.filter((w) => w.percentage > 90).length;
     return {
@@ -3961,7 +4027,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       insights: insightsCount,
       notifications: unreadNotificationCount,
     };
-  }, [tasks, selectedCalendarDay, backlogTasks.length, rebalanceProposal, rescheduleAlertResolved, rescheduleAlertDismissed, weeklyWorkloads, unreadNotificationCount]);
+  }, [tasks, rebalanceProposal, rescheduleAlertResolved, rescheduleAlertDismissed, weeklyWorkloads, unreadNotificationCount]);
 
   // Display Preferences & Theme Engine (Zero-Neon Calm Light / Dark / System)
   const [themeMode, setThemeModeState] = useState<'light' | 'dark' | 'system'>(() => {
@@ -4300,6 +4366,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       isLiveDbSync,
       refreshTasksFromDb,
       allocatedMinutes,
+      dailyCapacityMetrics,
 
       // Settings & Real Database Preferences
       notificationPrefs,
@@ -4391,6 +4458,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       dbSyncStatus,
       isLiveDbSync,
       allocatedMinutes,
+      dailyCapacityMetrics,
       notificationPrefs,
       notifications,
       isNotificationPanelOpen,

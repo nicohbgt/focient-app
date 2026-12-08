@@ -1,17 +1,27 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@focient/database';
+import { prisma, ensureDatabaseSchema } from '@focient/database';
 import {
   extractTokenFromRequest,
   verifySession,
   saveCategoriesToLocalDb,
   getCategoriesFromLocalDb,
+  updateCategoryInLocalDb,
   deleteCategoryFromLocalDb,
-  findLocalUserById,
   resolveCategoryFocusTypeByName,
+  resolveCategoryScheduleWindowByName,
+  isDbAvailable,
+  withDbTimeout,
+  type CategoryScheduleWindowValue,
 } from '@/lib/auth-server';
 import { clampString, validateOriginForMutation } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
+
+function normalizeScheduleWindow(raw: unknown, fallbackName?: string): CategoryScheduleWindowValue {
+  if (raw === 'outside_active_hours') return 'outside_active_hours';
+  if (raw === 'active_hours') return 'active_hours';
+  return resolveCategoryScheduleWindowByName(fallbackName);
+}
 
 export async function GET(request: Request) {
   try {
@@ -32,23 +42,29 @@ export async function GET(request: Request) {
     }
 
     // 1. Try PostgreSQL first
-    try {
-      const categories = await prisma.category.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: 'asc' },
-      });
-      if (categories && (categories.length > 0 || process.env.NODE_ENV === 'production')) {
-        return NextResponse.json(categories);
-      }
-    } catch (dbErr) {
-      if (process.env.NODE_ENV === 'production') {
-        console.error('GET /api/categories DB error:', dbErr);
-        return NextResponse.json(
-          { error: 'ServiceUnavailable', message: 'Database sementara tidak dapat dijangkau.' },
-          { status: 503 }
+    if (isDbAvailable()) {
+      try {
+        await ensureDatabaseSchema();
+        const categories = await withDbTimeout(
+          prisma.category.findMany({
+            where: { userId: user.id },
+            orderBy: { createdAt: 'asc' },
+          }),
+          10000
         );
+        if (categories && (categories.length > 0 || process.env.NODE_ENV === 'production')) {
+          return NextResponse.json(categories);
+        }
+      } catch (dbErr) {
+        if (process.env.NODE_ENV === 'production') {
+          console.error('GET /api/categories DB error:', dbErr);
+          return NextResponse.json(
+            { error: 'ServiceUnavailable', message: 'Database sementara tidak dapat dijangkau.' },
+            { status: 503 }
+          );
+        }
+        // PostgreSQL is offline in dev/local fallback
       }
-      // PostgreSQL is offline in dev/local fallback
     }
 
     // 2. Fall back to local persistent store
@@ -90,13 +106,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Nama kategori wajib diisi (maks. 64 karakter).' }, { status: 400 });
     }
 
-    const rawColor = typeof (body?.colorHex || body?.colorToken) === 'string' ? (body.colorHex || body.colorToken).trim() : '';
+    const rawColor =
+      typeof (body?.colorHex || body?.colorToken) === 'string'
+        ? (body.colorHex || body.colorToken).trim()
+        : '';
     const safeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '#0284C7';
     const allowedFocus = new Set(['High', 'Medium', 'Low']);
     const safeFocus =
       typeof body?.focusType === 'string' && allowedFocus.has(body.focusType)
         ? body.focusType
         : resolveCategoryFocusTypeByName(safeName);
+    const safeScheduleWindow = normalizeScheduleWindow(body?.scheduleWindow, safeName);
 
     const catData = {
       id:
@@ -106,6 +126,7 @@ export async function POST(request: Request) {
       name: safeName,
       colorHex: safeColor,
       focusType: safeFocus,
+      scheduleWindow: safeScheduleWindow,
       isDefault: Boolean(body?.isDefault),
     };
 
@@ -113,27 +134,119 @@ export async function POST(request: Request) {
     saveCategoriesToLocalDb(user.id, [catData]);
 
     // Also attempt PostgreSQL write
-    try {
-      const created = await prisma.category.create({
-        data: {
-          id: catData.id,
-          userId: user.id,
-          name: catData.name,
-          colorToken: catData.colorHex,
-          isDefault: catData.isDefault,
-        },
-      });
-      return NextResponse.json(created, { status: 201 });
-    } catch (dbErr) {
-      if (process.env.NODE_ENV === 'production') {
-        console.error('POST /api/categories DB error:', dbErr);
-        return NextResponse.json({ error: 'Gagal menyimpan kategori ke database.' }, { status: 500 });
+    if (isDbAvailable()) {
+      try {
+        await ensureDatabaseSchema();
+        const created = await withDbTimeout(
+          prisma.category.create({
+            data: {
+              id: catData.id,
+              userId: user.id,
+              name: catData.name,
+              colorToken: catData.colorHex,
+              scheduleWindow: catData.scheduleWindow,
+              isDefault: catData.isDefault,
+            },
+          }),
+          10000
+        );
+        return NextResponse.json(created, { status: 201 });
+      } catch (dbErr) {
+        if (process.env.NODE_ENV === 'production') {
+          console.error('POST /api/categories DB error:', dbErr);
+          return NextResponse.json({ error: 'Gagal menyimpan kategori ke database.' }, { status: 500 });
+        }
+        return NextResponse.json(catData, { status: 201 });
       }
-      return NextResponse.json(catData, { status: 201 });
     }
+
+    return NextResponse.json(catData, { status: 201 });
   } catch (error) {
     console.error('POST /api/categories error:', error);
     return NextResponse.json({ error: 'Gagal membuat kategori.' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const token = extractTokenFromRequest(request);
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { valid, user } = await verifySession(token);
+    if (!valid || !user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const id = typeof body?.id === 'string' ? body.id.trim() : '';
+    const name = typeof body?.name === 'string' ? clampString(body.name, 64) : '';
+    if (!id && !name) {
+      return NextResponse.json({ error: 'ID atau nama kategori wajib diisi.' }, { status: 400 });
+    }
+
+    const nextWindow: CategoryScheduleWindowValue | undefined =
+      body?.scheduleWindow === 'outside_active_hours' || body?.scheduleWindow === 'active_hours'
+        ? body.scheduleWindow
+        : undefined;
+
+    if (!nextWindow) {
+      return NextResponse.json(
+        { error: 'Mode waktu kategori harus active_hours atau outside_active_hours.' },
+        { status: 400 }
+      );
+    }
+
+    updateCategoryInLocalDb(user.id, id || name, { scheduleWindow: nextWindow });
+
+    if (isDbAvailable()) {
+      try {
+        await ensureDatabaseSchema();
+        const updated = await withDbTimeout(
+          prisma.category.updateMany({
+            where: id ? { id, userId: user.id } : { name, userId: user.id },
+            data: { scheduleWindow: nextWindow },
+          }),
+          10000
+        );
+        // If user toggled a default template category that was not yet inserted into DB, upsert it cleanly
+        if (updated.count === 0 && name) {
+          const rawColor =
+            typeof (body?.colorHex || body?.colorToken) === 'string'
+              ? (body.colorHex || body.colorToken).trim()
+              : '';
+          const safeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '#0284C7';
+          await withDbTimeout(
+            prisma.category.create({
+              data: {
+                ...(id && /^[a-zA-Z0-9_-]{3,64}$/.test(id) ? { id } : {}),
+                userId: user.id,
+                name,
+                colorToken: safeColor,
+                scheduleWindow: nextWindow,
+                isDefault: Boolean(body?.isDefault),
+              },
+            }),
+            10000
+          );
+        }
+      } catch (dbErr) {
+        if (process.env.NODE_ENV === 'production') {
+          console.error('PATCH /api/categories DB error:', dbErr);
+          return NextResponse.json({ error: 'Gagal memperbarui kategori di database.' }, { status: 500 });
+        }
+      }
+    }
+
+    return NextResponse.json({ success: true, id: id || name, scheduleWindow: nextWindow });
+  } catch (error) {
+    console.error('PATCH /api/categories error:', error);
+    return NextResponse.json({ error: 'Gagal memperbarui kategori.' }, { status: 500 });
   }
 }
 
@@ -163,14 +276,20 @@ export async function DELETE(request: Request) {
     deleteCategoryFromLocalDb(user.id, id);
 
     // PostgreSQL delete
-    try {
-      await prisma.category.deleteMany({
-        where: { id, userId: user.id },
-      });
-    } catch (dbErr) {
-      if (process.env.NODE_ENV === 'production') {
-        console.error('DELETE /api/categories DB error:', dbErr);
-        return NextResponse.json({ error: 'Gagal menghapus kategori dari database.' }, { status: 500 });
+    if (isDbAvailable()) {
+      try {
+        await ensureDatabaseSchema();
+        await withDbTimeout(
+          prisma.category.deleteMany({
+            where: { id, userId: user.id },
+          }),
+          10000
+        );
+      } catch (dbErr) {
+        if (process.env.NODE_ENV === 'production') {
+          console.error('DELETE /api/categories DB error:', dbErr);
+          return NextResponse.json({ error: 'Gagal menghapus kategori dari database.' }, { status: 500 });
+        }
       }
     }
 

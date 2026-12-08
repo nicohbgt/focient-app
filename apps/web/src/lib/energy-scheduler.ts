@@ -79,6 +79,8 @@ export interface EnergyScheduleOptions {
   quietHourEnabled?: boolean;
   defaultRestMinutes?: number;
   language?: 'id' | 'en';
+  /** Optional map of lowercased category name -> 'active_hours' | 'outside_active_hours'. */
+  categoryWindows?: Record<string, 'active_hours' | 'outside_active_hours'>;
 }
 
 export interface AutoScheduleProposalItem {
@@ -376,8 +378,9 @@ export function computeEnergyAlignmentScore(
       }
     }
 
-    // Check Work Hours boundaries (startHour .. endHour)
-    if (cur.startMin < workStart || cur.startMin + cur.duration > workEnd) {
+    // Check Work Hours boundaries (startHour .. endHour) — skip penalty for outside_active_hours categories
+    const catWindow = options.categoryWindows?.[cur.task.categoryName?.trim().toLowerCase() || ''];
+    if (catWindow !== 'outside_active_hours' && (cur.startMin < workStart || cur.startMin + cur.duration > workEnd)) {
       outsideWorkHoursCount++;
     }
 
@@ -774,6 +777,7 @@ export function suggestOptimalSlotForTask(
     durationMinutes: number;
     focusType?: 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus' | null;
     restMinutes?: number;
+    scheduleWindow?: 'active_hours' | 'outside_active_hours';
   },
   existingSameDayTasks: SchedulableTaskInput[],
   options: EnergyScheduleOptions
@@ -803,7 +807,16 @@ export function suggestOptimalSlotForTask(
   const isLow = ft === 'Low' || ft === 'Light';
 
   const ranges: Array<[number, number]> = [];
-  if (isHigh) {
+  if (candidate.scheduleWindow === 'outside_active_hours') {
+    // Prefer the flexible zone between Active Hours and Quiet Hours (evening after work, then morning before work)
+    if (workEnd + 5 < 23 * 60 + 45) {
+      ranges.push([workEnd, 23 * 60 + 45]);
+    }
+    if (workStart > 6 * 60 + duration) {
+      ranges.push([6 * 60, workStart]);
+    }
+    ranges.push([workStart, workEnd]);
+  } else if (isHigh) {
     ranges.push([profile.peakStartMin, profile.peakEndMin]);
     ranges.push([workStart, workEnd]);
   } else if (isLow) {

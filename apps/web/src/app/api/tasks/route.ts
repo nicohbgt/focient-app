@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma, TaskPriority, type Task } from '@focient/database';
+import { prisma, ensureDatabaseSchema, TaskPriority, type Task } from '@focient/database';
 import {
   isValidTime24,
   normalizeToISODate,
@@ -76,13 +76,14 @@ export async function GET(request: Request) {
     // 1. Try PostgreSQL first
     if (isDbAvailable()) {
       try {
+        await ensureDatabaseSchema();
         const tasks = await withDbTimeout(
           prisma.task.findMany({
             where: { userId: user.id },
             orderBy: [{ scheduledStart: 'asc' }, { createdAt: 'desc' }],
             take: 200,
           }),
-          5000
+          10000
         );
 
         if (tasks.length > 0 || process.env.NODE_ENV === 'production') {
@@ -232,12 +233,13 @@ export async function POST(request: Request) {
       const candidateCategoryId = body.categoryId.trim();
       if (isDbAvailable()) {
         try {
+          await ensureDatabaseSchema();
           const ownedCategory = await withDbTimeout(
             prisma.category.findFirst({
               where: { id: candidateCategoryId, userId: user.id },
               select: { id: true },
             }),
-            3000
+            10000
           );
           if (!ownedCategory) {
             return NextResponse.json(
@@ -288,31 +290,41 @@ export async function POST(request: Request) {
     // Persist to PostgreSQL when available
     if (isDbAvailable()) {
       try {
+        await ensureDatabaseSchema();
         // Enforce Top-3 daily quota (max 3 active TOP_3 tasks per date)
         if (safePriority === 'TOP_3' && !taskPayload.isBacklog) {
           if (typeof body.swapWithTaskId === 'string' && body.swapWithTaskId.trim()) {
-            await prisma.task.updateMany({
-              where: { id: body.swapWithTaskId.trim(), userId: user.id, priority: TaskPriority.TOP_3 },
-              data: { priority: TaskPriority.REGULAR },
-            });
+            await withDbTimeout(
+              prisma.task.updateMany({
+                where: { id: body.swapWithTaskId.trim(), userId: user.id, priority: TaskPriority.TOP_3 },
+                data: { priority: TaskPriority.REGULAR },
+              }),
+              10000
+            );
           } else {
-            const activeTop3 = await prisma.task.findMany({
-              where: {
-                userId: user.id,
-                dateDisplay: normalizedDate,
-                priority: TaskPriority.TOP_3,
-                isBacklog: false,
-                status: { not: 'COMPLETED' },
-              },
-              orderBy: { createdAt: 'asc' },
-              select: { id: true },
-            });
+            const activeTop3 = await withDbTimeout(
+              prisma.task.findMany({
+                where: {
+                  userId: user.id,
+                  dateDisplay: normalizedDate,
+                  priority: TaskPriority.TOP_3,
+                  isBacklog: false,
+                  status: { not: 'COMPLETED' },
+                },
+                orderBy: { createdAt: 'asc' },
+                select: { id: true },
+              }),
+              10000
+            );
             if (activeTop3.length >= 3) {
               const demoteIds = activeTop3.slice(0, activeTop3.length - 2).map((t) => t.id);
-              await prisma.task.updateMany({
-                where: { id: { in: demoteIds }, userId: user.id },
-                data: { priority: TaskPriority.REGULAR },
-              });
+              await withDbTimeout(
+                prisma.task.updateMany({
+                  where: { id: { in: demoteIds }, userId: user.id },
+                  data: { priority: TaskPriority.REGULAR },
+                }),
+                10000
+              );
             }
           }
         }
@@ -349,16 +361,20 @@ export async function POST(request: Request) {
               status: 'TODO',
             },
           }),
-          5000
+          10000
         );
 
         saveTaskToLocalDb(taskPayload);
         return NextResponse.json(newTask, { status: 201 });
       } catch (dbErr) {
         handleDbError(dbErr);
+        console.error('[POST /api/tasks] PostgreSQL create failed:', dbErr);
         if (process.env.NODE_ENV === 'production') {
           return NextResponse.json(
-            { error: 'DatabaseError', message: 'Gagal menyimpan tugas ke database.' },
+            {
+              error: 'DatabaseError',
+              message: 'Gagal menyimpan tugas ke database. Pastikan skema PostgreSQL sudah tersinkronisasi lalu coba lagi.',
+            },
             { status: 500 }
           );
         }
