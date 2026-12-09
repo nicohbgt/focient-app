@@ -33,6 +33,7 @@ export const TaskListScreen: React.FC = () => {
     selectedDateTitle,
     setSelectedTaskForDetail,
     startTask,
+    resumeTask,
     toggleTaskComplete,
     openAddTaskModal,
     safeNavigate,
@@ -375,6 +376,11 @@ export const TaskListScreen: React.FC = () => {
             {dayTasks.map((t, idx) => {
               const isCompleted = t.status === 'completed';
               const isInProgress = t.status === 'inProgress';
+              const isRunning = isInProgress && !t.isFocusPaused && Boolean(t.startedAt);
+              const isPausedOrSaved =
+                !isCompleted &&
+                ((isInProgress && (t.isFocusPaused || !t.startedAt)) ||
+                  Boolean(t.accumulatedFocusSeconds && t.accumulatedFocusSeconds > 0));
               const ev = isCompleted ? evaluateTaskExecution(t) : null;
               return (
                 <React.Fragment key={t.id}>
@@ -437,8 +443,16 @@ export const TaskListScreen: React.FC = () => {
                             </span>
                           )}
                           {isInProgress && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200">
-                              {language === 'id' ? 'Berjalan' : 'In Progress'}
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${
+                                isRunning
+                                  ? 'bg-teal-50 text-teal-700 border-teal-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {isRunning
+                                ? (language === 'id' ? 'Berjalan' : 'In Progress')
+                                : (language === 'id' ? 'Dijeda' : 'Paused')}
                             </span>
                           )}
                           {t.isRecurring && (
@@ -479,23 +493,40 @@ export const TaskListScreen: React.FC = () => {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (isInProgress) {
+                                if (isRunning) {
                                   toggleTaskComplete(t.id);
+                                } else if (isPausedOrSaved) {
+                                  resumeTask(t.id);
                                 } else {
                                   startTask(t.id);
                                 }
                               }}
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                                isInProgress
+                                isRunning
                                   ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                                  : isPausedOrSaved
+                                  ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
                                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
                               }`}
                             >
-                              {isInProgress ? (
+                              {isRunning ? (
                                 <>
-                                  <ActiveTaskElapsedText startedAt={t.startedAt} />
+                                  <ActiveTaskElapsedText
+                                    startedAt={t.startedAt}
+                                    accumulatedSeconds={t.accumulatedFocusSeconds}
+                                  />
                                   <span>•</span>
                                   <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
+                                </>
+                              ) : isPausedOrSaved ? (
+                                <>
+                                  <ActiveTaskElapsedText
+                                    startedAt={t.startedAt}
+                                    accumulatedSeconds={t.accumulatedFocusSeconds}
+                                    isPaused
+                                  />
+                                  <span>•</span>
+                                  <span>{language === 'id' ? 'Lanjutkan' : 'Resume'}</span>
                                 </>
                               ) : (
                                 <span>{language === 'id' ? 'Mulai' : 'Start'}</span>

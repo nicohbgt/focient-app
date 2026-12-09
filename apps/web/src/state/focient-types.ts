@@ -69,6 +69,10 @@ export interface MobileTask {
   startedAt?: string;
   completedAt?: string;
   actualDurationMinutes?: number;
+  /** Accumulated focus seconds preserved across pause/resume cycles (never reset on pause). */
+  accumulatedFocusSeconds?: number;
+  /** True when this task's active focus session is paused (can be resumed without restarting). */
+  isFocusPaused?: boolean;
   /** Number of times start time or date was adjusted (manual or auto-reschedule). */
   rescheduleCount?: number;
   lastRescheduledAt?: string;
@@ -278,6 +282,8 @@ export interface FocientContextType {
   removeTask: (id: string) => void;
   startTask: (id: string) => void;
   pauseTask: (id: string) => void;
+  resumeTask: (id: string) => void;
+  stopFocusSession: (id: string) => void;
   quickShiftTask: (id: string, mode: 'plus15m' | 'tomorrow') => boolean;
   updateTaskActualDuration: (id: string, actualMinutes: number) => void;
   toggleTaskComplete: (id: string, options?: { actualDurationMinutes?: number }) => void;

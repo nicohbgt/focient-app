@@ -64,6 +64,7 @@ export default function TaskDetailPage({
     removeTask,
     startTask,
     pauseTask,
+    resumeTask,
     quickShiftTask,
     toggleTaskComplete,
     updateTaskActualDuration,
@@ -578,14 +579,17 @@ export default function TaskDetailPage({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {!isCompleted ? (
-                    isInProgress ? (
+                    isInProgress && !task.isFocusPaused && task.startedAt ? (
                       <>
                         <button
                           type="button"
                           onClick={() => toggleTaskComplete(task.id)}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                         >
-                          <ActiveTaskElapsedText startedAt={task.startedAt} />
+                          <ActiveTaskElapsedText
+                            startedAt={task.startedAt}
+                            accumulatedSeconds={task.accumulatedFocusSeconds}
+                          />
                           <span>•</span>
                           <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
                         </button>
@@ -595,6 +599,29 @@ export default function TaskDetailPage({
                           className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold"
                         >
                           {language === 'id' ? 'Jeda Fokus' : 'Pause'}
+                        </button>
+                      </>
+                    ) : isInProgress || (task.accumulatedFocusSeconds && task.accumulatedFocusSeconds > 0) ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => resumeTask(task.id)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                        >
+                          <ActiveTaskElapsedText
+                            startedAt={task.startedAt}
+                            accumulatedSeconds={task.accumulatedFocusSeconds}
+                            isPaused
+                          />
+                          <span>•</span>
+                          <span>{language === 'id' ? 'Lanjutkan' : 'Resume'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleTaskComplete(task.id)}
+                          className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                        >
+                          {language === 'id' ? 'Selesai' : 'Finish'}
                         </button>
                       </>
                     ) : (

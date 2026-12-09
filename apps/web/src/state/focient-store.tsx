@@ -1122,6 +1122,31 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
+          // Preserve local accumulatedFocusSeconds / isFocusPaused across server refreshes
+          const localFocusStateById = new Map<string, { accumulatedFocusSeconds?: number; isFocusPaused?: boolean }>();
+          if (typeof window !== 'undefined') {
+            try {
+              const activeUserId = user?.id || authClient.getUser()?.id;
+              const storageKey = activeUserId ? `focient_web_tasks_${activeUserId}` : 'focient_web_tasks';
+              const cachedRaw = window.localStorage.getItem(storageKey);
+              if (cachedRaw) {
+                const cachedTasks = JSON.parse(cachedRaw) as MobileTask[];
+                if (Array.isArray(cachedTasks)) {
+                  for (const ct of cachedTasks) {
+                    if (ct?.id && (ct.accumulatedFocusSeconds || ct.isFocusPaused)) {
+                      localFocusStateById.set(ct.id, {
+                        accumulatedFocusSeconds: ct.accumulatedFocusSeconds,
+                        isFocusPaused: ct.isFocusPaused,
+                      });
+                    }
+                  }
+                }
+              }
+            } catch (err) {
+              console.warn('[focient-store] Could not read cached focus timer state:', err);
+            }
+          }
+
           const mapped: MobileTask[] = (data as RawTaskPayload[]).map((t) => {
             const rawStatus = String(t.status || '').toUpperCase();
             const parsedRecurrenceDays = Array.isArray(t.recurrenceDays)
@@ -1136,6 +1161,24 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
                   }
                 })()
               : undefined;
+            const resolvedStatus: MobileTask['status'] =
+              rawStatus === 'COMPLETED'
+                ? 'completed'
+                : rawStatus === 'IN_PROGRESS' || rawStatus === 'INPROGRESS'
+                ? 'inProgress'
+                : 'todo';
+            const localFocus = localFocusStateById.get(t.id);
+            const inferredPaused =
+              resolvedStatus === 'inProgress' && !t.startedAt
+                ? true
+                : Boolean(localFocus?.isFocusPaused && resolvedStatus === 'inProgress' && !t.startedAt);
+            const preservedAccumulatedSeconds =
+              resolvedStatus === 'completed'
+                ? undefined
+                : localFocus?.accumulatedFocusSeconds ??
+                  (inferredPaused && typeof t.actualDurationMinutes === 'number' && t.actualDurationMinutes > 0
+                    ? Math.round(t.actualDurationMinutes * 60)
+                    : undefined);
             return {
               id: t.id,
               title: t.title,
@@ -1143,12 +1186,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               durationMinutes: t.durationMinutes || 25,
               priority: (t.priority === 'TOP_3' || t.priority === 'top3') ? 'top3' : t.priority === 'LOW' ? 'low' : 'normal',
               energyLevel: t.energyLevel === 'HIGH' ? 'high' : t.energyLevel === 'LOW' ? 'low' : 'medium',
-              status:
-                rawStatus === 'COMPLETED'
-                  ? 'completed'
-                  : rawStatus === 'IN_PROGRESS' || rawStatus === 'INPROGRESS'
-                  ? 'inProgress'
-                  : 'todo',
+              status: resolvedStatus,
               categoryName: t.categoryName || 'Execution',
               categoryColor: t.categoryColor || '#0284C7',
               focusType: (t.focusType === 'Deep Focus' ? 'High' : t.focusType === 'Light' ? 'Low' : t.focusType || 'High') as FocusType,
@@ -1166,6 +1204,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               startedAt: t.startedAt || undefined,
               completedAt: t.completedAt || undefined,
               actualDurationMinutes: t.actualDurationMinutes ?? undefined,
+              accumulatedFocusSeconds: preservedAccumulatedSeconds,
+              isFocusPaused: inferredPaused || undefined,
               rescheduleCount: t.rescheduleCount ?? 0,
               lastRescheduledAt: t.lastRescheduledAt || undefined,
               linkedGroupId: t.linkedGroupId || undefined,
@@ -3389,22 +3429,54 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const lastTaskToggleTimeRef = useRef<Map<string, number>>(new Map());
 
+  const computeElapsedSecondsForTask = (task: MobileTask, nowMs: number = Date.now()): number => {
+    const baseSec = Math.max(0, Math.floor(task.accumulatedFocusSeconds || 0));
+    if (task.isFocusPaused || !task.startedAt) return baseSec;
+    const startedMs = new Date(task.startedAt).getTime();
+    if (Number.isNaN(startedMs) || nowMs < startedMs) return baseSec;
+    return baseSec + Math.floor((nowMs - startedMs) / 1000);
+  };
+
   const startTask = useCallback(
     (id: string) => {
       const target = tasks.find((t) => t.id === id);
       if (!target || target.status === 'completed') return;
-      if (target.status === 'inProgress') return;
-      const startedAtIso = new Date().toISOString();
-      // Single Active Focus rule: pause any other currently running task cleanly so elapsed tracking stays accurate
+      // Already actively running (not paused): no-op
+      if (target.status === 'inProgress' && !target.isFocusPaused && target.startedAt) return;
+
+      const nowMs = Date.now();
+      const startedAtIso = new Date(nowMs).toISOString();
+      const isResuming = Boolean(target.isFocusPaused || (target.accumulatedFocusSeconds && target.accumulatedFocusSeconds > 0));
+      const preservedTargetSeconds = Math.max(0, Math.floor(target.accumulatedFocusSeconds || 0));
+
+      // Single Active Focus rule: cleanly pause any other inProgress task while PRESERVING its elapsed seconds
       const otherActiveTasks = tasks.filter((t) => t.id !== id && t.status === 'inProgress');
+      const otherElapsedById = new Map<string, number>();
+      for (const other of otherActiveTasks) {
+        otherElapsedById.set(other.id, computeElapsedSecondsForTask(other, nowMs));
+      }
 
       setTasks((prev) => {
         const next = prev.map((t) => {
           if (t.id === id) {
-            return { ...t, status: 'inProgress' as const, startedAt: startedAtIso };
+            return {
+              ...t,
+              status: 'inProgress' as const,
+              isFocusPaused: false,
+              startedAt: startedAtIso,
+              accumulatedFocusSeconds: preservedTargetSeconds,
+            };
           }
           if (t.status === 'inProgress') {
-            return { ...t, status: 'todo' as const, startedAt: undefined };
+            const savedSec = otherElapsedById.get(t.id) ?? computeElapsedSecondsForTask(t, nowMs);
+            return {
+              ...t,
+              status: 'todo' as const,
+              isFocusPaused: false,
+              startedAt: undefined,
+              accumulatedFocusSeconds: savedSec > 0 ? savedSec : undefined,
+              actualDurationMinutes: savedSec >= 60 ? Math.round(savedSec / 60) : t.actualDurationMinutes,
+            };
           }
           return t;
         });
@@ -3425,13 +3497,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         setSelectedTaskForDetail({
           ...selectedTaskForDetail,
           status: 'inProgress',
+          isFocusPaused: false,
           startedAt: startedAtIso,
+          accumulatedFocusSeconds: preservedTargetSeconds,
         });
       } else if (selectedTaskForDetail && otherActiveTasks.some((t) => t.id === selectedTaskForDetail.id)) {
+        const savedSec = otherElapsedById.get(selectedTaskForDetail.id) ?? 0;
         setSelectedTaskForDetail({
           ...selectedTaskForDetail,
           status: 'todo',
+          isFocusPaused: false,
           startedAt: undefined,
+          accumulatedFocusSeconds: savedSec > 0 ? savedSec : undefined,
         });
       }
 
@@ -3442,11 +3519,16 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         };
         for (const pausedTask of otherActiveTasks) {
+          const savedSec = otherElapsedById.get(pausedTask.id) ?? 0;
           fetch(`/api/tasks/${pausedTask.id}`, {
             method: 'PUT',
             credentials: 'include',
             headers,
-            body: JSON.stringify({ status: 'TODO', startedAt: null }),
+            body: JSON.stringify({
+              status: 'TODO',
+              startedAt: null,
+              ...(savedSec >= 60 ? { actualDurationMinutes: Math.round(savedSec / 60) } : {}),
+            }),
           }).catch((err) => {
             console.warn('[FocientStore] Auto-pause previous focus task sync deferred:', err);
           });
@@ -3464,8 +3546,15 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (otherActiveTasks.length > 0) {
         showToast(
           language === 'id'
-            ? `Fokus dialihkan ke "${target.title}". "${otherActiveTasks[0].title}" dijeda sementara.`
-            : `Switched focus to "${target.title}". "${otherActiveTasks[0].title}" paused.`,
+            ? `Fokus dialihkan ke "${target.title}". Progres "${otherActiveTasks[0].title}" tersimpan.`
+            : `Switched focus to "${target.title}". "${otherActiveTasks[0].title}" progress saved.`,
+          'info'
+        );
+      } else if (isResuming) {
+        showToast(
+          language === 'id'
+            ? `Fokus dilanjutkan: "${target.title}".`
+            : `Focus resumed: "${target.title}".`,
           'info'
         );
       } else {
@@ -3483,11 +3572,23 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   const pauseTask = useCallback(
     (id: string) => {
       const target = tasks.find((t) => t.id === id);
-      if (!target || target.status !== 'inProgress') return;
+      if (!target || target.status !== 'inProgress' || target.isFocusPaused) return;
+
+      const totalSec = computeElapsedSecondsForTask(target, Date.now());
+      const approxMins = totalSec >= 60 ? Math.round(totalSec / 60) : target.actualDurationMinutes;
 
       setTasks((prev) => {
         const next = prev.map((t) =>
-          t.id === id ? { ...t, status: 'todo' as const, startedAt: undefined } : t
+          t.id === id
+            ? {
+                ...t,
+                status: 'inProgress' as const,
+                isFocusPaused: true,
+                startedAt: undefined,
+                accumulatedFocusSeconds: totalSec,
+                actualDurationMinutes: approxMins,
+              }
+            : t
         );
         if (typeof window !== 'undefined') {
           try {
@@ -3505,8 +3606,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (selectedTaskForDetail?.id === id) {
         setSelectedTaskForDetail({
           ...selectedTaskForDetail,
-          status: 'todo',
+          status: 'inProgress',
+          isFocusPaused: true,
           startedAt: undefined,
+          accumulatedFocusSeconds: totalSec,
+          actualDurationMinutes: approxMins,
         });
       }
 
@@ -3519,7 +3623,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({ status: 'TODO', startedAt: null }),
+          body: JSON.stringify({
+            status: 'IN_PROGRESS',
+            startedAt: null,
+            ...(typeof approxMins === 'number' && approxMins > 0 ? { actualDurationMinutes: approxMins } : {}),
+          }),
         }).catch((err) => {
           console.warn('[FocientStore] pauseTask sync deferred:', err);
         });
@@ -3527,8 +3635,89 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
       showToast(
         language === 'id'
-          ? `Fokus dijeda sementara: "${target.title}".`
-          : `Focus paused: "${target.title}".`,
+          ? `Fokus dijeda: "${target.title}". Klik Lanjutkan kapan saja tanpa mengulang.`
+          : `Focus paused: "${target.title}". Resume anytime without restarting.`,
+        'info'
+      );
+    },
+    [tasks, user, selectedTaskForDetail, language, showToast]
+  );
+
+  const resumeTask = useCallback(
+    (id: string) => {
+      startTask(id);
+    },
+    [startTask]
+  );
+
+  const stopFocusSession = useCallback(
+    (id: string) => {
+      const target = tasks.find((t) => t.id === id);
+      if (!target || target.status !== 'inProgress') return;
+
+      const totalSec = computeElapsedSecondsForTask(target, Date.now());
+      const approxMins = totalSec >= 60 ? Math.round(totalSec / 60) : target.actualDurationMinutes;
+
+      setTasks((prev) => {
+        const next = prev.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                status: 'todo' as const,
+                isFocusPaused: false,
+                startedAt: undefined,
+                accumulatedFocusSeconds: totalSec > 0 ? totalSec : undefined,
+                actualDurationMinutes: approxMins,
+              }
+            : t
+        );
+        if (typeof window !== 'undefined') {
+          try {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            if (activeUserId) {
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+            }
+          } catch (err) {
+            console.warn('[FocientStore] Failed to cache stopped focus session:', err);
+          }
+        }
+        return next;
+      });
+
+      if (selectedTaskForDetail?.id === id) {
+        setSelectedTaskForDetail({
+          ...selectedTaskForDetail,
+          status: 'todo',
+          isFocusPaused: false,
+          startedAt: undefined,
+          accumulatedFocusSeconds: totalSec > 0 ? totalSec : undefined,
+          actualDurationMinutes: approxMins,
+        });
+      }
+
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
+        const token = authClient.getToken();
+        fetch(`/api/tasks/${id}`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            status: 'TODO',
+            startedAt: null,
+            ...(typeof approxMins === 'number' && approxMins > 0 ? { actualDurationMinutes: approxMins } : {}),
+          }),
+        }).catch((err) => {
+          console.warn('[FocientStore] stopFocusSession sync deferred:', err);
+        });
+      }
+
+      showToast(
+        language === 'id'
+          ? `Sesi fokus "${target.title}" ditutup. Progres waktu tetap tersimpan.`
+          : `Focus session closed for "${target.title}". Elapsed progress saved.`,
         'info'
       );
     },
@@ -3605,10 +3794,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (nextStatus === 'completed') {
         if (typeof options?.actualDurationMinutes === 'number' && options.actualDurationMinutes > 0) {
           computedActualMinutes = Math.max(1, Math.min(1440, Math.round(options.actualDurationMinutes)));
-        } else if (target.startedAt) {
-          const startedMs = new Date(target.startedAt).getTime();
-          if (!Number.isNaN(startedMs) && now >= startedMs) {
-            computedActualMinutes = Math.max(1, Math.min(1440, Math.round((now - startedMs) / 60000)));
+        } else if (target.startedAt || (target.accumulatedFocusSeconds && target.accumulatedFocusSeconds > 0)) {
+          const totalSec = computeElapsedSecondsForTask(target, now);
+          if (totalSec > 0 || target.startedAt) {
+            computedActualMinutes = Math.max(1, Math.min(1440, Math.round(totalSec / 60)));
           }
         }
       }
@@ -3620,9 +3809,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             return {
               ...t,
               status: nextStatus,
+              isFocusPaused: false,
               completedAt: completedAtIso,
               actualDurationMinutes: nextStatus === 'completed' ? computedActualMinutes : undefined,
-              ...(nextStatus === 'todo' ? { startedAt: undefined } : {}),
+              ...(nextStatus === 'todo'
+                ? { startedAt: undefined, accumulatedFocusSeconds: undefined }
+                : { accumulatedFocusSeconds: undefined }),
             };
           }
           return t;
@@ -3644,9 +3836,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         setSelectedTaskForDetail({
           ...selectedTaskForDetail,
           status: nextStatus,
+          isFocusPaused: false,
           completedAt: completedAtIso,
           actualDurationMinutes: nextStatus === 'completed' ? computedActualMinutes : undefined,
-          ...(nextStatus === 'todo' ? { startedAt: undefined } : {}),
+          ...(nextStatus === 'todo'
+            ? { startedAt: undefined, accumulatedFocusSeconds: undefined }
+            : { accumulatedFocusSeconds: undefined }),
         });
       }
 
@@ -5298,6 +5493,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       removeTask,
       startTask,
       pauseTask,
+      resumeTask,
+      stopFocusSession,
       quickShiftTask,
       updateTaskActualDuration,
       toggleTaskComplete,
@@ -5553,6 +5750,8 @@ export function useFocientTasks() {
       removeTask: ctx.removeTask,
       startTask: ctx.startTask,
       pauseTask: ctx.pauseTask,
+      resumeTask: ctx.resumeTask,
+      stopFocusSession: ctx.stopFocusSession,
       quickShiftTask: ctx.quickShiftTask,
       toggleTaskComplete: ctx.toggleTaskComplete,
       updateTaskActualDuration: ctx.updateTaskActualDuration,
@@ -5569,6 +5768,8 @@ export function useFocientTasks() {
       ctx.removeTask,
       ctx.startTask,
       ctx.pauseTask,
+      ctx.resumeTask,
+      ctx.stopFocusSession,
       ctx.quickShiftTask,
       ctx.toggleTaskComplete,
       ctx.updateTaskActualDuration,

@@ -25,6 +25,7 @@ export const TodayPlanScreen: React.FC = () => {
     tasks,
     categories,
     startTask,
+    resumeTask,
     toggleTaskComplete,
     setSelectedTaskForDetail,
     setIsAddTaskModalOpen,
@@ -318,6 +319,11 @@ export const TodayPlanScreen: React.FC = () => {
               const isTop3 = top3TaskIds.has(task.id);
               const isCompleted = task.status === 'completed';
               const isInProgress = task.status === 'inProgress';
+              const isRunning = isInProgress && !task.isFocusPaused && Boolean(task.startedAt);
+              const isPausedOrSaved =
+                !isCompleted &&
+                ((isInProgress && (task.isFocusPaused || !task.startedAt)) ||
+                  Boolean(task.accumulatedFocusSeconds && task.accumulatedFocusSeconds > 0));
               const ev = isCompleted ? evaluateTaskExecution(task) : null;
 
               return (
@@ -361,8 +367,16 @@ export const TodayPlanScreen: React.FC = () => {
                           </span>
                         )}
                         {isInProgress && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
-                            {language === 'id' ? 'Berjalan' : 'In Progress'}
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+                              isRunning
+                                ? 'bg-teal-50 text-teal-700 border-teal-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            {isRunning
+                              ? (language === 'id' ? 'Berjalan' : 'In Progress')
+                              : (language === 'id' ? 'Dijeda' : 'Paused')}
                           </span>
                         )}
                         <span
@@ -410,23 +424,40 @@ export const TodayPlanScreen: React.FC = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (isInProgress) {
+                        if (isRunning) {
                           toggleTaskComplete(task.id);
+                        } else if (isPausedOrSaved) {
+                          resumeTask(task.id);
                         } else {
                           startTask(task.id);
                         }
                       }}
                       className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                        isInProgress
+                        isRunning
                           ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                          : isPausedOrSaved
+                          ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
                       }`}
                     >
-                      {isInProgress ? (
+                      {isRunning ? (
                         <>
-                          <ActiveTaskElapsedText startedAt={task.startedAt} />
+                          <ActiveTaskElapsedText
+                            startedAt={task.startedAt}
+                            accumulatedSeconds={task.accumulatedFocusSeconds}
+                          />
                           <span>•</span>
                           <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
+                        </>
+                      ) : isPausedOrSaved ? (
+                        <>
+                          <ActiveTaskElapsedText
+                            startedAt={task.startedAt}
+                            accumulatedSeconds={task.accumulatedFocusSeconds}
+                            isPaused
+                          />
+                          <span>•</span>
+                          <span>{language === 'id' ? 'Lanjutkan' : 'Resume'}</span>
                         </>
                       ) : (
                         <span>{language === 'id' ? 'Mulai' : 'Start'}</span>

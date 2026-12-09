@@ -6,7 +6,7 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ## [2026-12-09 (UX Flow Streamlining: Active Focus Bar & Unified Task Sheet)] — Penyederhanaan Alur Start/End Tugas & Single Task Sheet
 - **Siklus Fokus `Start -> Active Focus Bar -> End` (Paket 1 — `ActiveFocusBar.tsx`, `GlobalToastHost.tsx`, `MainAppShell.tsx`, `focient-store.tsx`):**
-  - Menambahkan **Active Focus Bar** global yang tampil melayang di seluruh halaman saat ada tugas `inProgress` dengan timer berjalan *real-time* (`MM:SS / durasi rencana`), progress bar halus, serta tombol 1-klik **`Jeda` (`pauseTask`)** dan **`Selesai`**.
+  - Menambahkan **Active Focus Bar** global yang tampil melayang di seluruh halaman saat ada tugas `inProgress` (baik berjalan maupun dijeda) dengan timer berjalan *real-time* (`MM:SS / durasi rencana`), akumulasi waktu jeda (`accumulatedFocusSeconds` + `isFocusPaused` + `resumeTask` + `stopFocusSession`) sehingga tombol **`Lanjutkan` (`Resume`)** meneruskan waktu tanpa mengulang dari `00:00`, serta kartu khusus **Tugas Sedang Berjalan / Fokus Sedang Dijeda** di bagian atas Dasbor.
   - Menerapkan aturan **1 Fokus Aktif** pada `startTask()` (otomatis menjeda tugas lain yang sedang berjalan agar pelacakan durasi aktual tetap akurat).
   - Memasang **`GlobalToastHost`** di `MainAppShell` sehingga seluruh notifikasi Toast (termasuk tombol **`Urungkan` / Undo 6 detik** dan tombol **`Sesuaikan Durasi`** pasca-selesai) tampil jelas tanpa memblokir pengguna.
   - Menyeragamkan kontrol kartu di seluruh layar (`DashboardScreen` Top 3 & Linimasa, `TodayPlanScreen`, `TaskListScreen`) dengan checkbox selesai cepat di kiri + tombol live `MM:SS • Selesai` di kanan.

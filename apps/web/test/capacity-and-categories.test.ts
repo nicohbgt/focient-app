@@ -20,6 +20,7 @@ import {
   evaluateTaskExecution,
 } from '../src/lib/execution-analytics.js';
 import {
+  computeTotalElapsedSeconds,
   formatElapsedClock,
   getElapsedMinutes,
 } from '../src/components/organism/ActiveFocusBar.js';
@@ -883,6 +884,11 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     assert.equal(formatElapsedClock('2026-12-09T10:00:00.000Z', baseMs + 3_725_000), '1:02:05');
     assert.equal(formatElapsedClock(undefined, baseMs), '00:00');
     assert.equal(Math.round(getElapsedMinutes('2026-12-09T10:00:00.000Z', baseMs + 900_000)), 15);
+    // Pause & Resume elapsed accumulation: paused at 125s freezes at 02:05; resuming adds new delta on top (never restarts at 00:00!)
+    assert.equal(computeTotalElapsedSeconds(undefined, 125, true, baseMs + 600_000), 125);
+    assert.equal(formatElapsedClock(undefined, baseMs + 600_000, 125, true), '02:05');
+    assert.equal(computeTotalElapsedSeconds('2026-12-09T10:00:00.000Z', 125, false, baseMs + 60_000), 185);
+    assert.equal(formatElapsedClock('2026-12-09T10:00:00.000Z', baseMs + 60_000, 125, false), '03:05');
 
     const readRel = (rel: string) => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
     const storeSource = readRel('../src/state/focient-store.tsx');
@@ -893,12 +899,15 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     const planSource = readRel('../src/screens/plan/TodayPlanScreen.tsx');
     const tasksSource = readRel('../src/screens/tasks/TaskListScreen.tsx');
 
-    // Paket 1: Single active focus, pauseTask, ActiveFocusBar + GlobalToastHost, live timer pills across all 4 surfaces
+    // Paket 1: Single active focus, pause/resume accumulation, ActiveFocusBar + GlobalToastHost, Dashboard active card
     assert.ok(storeSource.includes('const pauseTask = useCallback('), 'Store must expose pauseTask');
+    assert.ok(storeSource.includes('const resumeTask = useCallback('), 'Store must expose resumeTask');
+    assert.ok(storeSource.includes('accumulatedFocusSeconds'), 'Store must preserve elapsed seconds across pause/resume cycles');
     assert.ok(storeSource.includes('otherActiveTasks'), 'startTask must auto-pause any other inProgress task (Single Active Focus)');
     assert.ok(storeSource.includes('Sesuaikan Durasi'), 'Post-completion toast must include 1-click Adjust Duration action');
     assert.ok(shellSource.includes('<ActiveFocusBar />'), 'MainAppShell must mount global ActiveFocusBar');
     assert.ok(shellSource.includes('<GlobalToastHost />'), 'MainAppShell must mount GlobalToastHost');
+    assert.ok(dashSource.includes('Tugas Sedang Berjalan'), 'Dashboard must render prominent Active Focus card for running/paused task');
     assert.ok(dashSource.includes('ActiveTaskElapsedText'), 'Dashboard must show live elapsed timer on running task pills');
     assert.ok(planSource.includes('ActiveTaskElapsedText'), 'TodayPlan must show live elapsed timer on running task pills');
     assert.ok(tasksSource.includes('ActiveTaskElapsedText'), 'TaskList must show live elapsed timer on running task pills');

@@ -45,6 +45,8 @@ export const TaskDetailModal: React.FC = () => {
     removeTask,
     startTask,
     pauseTask,
+    resumeTask,
+    stopFocusSession,
     quickShiftTask,
     toggleTaskComplete,
     updateTaskActualDuration,
@@ -1065,7 +1067,9 @@ export const TaskDetailModal: React.FC = () => {
                           ? 'bg-amber-50 text-amber-800 border-amber-200'
                           : 'bg-teal-50 text-teal-700 border-teal-200'
                         : task.status === 'inProgress'
-                        ? 'bg-teal-50 text-teal-700 border-teal-200'
+                        ? task.isFocusPaused || !task.startedAt
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-teal-50 text-teal-700 border-teal-200'
                         : 'bg-slate-100 text-slate-600 border-slate-200'
                     }`}
                   >
@@ -1083,9 +1087,17 @@ export const TaskDetailModal: React.FC = () => {
                         : 'On Time'
                     ) : task.status === 'inProgress' ? (
                       <>
-                        <span>{language === 'id' ? 'Berjalan' : 'Running'}</span>
+                        <span>
+                          {task.isFocusPaused || !task.startedAt
+                            ? (language === 'id' ? 'Dijeda' : 'Paused')
+                            : (language === 'id' ? 'Berjalan' : 'Running')}
+                        </span>
                         <span>•</span>
-                        <ActiveTaskElapsedText startedAt={task.startedAt} />
+                        <ActiveTaskElapsedText
+                          startedAt={task.startedAt}
+                          accumulatedSeconds={task.accumulatedFocusSeconds}
+                          isPaused={Boolean(task.isFocusPaused || !task.startedAt)}
+                        />
                       </>
                     ) : (
                       <span>{language === 'id' ? 'Belum Dimulai' : 'Planned'}</span>
@@ -1096,7 +1108,7 @@ export const TaskDetailModal: React.FC = () => {
                 {task.status !== 'completed' ? (
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      {task.status === 'inProgress' ? (
+                      {task.status === 'inProgress' && !task.isFocusPaused && task.startedAt ? (
                         <>
                           <button
                             type="button"
@@ -1112,6 +1124,32 @@ export const TaskDetailModal: React.FC = () => {
                           >
                             {language === 'id' ? 'Jeda Fokus' : 'Pause Focus'}
                           </button>
+                        </>
+                      ) : task.status === 'inProgress' || (task.accumulatedFocusSeconds && task.accumulatedFocusSeconds > 0) ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => resumeTask(task.id)}
+                            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                          >
+                            {language === 'id' ? 'Lanjutkan Fokus' : 'Resume Focus'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleTaskComplete(task.id)}
+                            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                          >
+                            {language === 'id' ? 'Tandai Selesai' : 'Mark Complete'}
+                          </button>
+                          {task.status === 'inProgress' && (
+                            <button
+                              type="button"
+                              onClick={() => stopFocusSession(task.id)}
+                              className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 text-xs font-semibold transition-colors"
+                            >
+                              {language === 'id' ? 'Tutup Sesi' : 'Close Session'}
+                            </button>
+                          )}
                         </>
                       ) : (
                         <>

@@ -45,6 +45,9 @@ export const DashboardScreen: React.FC = () => {
     categories: storeCategories,
     addTask,
     startTask,
+    pauseTask,
+    resumeTask,
+    stopFocusSession,
     toggleTaskComplete,
     setSelectedTaskForDetail,
     openAddTaskModal,
@@ -231,6 +234,10 @@ export const DashboardScreen: React.FC = () => {
   const highCount = todayTasks.filter((t) => t.priority === 'top3' || t.energyLevel === 'high').length;
   const mediumCount = todayTasks.filter((t) => t.priority === 'normal' || t.energyLevel === 'medium').length;
   const lowCount = todayTasks.filter((t) => t.priority === 'low' || t.energyLevel === 'low').length;
+
+  // Currently running or paused focus task (visible prominently on Dashboard regardless of date or Top 3 rank)
+  const activeFocusTask = tasks.find((t) => !t.isBacklog && t.status === 'inProgress');
+  const activeFocusPaused = Boolean(activeFocusTask && (activeFocusTask.isFocusPaused || !activeFocusTask.startedAt));
 
   // Complete task visibility & history metrics (Nielsen #1 Visibility of System Status)
   const completedTodayCount = todayTasks.filter((t) => t.status === 'completed').length;
@@ -459,6 +466,147 @@ export const DashboardScreen: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-w-0">
         {/* Left / Primary Focus Column (8 cols on lg) */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-6 min-w-0">
+          {/* Active Focus Card: Prominently displays the currently running or paused task on Dashboard */}
+          {activeFocusTask && (
+            <div
+              className={`bg-white rounded-2xl p-4 sm:p-5 border shadow-sm space-y-3 animate-fade-in ${
+                activeFocusPaused ? 'border-amber-200' : 'border-teal-200'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
+                    {!activeFocusPaused && (
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75" />
+                    )}
+                    <span
+                      className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                        activeFocusPaused ? 'bg-amber-500' : 'bg-teal-600'
+                      }`}
+                    />
+                  </span>
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                    {activeFocusPaused
+                      ? language === 'id'
+                        ? 'Fokus Sedang Dijeda'
+                        : 'Focus Paused'
+                      : language === 'id'
+                      ? 'Tugas Sedang Berjalan'
+                      : 'Currently Focusing'}
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      activeFocusPaused
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-teal-50 text-teal-700 border-teal-200'
+                    }`}
+                  >
+                    {activeFocusPaused
+                      ? language === 'id'
+                        ? 'Dijeda'
+                        : 'Paused'
+                      : language === 'id'
+                      ? 'Berjalan'
+                      : 'Active'}
+                  </span>
+                </div>
+                <div className="text-sm font-extrabold tabular-nums text-slate-900">
+                  <span className={activeFocusPaused ? 'text-amber-700' : 'text-teal-700'}>
+                    <ActiveTaskElapsedText
+                      startedAt={activeFocusTask.startedAt}
+                      accumulatedSeconds={activeFocusTask.accumulatedFocusSeconds}
+                      isPaused={activeFocusPaused}
+                    />
+                  </span>
+                  <span className="text-xs font-medium text-slate-400 ml-1">
+                    / {activeFocusTask.durationMinutes} {language === 'id' ? 'mnt' : 'min'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTaskForDetail(activeFocusTask)}
+                  className="text-left min-w-0 flex-1 group"
+                >
+                  <div className="text-base font-bold text-slate-900 truncate group-hover:text-blue-600 transition-colors">
+                    {activeFocusTask.title}
+                  </div>
+                  <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: activeFocusTask.categoryColor }}
+                      />
+                      <span>{activeFocusTask.categoryName}</span>
+                    </span>
+                    {activeFocusTask.startHourDisplay && (
+                      <>
+                        <span>•</span>
+                        <span className="tabular-nums font-semibold text-slate-700">
+                          {activeFocusTask.startHourDisplay}
+                        </span>
+                      </>
+                    )}
+                    {activeFocusTask.linkedGroupId && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                        {language === 'id'
+                          ? `Rangkaian${activeFocusTask.linkedOrder ? ` #${activeFocusTask.linkedOrder}` : ''}`
+                          : `Linked${activeFocusTask.linkedOrder ? ` #${activeFocusTask.linkedOrder}` : ''}`}
+                      </span>
+                    )}
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {activeFocusPaused ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => resumeTask(activeFocusTask.id)}
+                        className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                      >
+                        {language === 'id' ? 'Lanjutkan' : 'Resume'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleTaskComplete(activeFocusTask.id)}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                      >
+                        {language === 'id' ? 'Selesai' : 'Finish'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stopFocusSession(activeFocusTask.id)}
+                        className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold transition-colors"
+                      >
+                        {language === 'id' ? 'Tutup' : 'Dismiss'}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => pauseTask(activeFocusTask.id)}
+                        className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                      >
+                        {language === 'id' ? 'Jeda' : 'Pause'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleTaskComplete(activeFocusTask.id)}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                      >
+                        {language === 'id' ? 'Selesai' : 'Finish'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Card 1: Today Workload */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
@@ -711,8 +859,16 @@ export const DashboardScreen: React.FC = () => {
                           </span>
                         )}
                         {t.status === 'inProgress' && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200">
-                            {language === 'id' ? 'Berjalan' : 'In Progress'}
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${
+                              t.isFocusPaused || !t.startedAt
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-teal-50 text-teal-700 border-teal-200'
+                            }`}
+                          >
+                            {t.isFocusPaused || !t.startedAt
+                              ? (language === 'id' ? 'Dijeda' : 'Paused')
+                              : (language === 'id' ? 'Berjalan' : 'In Progress')}
                           </span>
                         )}
                         {t.isRecurring && (
@@ -748,34 +904,57 @@ export const DashboardScreen: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          {!isCompleted && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (t.status === 'inProgress') {
-                                  toggleTaskComplete(t.id);
-                                } else {
-                                  startTask(t.id);
-                                }
-                              }}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                                t.status === 'inProgress'
-                                  ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
-                                  : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
-                              }`}
-                            >
-                              {t.status === 'inProgress' ? (
-                                <>
-                                  <ActiveTaskElapsedText startedAt={t.startedAt} />
-                                  <span>•</span>
-                                  <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
-                                </>
-                              ) : (
-                                <span>{language === 'id' ? 'Mulai' : 'Start'}</span>
-                              )}
-                            </button>
-                          )}
+                          {!isCompleted && (() => {
+                            const isRunningNow = t.status === 'inProgress' && !t.isFocusPaused && Boolean(t.startedAt);
+                            const isPausedOrSaved =
+                              (t.status === 'inProgress' && (t.isFocusPaused || !t.startedAt)) ||
+                              Boolean(t.accumulatedFocusSeconds && t.accumulatedFocusSeconds > 0);
+                            return (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isRunningNow) {
+                                    toggleTaskComplete(t.id);
+                                  } else if (isPausedOrSaved) {
+                                    resumeTask(t.id);
+                                  } else {
+                                    startTask(t.id);
+                                  }
+                                }}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                                  isRunningNow
+                                    ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                                    : isPausedOrSaved
+                                    ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                                    : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                                }`}
+                              >
+                                {isRunningNow ? (
+                                  <>
+                                    <ActiveTaskElapsedText
+                                      startedAt={t.startedAt}
+                                      accumulatedSeconds={t.accumulatedFocusSeconds}
+                                    />
+                                    <span>•</span>
+                                    <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
+                                  </>
+                                ) : isPausedOrSaved ? (
+                                  <>
+                                    <ActiveTaskElapsedText
+                                      startedAt={t.startedAt}
+                                      accumulatedSeconds={t.accumulatedFocusSeconds}
+                                      isPaused
+                                    />
+                                    <span>•</span>
+                                    <span>{language === 'id' ? 'Lanjutkan' : 'Resume'}</span>
+                                  </>
+                                ) : (
+                                  <span>{language === 'id' ? 'Mulai' : 'Start'}</span>
+                                )}
+                              </button>
+                            );
+                          })()}
                         </div>
                       )}
                     </div>
@@ -850,7 +1029,11 @@ export const DashboardScreen: React.FC = () => {
             ) : (
               (scheduledTasks.length > 0 ? scheduledTasks : todayTasks).slice(0, 6).map((t, idx) => {
                 const isDone = t.status === 'completed';
-                const isRunning = t.status === 'inProgress';
+                const isRunning = t.status === 'inProgress' && !t.isFocusPaused && Boolean(t.startedAt);
+                const isPausedOrSaved =
+                  !isDone &&
+                  ((t.status === 'inProgress' && (t.isFocusPaused || !t.startedAt)) ||
+                    Boolean(t.accumulatedFocusSeconds && t.accumulatedFocusSeconds > 0));
                 return (
                 <React.Fragment key={t.id}>
                   <div
@@ -858,6 +1041,10 @@ export const DashboardScreen: React.FC = () => {
                     className={`flex items-center gap-3 p-3 rounded-xl border shadow-2xs cursor-pointer transition-all ${
                       isDone
                         ? 'border-slate-200 bg-slate-50 opacity-60'
+                        : isRunning
+                        ? 'border-teal-200 bg-teal-50/50 hover:border-teal-300'
+                        : isPausedOrSaved
+                        ? 'border-amber-200 bg-amber-50/60 hover:border-amber-300'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
@@ -908,6 +1095,8 @@ export const DashboardScreen: React.FC = () => {
                           e.stopPropagation();
                           if (isRunning) {
                             toggleTaskComplete(t.id);
+                          } else if (isPausedOrSaved) {
+                            resumeTask(t.id);
                           } else {
                             startTask(t.id);
                           }
@@ -915,14 +1104,29 @@ export const DashboardScreen: React.FC = () => {
                         className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                           isRunning
                             ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                            : isPausedOrSaved
+                            ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
                             : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
                         }`}
                       >
                         {isRunning ? (
                           <>
-                            <ActiveTaskElapsedText startedAt={t.startedAt} />
+                            <ActiveTaskElapsedText
+                              startedAt={t.startedAt}
+                              accumulatedSeconds={t.accumulatedFocusSeconds}
+                            />
                             <span>•</span>
                             <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
+                          </>
+                        ) : isPausedOrSaved ? (
+                          <>
+                            <ActiveTaskElapsedText
+                              startedAt={t.startedAt}
+                              accumulatedSeconds={t.accumulatedFocusSeconds}
+                              isPaused
+                            />
+                            <span>•</span>
+                            <span>{language === 'id' ? 'Lanjutkan' : 'Resume'}</span>
                           </>
                         ) : (
                           <span>{language === 'id' ? 'Mulai' : 'Start'}</span>
