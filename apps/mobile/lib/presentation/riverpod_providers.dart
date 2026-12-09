@@ -410,7 +410,7 @@ final top3TasksProvider = Provider<List<MobileTask>>((ref) {
 final dailyCapacityMetricsProvider = Provider<DailyCapacityMetrics>((ref) {
   final allTasks = ref.watch(taskListProvider);
   final auth = ref.watch(authProvider);
-  final onboarding = ref.watch(onboardingProvider);
+  final onboarding = ref.watch(onboardingStateProvider);
   final todayIso = DailyCapacityCalculator.formatLocalIsoDate(DateTime.now());
 
   final todayTasks = allTasks.where((t) {

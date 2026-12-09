@@ -31,21 +31,31 @@ describe('FoCient Security & Authentication Specification (P0 Security)', () => 
     });
 
     it('rejects forged / unverified tokens without valid Google signature', async () => {
-      const oidcService = new GoogleOidcService();
-      // Forged JWT with random key
-      const forgedToken = jwt.sign(
-        { email: 'victim@company.com', email_verified: true, iss: 'https://accounts.google.com' },
-        'attacker_private_key'
-      );
+      const prevClientId = process.env.GOOGLE_CLIENT_ID;
+      process.env.GOOGLE_CLIENT_ID = 'test-client-id.apps.googleusercontent.com';
+      try {
+        const oidcService = new GoogleOidcService();
+        // Forged JWT with random key
+        const forgedToken = jwt.sign(
+          { email: 'victim@company.com', email_verified: true, iss: 'https://accounts.google.com' },
+          'attacker_private_key'
+        );
 
-      await assert.rejects(
-        () => oidcService.verifyIdToken(forgedToken),
-        (err: Error) => {
-          assert(err instanceof UnauthorizedError);
-          assert.match(err.message, /Google OpenID Connect verification failed/i);
-          return true;
+        await assert.rejects(
+          () => oidcService.verifyIdToken(forgedToken),
+          (err: Error) => {
+            assert(err instanceof UnauthorizedError);
+            assert.match(err.message, /Google OpenID Connect verification failed/i);
+            return true;
+          }
+        );
+      } finally {
+        if (prevClientId === undefined) {
+          delete process.env.GOOGLE_CLIENT_ID;
+        } else {
+          process.env.GOOGLE_CLIENT_ID = prevClientId;
         }
-      );
+      }
     });
 
     it('rejects Google tokens where email is not verified', async () => {

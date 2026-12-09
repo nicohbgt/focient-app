@@ -4,6 +4,15 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-09 (Audit Menyeluruh dan Remediasi Wave 1 sampai Wave 4)]
+- **Infrastruktur dan Skema Basis Data:** Menyelaraskan Dockerfile web dan server, `docker-compose.yml`, serta skrip sinkronisasi skema basis data (11 kolom eksekusi/tautan tugas, indeks, `current_schema()`, dan `db:seed`). Menghapus dependensi `next` yang tidak diperlukan dan direktori `prisma/` root yang tidak terpakai.
+- **Kontrak dan Mesin Kapasitas 3-Zona:** Memperbaiki `UpdateTaskSchema` untuk pembaruan parsial, menyatukan kalkulasi kapasitas 3-zona (`active_hours`, `outside_active_hours`, `quiet_hours`) antara `@focient/engine`, web, dan mobile, serta menyelaraskan token warna mode gelap.
+- **Keamanan Backend dan Route Web:** Menerapkan fail-closed OIDC Google, pencabutan sesi terverifikasi JWT, cooldown OTP 30 detik di basis data, validasi kepemilikan kategori dan tugas, pencegahan siklus dependensi, proteksi SSRF IPv6, pengecekan `Sec-Fetch-Site`, dan batas kapasitas `960` menit.
+- **State Web, Formulir, Overlay, dan Analitik:** Memperbaiki snapshot Undo, timer `DELETE` tertunda, pergeseran jadwal berantai (`quickShiftTask`), pergantian tanggal tengah malam, isolasi `localStorage` per pengguna, utilitas formulir bersama (`task-form-utils.ts`), tumpang tindih toast/FAB, perhitungan `lastWeek` di Insight, dan 4 aturan CSS mode gelap.
+- **Paritas Mobile Flutter:** Menambahkan `DailyCapacityCalculator` di Flutter, menyinkronkan provider `dailyCapacityMetricsProvider`, DTO mapper, layar utama/tugas/insight, dan uji unit paritas.
+- **CI/CD dan Pengujian:** Memperbarui workflow CI, skrip pengecekan cakupan (`check-coverage.mjs`), serta menambahkan uji regresi di engine, server, web, dan mobile.
+- **Dokumentasi:** Menambahkan laporan audit dan remediasi di [`docs/audits/2026-12-09-system-audit-and-remediation.md`](docs/audits/2026-12-09-system-audit-and-remediation.md).
+
 ## [2026-12-09 (UX Flow Streamlining: Active Focus Bar & Unified Task Sheet)] — Penyederhanaan Alur Start/End Tugas & Single Task Sheet
 - **Siklus Fokus `Start -> Active Focus Bar -> End` (Paket 1 — `ActiveFocusBar.tsx`, `GlobalToastHost.tsx`, `MainAppShell.tsx`, `focient-store.tsx`):**
   - Menambahkan **Active Focus Bar** global yang tampil melayang di seluruh halaman saat ada tugas `inProgress` (baik berjalan maupun dijeda) dengan timer berjalan *real-time* (`MM:SS / durasi rencana`), akumulasi waktu jeda (`accumulatedFocusSeconds` + `isFocusPaused` + `resumeTask` + `stopFocusSession`) sehingga tombol **`Lanjutkan` (`Resume`)** meneruskan waktu tanpa mengulang dari `00:00`, serta kartu khusus **Tugas Sedang Berjalan / Fokus Sedang Dijeda** di bagian atas Dasbor.

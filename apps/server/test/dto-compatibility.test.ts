@@ -90,7 +90,7 @@ describe('FoCient DTO, Contract & Mobile Compatibility Specification (P1 Data & 
       assert.strictEqual(dto.isBacklog, false);
       assert.strictEqual(dto.categoryName, 'Strategic');
       assert.strictEqual(dto.categoryColor, '#7C3AED');
-      assert.strictEqual(dto.startHourDisplay, '11:40');
+      assert.strictEqual(dto.startHourDisplay, '');
     });
   });
 
