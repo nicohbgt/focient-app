@@ -71,9 +71,24 @@ export const AddTaskModal: React.FC = () => {
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('daily');
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [dependsOnTaskId, setDependsOnTaskId] = useState<string>('');
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestedTime, setSuggestedTime] = useState<string | null>(null);
+
+  const linkableTasks = tasks
+    .filter((t) => {
+      if (t.isBacklog || t.status === 'completed') return false;
+      if (taskToEdit && t.id === taskToEdit.id) return false;
+      if (taskToEdit && t.dependsOnTaskId === taskToEdit.id) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const dA = normalizeToISODate(a.dateDisplay || '');
+      const dB = normalizeToISODate(b.dateDisplay || '');
+      if (dA !== dB) return dA.localeCompare(dB);
+      return (parseTime24ToMinutes(a.startHourDisplay) ?? 9999) - (parseTime24ToMinutes(b.startHourDisplay) ?? 9999);
+    });
 
   // Only initialize form inputs when the modal opens or target task/date changes
   // (never reset while user is editing if background context refreshes categories/settings)
@@ -112,6 +127,7 @@ export const AddTaskModal: React.FC = () => {
       setIsRecurring(taskToEdit.isRecurring || false);
       setRecurrencePattern(taskToEdit.recurrencePattern || 'daily');
       setRecurrenceDays(taskToEdit.recurrenceDays || [1, 2, 3, 4, 5]);
+      setDependsOnTaskId(taskToEdit.dependsOnTaskId || '');
     } else {
       setTitle('');
       setSelectedCategory('');
@@ -129,6 +145,7 @@ export const AddTaskModal: React.FC = () => {
       setIsRecurring(false);
       setRecurrencePattern('daily');
       setRecurrenceDays([1, 2, 3, 4, 5]);
+      setDependsOnTaskId('');
     }
     setIsConfirmDeleteOpen(false);
     setError(null);
@@ -215,7 +232,8 @@ export const AddTaskModal: React.FC = () => {
             dateDisplay,
             needRestAfter ? restDuration : 0,
             resolveCategoryScheduleWindow(selectedCatForSlot),
-            taskToEdit?.id
+            taskToEdit?.id,
+            dependsOnTaskId || undefined
           );
 
           if (rec.found && rec.startTime) {
@@ -255,7 +273,8 @@ export const AddTaskModal: React.FC = () => {
         dateDisplay,
         needRestAfter ? restDuration : 0,
         resolveCategoryScheduleWindow(selectedCatObj),
-        taskToEdit?.id
+        taskToEdit?.id,
+        dependsOnTaskId || undefined
       );
       if (rec.found && rec.startTime) {
         setSuggestedTime(rec.startTime);
@@ -277,6 +296,28 @@ export const AddTaskModal: React.FC = () => {
     }
 
     const resolvedFocusType = focusType || (selectedCatObj ? resolveCategoryFocusType(selectedCatObj) : 'Medium');
+    const selectedPredecessor = !isBacklog && dependsOnTaskId
+      ? tasks.find((t) => t.id === dependsOnTaskId)
+      : undefined;
+    const resolvedLinkedFields = selectedPredecessor
+      ? {
+          dependsOnTaskId: selectedPredecessor.id,
+          linkedGroupId: selectedPredecessor.linkedGroupId || `grp-${selectedPredecessor.id}`,
+          linkedGroupTitle: selectedPredecessor.linkedGroupTitle || selectedPredecessor.title,
+          linkedOrder: (selectedPredecessor.linkedOrder || 1) + 1,
+        }
+      : {
+          dependsOnTaskId: undefined,
+          linkedGroupId: taskToEdit?.linkedGroupId && !dependsOnTaskId && tasks.some((t) => t.dependsOnTaskId === taskToEdit.id)
+            ? taskToEdit.linkedGroupId
+            : undefined,
+          linkedGroupTitle: taskToEdit?.linkedGroupTitle && !dependsOnTaskId && tasks.some((t) => t.dependsOnTaskId === taskToEdit.id)
+            ? taskToEdit.linkedGroupTitle
+            : undefined,
+          linkedOrder: taskToEdit?.linkedOrder && !dependsOnTaskId && tasks.some((t) => t.dependsOnTaskId === taskToEdit.id)
+            ? taskToEdit.linkedOrder
+            : undefined,
+        };
 
     if (taskToEdit) {
       updateTask({
@@ -295,6 +336,7 @@ export const AddTaskModal: React.FC = () => {
         isRecurring,
         recurrencePattern: isRecurring ? recurrencePattern : undefined,
         recurrenceDays: isRecurring && recurrencePattern === 'custom' ? recurrenceDays : undefined,
+        ...resolvedLinkedFields,
       });
     } else {
       const added = addTask({
@@ -314,6 +356,7 @@ export const AddTaskModal: React.FC = () => {
         isRecurring,
         recurrencePattern: isRecurring ? recurrencePattern : undefined,
         recurrenceDays: isRecurring && recurrencePattern === 'custom' ? recurrenceDays : undefined,
+        ...resolvedLinkedFields,
       });
       if (!added) return;
     }
@@ -669,7 +712,8 @@ export const AddTaskModal: React.FC = () => {
                         dateDisplay || formatCurrentDate(new Date(), 'en'),
                         needRestAfter ? restDuration : 0,
                         catWindow,
-                        taskToEdit?.id
+                        taskToEdit?.id,
+                        dependsOnTaskId || undefined
                       );
                       if (!rec.found || !rec.startTime) {
                         setError(
@@ -847,6 +891,52 @@ export const AddTaskModal: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {/* Linked Task Sequence (Optional: protects order during auto-rescheduling) */}
+            {!isBacklog && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2 transition-all">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-slate-800 block">
+                      {language === 'id' ? 'Bagian dari Rangkaian Tugas (Opsional)' : 'Part of a Linked Task Sequence (Optional)'}
+                    </span>
+                    <span className="text-[11px] text-slate-500 block">
+                      {language === 'id'
+                        ? 'Penjadwalan otomatis akan menjaga urutan dan memindahkan tugas berkaitan sebagai satu kesatuan.'
+                        : 'Auto-rescheduling preserves step order and shifts linked tasks together as one unit.'}
+                    </span>
+                  </div>
+                </div>
+                <select
+                  id="linked-predecessor-select"
+                  value={dependsOnTaskId}
+                  onChange={(e) => {
+                    setDependsOnTaskId(e.target.value);
+                    setError(null);
+                  }}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                >
+                  <option value="">
+                    {language === 'id'
+                      ? 'Tidak terkait dengan tugas lain (mandiri)'
+                      : 'Standalone task (not linked)'}
+                  </option>
+                  {linkableTasks.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {language === 'id' ? 'Lanjutan dari: ' : 'Continues after: '}
+                      {candidate.title} ({candidate.startHourDisplay || '-'} • {formatToDisplayDate(candidate.dateDisplay) || '-'})
+                    </option>
+                  ))}
+                </select>
+                {dependsOnTaskId && (
+                  <p className="text-[11px] text-blue-700 font-medium">
+                    {language === 'id'
+                      ? 'Tips: Klik "Pilih Jam Terbaik" di atas untuk langsung menempatkan tugas ini setelah tugas sebelumnya.'
+                      : 'Tip: Click "Pick Best Time" above to place this step right after the linked task.'}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Recurring Task Checkbox */}
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-3 transition-all">

@@ -28,6 +28,8 @@ import {
   getLocalizedRhythmLabel,
   getLocalizedFocusLabel,
 } from '../../lib/energy-scheduler';
+import { getUnifiedCapacityVisuals } from '../../lib/capacity-calculator';
+import { evaluateTaskExecution } from '../../lib/execution-analytics';
 import { resolveTop3Tasks } from '../../lib/top3-priority';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
@@ -41,6 +43,7 @@ export const DashboardScreen: React.FC = () => {
     backlogTasks,
     categories: storeCategories,
     addTask,
+    startTask,
     toggleTaskComplete,
     setSelectedTaskForDetail,
     openAddTaskModal,
@@ -208,46 +211,16 @@ export const DashboardScreen: React.FC = () => {
       energyAnalysis.outsideWorkHoursCount > 0 ||
       energyAnalysis.misplacedCategoryZoneCount > 0 ||
       energyAnalysis.misalignedHighFocusCount > 0 ||
+      energyAnalysis.brokenLinkOrderCount > 0 ||
       energyAnalysis.deferredCount > 0) &&
     !rescheduleAlertResolved &&
     !rescheduleAlertDismissed;
 
-  let workloadStatus = 'Optimal';
-  let workloadBadgeColor = 'bg-blue-50 text-blue-700 border-blue-200';
-  let barColor = 'bg-blue-600';
-
-  if (todayTasks.length === 0) {
-    workloadStatus = language === 'id' ? 'Kosong' : 'Empty Plan';
-    workloadBadgeColor = 'bg-slate-100 text-slate-700 border-slate-200';
-    barColor = 'bg-slate-300';
-  } else if (workloadPercent === 0 && outsideCategoryMinutes > 0) {
-    workloadStatus = language === 'id' ? 'Luar Jam Aktif' : 'Outside Active';
-    workloadBadgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    barColor = 'bg-emerald-500';
-  } else if (workloadPercent < 50) {
-    workloadStatus = language === 'id' ? 'Ringan' : 'Light';
-    workloadBadgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-    barColor = 'bg-emerald-500';
-  } else if (workloadPercent <= 80) {
-    workloadStatus = language === 'id' ? 'Optimal' : 'Optimal';
-    workloadBadgeColor = 'bg-blue-50 text-blue-700 border-blue-200';
-    barColor = 'bg-blue-600';
-  } else if (workloadPercent <= 95) {
-    workloadStatus = language === 'id' ? 'Mendekati Batas' : 'Near Capacity';
-    workloadBadgeColor = 'bg-amber-50 text-amber-800 border-amber-200';
-    barColor = 'bg-amber-500';
-  } else if (workloadPercent <= 100) {
-    workloadStatus = language === 'id' ? 'Kapasitas Penuh' : 'Full Capacity';
-    workloadBadgeColor = 'bg-amber-100 text-amber-900 border-amber-300';
-    barColor = 'bg-amber-600';
-  } else {
-    workloadStatus =
-      overtimeMinutes > 0
-        ? (language === 'id' ? 'Melebihi Kapasitas (Lembur)' : 'Over Capacity (Overtime)')
-        : (language === 'id' ? 'Melebihi Kapasitas' : 'Over Capacity');
-    workloadBadgeColor = 'bg-amber-100 text-amber-950 border-amber-400';
-    barColor = 'bg-amber-700';
-  }
+  const capacityVisuals = getUnifiedCapacityVisuals(dailyCapacityMetrics, language);
+  const workloadStatus = capacityVisuals.label;
+  const workloadBadgeColor = capacityVisuals.badgeColorClass;
+  const barColor = capacityVisuals.barColorClass;
+  const effectiveRestMinutes = dailyCapacityMetrics.effectiveRestMinutes;
 
   const top3Tasks = resolveTop3Tasks(todayTasks, {
     rhythm: activeRhythm,
@@ -498,8 +471,8 @@ export const DashboardScreen: React.FC = () => {
                 label={language === 'id' ? 'Tentang beban kerja hari ini' : "About today's workload"}
                 text={
                   language === 'id'
-                    ? 'Menghitung persentase total durasi tugas aktif hari ini terhadap batas jam kerja Anda. Jika melebihi 90%, sistem menyarankan penyesuaian agar Anda tidak kelelahan.'
-                    : 'Measures your active task duration against your daily work hours. Above 90%, FoCient suggests gentle adjustments to prevent overload.'
+                    ? 'Menghitung total durasi fokus tugas Jam Aktif hari ini (selesai + berjalan + terjadwal) terhadap kapasitas jam kerja Anda. Jeda istirahat ditampilkan terpisah dan tidak menggelembungkan persentase kapasitas.'
+                    : 'Measures total Active Hours focus duration today (completed + in-progress + planned) against your daily work capacity. Rest breaks are tracked separately and never inflate capacity %.'
                 }
               />
             </div>
@@ -528,6 +501,16 @@ export const DashboardScreen: React.FC = () => {
                 ? `${allocatedMinutes}/${capacityMinutes} mnt Jam Aktif`
                 : `${allocatedMinutes}/${capacityMinutes}m Active`}
             </span>
+            {effectiveRestMinutes > 0 && (
+              <>
+                <span className="text-slate-300">•</span>
+                <span className="font-semibold text-teal-700">
+                  {language === 'id'
+                    ? `Jeda ${effectiveRestMinutes} mnt`
+                    : `${effectiveRestMinutes}m Rest`}
+                </span>
+              </>
+            )}
             {outsideCategoryMinutes > 0 && (
               <>
                 <span className="text-slate-300">•</span>
@@ -584,6 +567,8 @@ export const DashboardScreen: React.FC = () => {
                 ? (language === 'id' ? 'Ada Tugas Masuk ke Jam Tenang' : 'Task Overlaps Quiet Hours')
                 : energyAnalysis.misplacedCategoryZoneCount > 0
                 ? (language === 'id' ? 'Ada Tugas Luar Jam Aktif di Jam Kerja' : 'Outside-Active Task Inside Work Hours')
+                : energyAnalysis.brokenLinkOrderCount > 0
+                ? (language === 'id' ? 'Urutan Rangkaian Tugas Perlu Dirapikan' : 'Linked Task Sequence Out of Order')
                 : energyAnalysis.outsideWorkHoursCount > 0
                 ? (language === 'id' ? 'Ada Tugas di Luar Jam Kerja' : 'Task Outside Work Hours')
                 : energyAnalysis.deferredCount > 0
@@ -597,7 +582,7 @@ export const DashboardScreen: React.FC = () => {
                 ? (language === 'id'
                     ? `Jadwal "${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) dan "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) bertabrakan. Anda dapat menatanya otomatis sesuai ${activeRhythmLabel}.`
                     : `"${overlappingTasks[0].title}" (${overlappingTasks[0].startHourDisplay}) and "${overlappingTasks[1].title}" (${overlappingTasks[1].startHourDisplay}) overlap. Auto-align your schedule with your ${activeRhythmLabel} rhythm.`)
-                : (energyAnalysis.quietHoursConflictCount > 0 || energyAnalysis.misplacedCategoryZoneCount > 0 || energyAnalysis.outsideWorkHoursCount > 0 || energyAnalysis.deferredCount > 0 || (energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded))
+                : (energyAnalysis.quietHoursConflictCount > 0 || energyAnalysis.misplacedCategoryZoneCount > 0 || energyAnalysis.brokenLinkOrderCount > 0 || energyAnalysis.outsideWorkHoursCount > 0 || energyAnalysis.deferredCount > 0 || (energyAnalysis.misalignedHighFocusCount > 0 && !isOverloaded))
                 ? energyAnalysis.summary
                 : (language === 'id'
                     ? `Beban kerja hari ini sudah mencapai ${workloadPercent}% kapasitas Anda. Anda dapat menggeser sebagian tugas ke esok hari dengan tenang.`
@@ -717,6 +702,18 @@ export const DashboardScreen: React.FC = () => {
                             ? (language === 'id' ? 'Rendah' : 'Low')
                             : (language === 'id' ? 'Sedang' : 'Medium')}
                         </span>
+                        {t.linkedGroupId && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+                            {language === 'id'
+                              ? `Rangkaian${t.linkedOrder ? ` #${t.linkedOrder}` : ''}`
+                              : `Linked${t.linkedOrder ? ` #${t.linkedOrder}` : ''}`}
+                          </span>
+                        )}
+                        {t.status === 'inProgress' && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200">
+                            {language === 'id' ? 'Berjalan' : 'In Progress'}
+                          </span>
+                        )}
                         {t.isRecurring && (
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">
                             {t.recurrencePattern === 'daily'
@@ -739,14 +736,38 @@ export const DashboardScreen: React.FC = () => {
                       </div>
 
                       {showDetailedTop3 && (
-                        <div className="flex items-center gap-3 text-xs text-slate-500 mt-2">
-                          <span className="tabular-nums font-medium">
-                            {t.startHourDisplay} ({t.durationMinutes} {language === 'id' ? 'menit' : 'min'})
-                          </span>
-                          {t.restMinutes > 0 && (
-                            <span className="text-teal-600 font-medium">
-                              +{t.restMinutes} {language === 'id' ? 'menit jeda' : 'min rest'}
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 mt-2">
+                          <div className="flex items-center gap-3">
+                            <span className="tabular-nums font-medium">
+                              {t.startHourDisplay} ({t.durationMinutes} {language === 'id' ? 'menit' : 'min'})
                             </span>
+                            {t.restMinutes > 0 && (
+                              <span className="text-teal-600 font-medium">
+                                +{t.restMinutes} {language === 'id' ? 'menit jeda' : 'min rest'}
+                              </span>
+                            )}
+                          </div>
+                          {!isCompleted && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (t.status === 'inProgress') {
+                                  toggleTaskComplete(t.id);
+                                } else {
+                                  startTask(t.id);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                                t.status === 'inProgress'
+                                  ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                                  : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                              }`}
+                            >
+                              {t.status === 'inProgress'
+                                ? (language === 'id' ? 'Selesai' : 'Finish')
+                                : (language === 'id' ? 'Mulai' : 'Start')}
+                            </button>
                           )}
                         </div>
                       )}
@@ -831,7 +852,16 @@ export const DashboardScreen: React.FC = () => {
                     </div>
                     <div className="w-1 h-8 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor }} />
                     <div className="flex-1 min-w-0">
-                      <div className="text-xs font-bold text-slate-900 truncate">{t.title}</div>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-slate-900 truncate">{t.title}</span>
+                        {t.linkedGroupId && (
+                          <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                            {language === 'id'
+                              ? `Rangkaian${t.linkedOrder ? ` #${t.linkedOrder}` : ''}`
+                              : `Linked${t.linkedOrder ? ` #${t.linkedOrder}` : ''}`}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-slate-500 flex items-center gap-2">
                         <span className="truncate">{t.categoryName}</span>
                         <span>•</span>
@@ -840,6 +870,28 @@ export const DashboardScreen: React.FC = () => {
                         </span>
                       </div>
                     </div>
+                    {t.status !== 'completed' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (t.status === 'inProgress') {
+                            toggleTaskComplete(t.id);
+                          } else {
+                            startTask(t.id);
+                          }
+                        }}
+                        className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                          t.status === 'inProgress'
+                            ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
+                        }`}
+                      >
+                        {t.status === 'inProgress'
+                          ? (language === 'id' ? 'Selesai' : 'Finish')
+                          : (language === 'id' ? 'Mulai' : 'Start')}
+                      </button>
+                    )}
                   </div>
 
                   {/* Resting buffer representation */}
@@ -859,35 +911,69 @@ export const DashboardScreen: React.FC = () => {
               {language === 'id' ? 'Belum ada tugas selesai yang tercatat.' : 'No completed tasks recorded yet.'}
             </div>
           ) : (
-            recentCompletedHistory.map((t) => (
-              <div
-                key={t.id}
-                onClick={() => setSelectedTaskForDetail(t)}
-                className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-slate-300 cursor-pointer transition-all"
-              >
-                <div className="w-5 h-5 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                  <CheckIcon size="xs" strokeWidth={3} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-bold text-slate-700 line-through truncate">{t.title}</div>
-                  <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor }} />
-                    <span className="truncate">{t.categoryName}</span>
-                    <span>•</span>
-                    <span className="tabular-nums shrink-0">{t.dateDisplay || '-'}</span>
-                    {t.startHourDisplay && (
-                      <>
-                        <span>•</span>
-                        <span className="tabular-nums shrink-0">{t.startHourDisplay}</span>
-                      </>
-                    )}
+            recentCompletedHistory.map((t) => {
+              const ev = evaluateTaskExecution(t);
+              const badgeLabel =
+                ev.outcome === 'early'
+                  ? language === 'id'
+                    ? `Lebih Cepat -${ev.savedMinutes}m`
+                    : `Early -${ev.savedMinutes}m`
+                  : ev.outcome === 'late'
+                  ? language === 'id'
+                    ? `Terlambat +${ev.delayMinutes}m`
+                    : `Late +${ev.delayMinutes}m`
+                  : ev.wasRescheduled
+                  ? language === 'id'
+                    ? 'Disesuaikan'
+                    : 'Adjusted'
+                  : language === 'id'
+                  ? 'Tepat Waktu'
+                  : 'On Time';
+              const badgeClass =
+                ev.outcome === 'early'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : ev.outcome === 'late'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : ev.wasRescheduled
+                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                  : 'bg-teal-50 text-teal-700 border-teal-200';
+              return (
+                <div
+                  key={t.id}
+                  onClick={() => setSelectedTaskForDetail(t)}
+                  className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-slate-300 cursor-pointer transition-all"
+                >
+                  <div className="w-5 h-5 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <CheckIcon size="xs" strokeWidth={3} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-bold text-slate-700 line-through truncate">{t.title}</div>
+                    <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor }} />
+                      <span className="truncate">{t.categoryName}</span>
+                      <span>•</span>
+                      <span className="tabular-nums shrink-0">{t.dateDisplay || '-'}</span>
+                      {t.startHourDisplay && (
+                        <>
+                          <span>•</span>
+                          <span className="tabular-nums shrink-0">{t.startHourDisplay}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}`}>
+                      {badgeLabel}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                      {ev.actualDurationMinutes
+                        ? `${ev.plannedDurationMinutes}m → ${ev.actualDurationMinutes}m`
+                        : `${t.durationMinutes} ${language === 'id' ? 'mnt' : 'min'}`}
+                    </span>
                   </div>
                 </div>
-                <span className="text-[11px] font-semibold text-slate-600 tabular-nums shrink-0">
-                  {t.durationMinutes} {language === 'id' ? 'mnt' : 'min'}
-                </span>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

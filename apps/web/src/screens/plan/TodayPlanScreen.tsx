@@ -12,6 +12,8 @@ import {
   generateEnergyAlignedSchedule,
   getLocalizedRhythmLabel,
 } from '../../lib/energy-scheduler';
+import { getUnifiedCapacityVisuals } from '../../lib/capacity-calculator';
+import { evaluateTaskExecution } from '../../lib/execution-analytics';
 import { resolveTop3Tasks, selectTop3TaskIds } from '../../lib/top3-priority';
 import { CheckIcon } from '../../components/icons';
 import { InfoTooltip } from '../../components/primitive/InfoTooltip';
@@ -21,7 +23,9 @@ export const TodayPlanScreen: React.FC = () => {
     user,
     tasks,
     categories,
+    startTask,
     toggleTaskComplete,
+    setSelectedTaskForDetail,
     setIsAddTaskModalOpen,
     openAddTaskModal,
     categoryBudgets,
@@ -165,17 +169,21 @@ export const TodayPlanScreen: React.FC = () => {
     );
   }, [tasks, currentWeekDays]);
 
-  const weeklyActiveTasks = useMemo(
-    () => weeklyScheduledTasks.filter((t) => t.status !== 'completed'),
-    [weeklyScheduledTasks]
-  );
   const weeklyActiveMinutes = useMemo(
-    () => weeklyActiveTasks.reduce((sum, t) => sum + (t.durationMinutes || 0), 0),
-    [weeklyActiveTasks]
+    () =>
+      weeklyWorkloads.reduce(
+        (sum, day) => sum + (day.activeCategoryMinutes ?? 0),
+        0
+      ),
+    [weeklyWorkloads]
   );
   const weeklyBufferMinutes = useMemo(
-    () => weeklyActiveTasks.reduce((sum, t) => sum + (t.restMinutes || 0), 0),
-    [weeklyActiveTasks]
+    () =>
+      weeklyWorkloads.reduce(
+        (sum, day) => sum + (day.effectiveRestMinutes ?? 0),
+        0
+      ),
+    [weeklyWorkloads]
   );
 
   const categoryMetrics = useMemo(() => {
@@ -308,24 +316,27 @@ export const TodayPlanScreen: React.FC = () => {
               const top3Rank = top3RankMap.get(task.id);
               const isTop3 = top3TaskIds.has(task.id);
               const isCompleted = task.status === 'completed';
+              const isInProgress = task.status === 'inProgress';
+              const ev = isCompleted ? evaluateTaskExecution(task) : null;
 
               return (
                 <div
                   key={task.id}
-                  className={`p-3.5 rounded-xl transition-all duration-150 flex items-center justify-between ${
+                  onClick={() => setSelectedTaskForDetail(task)}
+                  className={`p-3.5 rounded-xl transition-all duration-150 flex items-center justify-between gap-3 cursor-pointer ${
                     isTop3
                       ? 'border-2 border-[#2563EB] bg-blue-50/20 shadow-sm'
                       : 'border border-slate-200 bg-white hover:border-slate-300'
                   } ${isCompleted ? 'opacity-60' : 'opacity-100'}`}
                 >
-                  <div className="flex items-center gap-3 overflow-hidden">
+                  <div className="flex items-center gap-3 overflow-hidden min-w-0">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         toggleTaskComplete(task.id);
                       }}
-                      className={`w-5 h-5 rounded-md flex items-center justify-center transition-all duration-150 border ${
+                      className={`w-5 h-5 rounded-md flex items-center justify-center transition-all duration-150 border shrink-0 ${
                         isCompleted
                           ? 'bg-[#0D9488] border-[#0D9488] text-white'
                           : 'border-slate-300 hover:border-[#0D9488] bg-white'
@@ -334,11 +345,23 @@ export const TodayPlanScreen: React.FC = () => {
                       {isCompleted && <CheckIcon size="xs" />}
                     </button>
 
-                    <div className="truncate">
-                      <div className="flex items-center gap-2">
+                    <div className="truncate min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         {isTop3 && (
-                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200 tabular-nums">
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 border border-blue-200 tabular-nums shrink-0">
                             #{top3Rank} {language === 'id' ? 'Prioritas Utama' : 'Top 3 Focus'}
+                          </span>
+                        )}
+                        {task.linkedGroupId && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                            {language === 'id'
+                              ? `Rangkaian${task.linkedOrder ? ` #${task.linkedOrder}` : ''}`
+                              : `Linked${task.linkedOrder ? ` #${task.linkedOrder}` : ''}`}
+                          </span>
+                        )}
+                        {isInProgress && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
+                            {language === 'id' ? 'Berjalan' : 'In Progress'}
                           </span>
                         )}
                         <span
@@ -349,7 +372,7 @@ export const TodayPlanScreen: React.FC = () => {
                           {task.title}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                      <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
                         {task.startHourDisplay && (
                           <>
                             <span className="font-bold text-slate-700 tabular-nums">
@@ -380,6 +403,49 @@ export const TodayPlanScreen: React.FC = () => {
                       </div>
                     </div>
                   </div>
+
+                  {!isCompleted ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isInProgress) {
+                          toggleTaskComplete(task.id);
+                        } else {
+                          startTask(task.id);
+                        }
+                      }}
+                      className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                        isInProgress
+                          ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
+                      }`}
+                    >
+                      {isInProgress
+                        ? (language === 'id' ? 'Selesai' : 'Finish')
+                        : (language === 'id' ? 'Mulai' : 'Start')}
+                    </button>
+                  ) : ev ? (
+                    <span
+                      className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        ev.outcome === 'early'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : ev.outcome === 'late'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-teal-50 text-teal-700 border-teal-200'
+                      }`}
+                    >
+                      {ev.outcome === 'early'
+                        ? language === 'id'
+                          ? `-${ev.savedMinutes}m`
+                          : `-${ev.savedMinutes}m`
+                        : ev.outcome === 'late'
+                        ? `+${ev.delayMinutes}m`
+                        : language === 'id'
+                        ? 'Tepat Waktu'
+                        : 'On Time'}
+                    </span>
+                  ) : null}
                 </div>
               );
             })}
@@ -460,8 +526,8 @@ export const TodayPlanScreen: React.FC = () => {
                 label={language === 'id' ? 'Tentang distribusi beban kerja mingguan' : 'About weekly workload distribution'}
                 text={
                   language === 'id'
-                    ? 'Memantau persentase beban kerja selama 7 hari terhadap jam kerja harian Anda. Hari yang berwarna amber menandakan beban mulai padat.'
-                    : 'Tracks your 7-day workload percentage against daily work hours. Amber bars indicate days approaching full capacity.'
+                    ? 'Memantau persentase durasi fokus Jam Aktif selama 7 hari terhadap kapasitas harian Anda (tanpa menambahkan jeda istirahat ke persentase). Selaras penuh dengan Dasbor dan Refleksi.'
+                    : 'Tracks your 7-day Active Hours focus percentage against daily capacity (rest breaks stay separate). Fully aligned with Dashboard and Insights.'
                 }
               />
             </div>
@@ -474,27 +540,46 @@ export const TodayPlanScreen: React.FC = () => {
           </span>
         </div>
 
-        {/* 7-Day Bar Chart */}
+        {/* 7-Day Bar Chart (Unified Capacity Formula & Thresholds) */}
         <div className="grid grid-cols-7 gap-2 pt-2 pb-1 items-end h-36">
           {weeklyWorkloads.map((day) => {
-            const isOverloaded = day.percentage > 80;
-            const barBg = isOverloaded
-              ? 'bg-amber-500'
-              : day.percentage >= 70
-              ? 'bg-emerald-500'
-              : day.percentage >= 50
-              ? 'bg-blue-600'
-              : 'bg-emerald-400';
+            const tier =
+              day.statusTier ||
+              (day.percentage === 0
+                ? 'EMPTY'
+                : day.percentage < 50
+                ? 'LIGHT'
+                : day.percentage <= 80
+                ? 'OPTIMAL'
+                : day.percentage <= 95
+                ? 'NEAR_CAPACITY'
+                : day.percentage <= 100
+                ? 'FULL'
+                : 'OVER_CAPACITY');
+            const visuals = getUnifiedCapacityVisuals(
+              {
+                statusTier: tier,
+                effectivePercentage: day.percentage,
+                overtimeMinutes: day.overtimeMinutes ?? 0,
+                hasOvertime: (day.overtimeMinutes ?? 0) > 0,
+              },
+              language
+            );
+            const barHeight = Math.min(100, day.percentage > 0 ? Math.max(8, day.percentage) : 0);
 
             return (
-              <div key={day.dayKey} className="flex flex-col items-center gap-2 h-full justify-end">
+              <div
+                key={day.dayKey}
+                className="flex flex-col items-center gap-2 h-full justify-end"
+                title={`${day.dayKey}: ${day.percentage}% (${visuals.label})`}
+              >
                 <span className="text-[10px] font-bold text-slate-600 tabular-nums">
                   {day.percentage}%
                 </span>
                 <div className="w-full max-w-[28px] bg-slate-100 rounded-t-lg h-24 flex items-end overflow-hidden">
                   <div
-                    className={`w-full rounded-t-lg transition-all duration-500 ${barBg}`}
-                    style={{ height: `${day.percentage}%` }}
+                    className={`w-full rounded-t-lg transition-all duration-500 ${visuals.barColorClass}`}
+                    style={{ height: `${barHeight}%` }}
                   />
                 </div>
                 <span className="text-xs font-bold text-slate-700">{day.dayKey}</span>
@@ -645,6 +730,13 @@ export const TodayPlanScreen: React.FC = () => {
                         ? (language === 'id' ? 'Rendah' : 'Low')
                         : (language === 'id' ? 'Sedang' : 'Medium')}
                     </span>
+                    {prop.linkedChainLength && prop.linkedChainLength > 1 && (
+                      <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 tabular-nums">
+                        {language === 'id'
+                          ? `Rangkaian ${prop.linkedOrder ?? 1}/${prop.linkedChainLength}`
+                          : `Linked ${prop.linkedOrder ?? 1}/${prop.linkedChainLength}`}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-slate-500 leading-snug">{prop.reason}</p>
                 </div>

@@ -58,6 +58,10 @@ export interface SchedulableTaskInput {
   focusType: 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus';
   isBacklog?: boolean;
   needRestAfter?: boolean;
+  linkedGroupId?: string | null;
+  linkedGroupTitle?: string | null;
+  dependsOnTaskId?: string | null;
+  linkedOrder?: number | null;
 }
 
 export interface EnergyRhythmProfile {
@@ -103,6 +107,10 @@ export interface AutoScheduleProposalItem {
   proposedEnd: string;
   /** 0 = keep on target date (today), 1 = defer to tomorrow because today's window passed or is full. */
   proposedDateOffsetDays?: 0 | 1;
+  linkedGroupId?: string;
+  linkedGroupTitle?: string;
+  linkedOrder?: number;
+  linkedChainLength?: number;
   changed: boolean;
   priorityAction: 'prioritized' | 'balanced' | 'deferred';
   reasonType:
@@ -113,6 +121,7 @@ export interface AutoScheduleProposalItem {
     | 'category_window'
     | 'style_pacing'
     | 'backlog_placement'
+    | 'linked_sequence'
     | 'optimal';
   reason: string;
 }
@@ -128,6 +137,7 @@ export interface EnergyScheduleAnalysis {
   outsideWorkHoursCount: number;
   misplacedCategoryZoneCount: number;
   styleMismatchCount: number;
+  brokenLinkOrderCount: number;
   deferredCount: number;
   needsOptimization: boolean;
   proposals: AutoScheduleProposalItem[];
@@ -319,8 +329,197 @@ function findFirstAvailableSlotInRange(
 }
 
 /**
+ * Groups tasks that belong to the same linked unit (shared `linkedGroupId` or `dependsOnTaskId` edges)
+ * into topologically ordered chains so auto-rescheduling preserves sequence and keeps them contiguous.
+ */
+export function buildOrderedTaskChains(tasks: readonly SchedulableTaskInput[]): SchedulableTaskInput[][] {
+  if (tasks.length === 0) return [];
+  const byId = new Map<string, SchedulableTaskInput>();
+  const adjacency = new Map<string, Set<string>>();
+
+  for (const t of tasks) {
+    byId.set(t.id, t);
+    adjacency.set(t.id, new Set());
+  }
+
+  // Connect tasks sharing the same linkedGroupId
+  const groupBuckets = new Map<string, string[]>();
+  for (const t of tasks) {
+    const gid = t.linkedGroupId?.trim();
+    if (gid) {
+      const arr = groupBuckets.get(gid) || [];
+      arr.push(t.id);
+      groupBuckets.set(gid, arr);
+    }
+  }
+  for (const ids of groupBuckets.values()) {
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        adjacency.get(ids[i])?.add(ids[j]);
+        adjacency.get(ids[j])?.add(ids[i]);
+      }
+    }
+  }
+
+  // Connect direct dependsOnTaskId edges within the active set
+  for (const t of tasks) {
+    const dep = t.dependsOnTaskId?.trim();
+    if (dep && dep !== t.id && byId.has(dep)) {
+      adjacency.get(t.id)?.add(dep);
+      adjacency.get(dep)?.add(t.id);
+    }
+  }
+
+  // Extract connected components and order each component topologically
+  const visited = new Set<string>();
+  const chains: SchedulableTaskInput[][] = [];
+
+  for (const t of tasks) {
+    if (visited.has(t.id)) continue;
+    const compIds: string[] = [];
+    const queue = [t.id];
+    visited.add(t.id);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      compIds.push(cur);
+      for (const nxt of adjacency.get(cur) || []) {
+        if (!visited.has(nxt)) {
+          visited.add(nxt);
+          queue.push(nxt);
+        }
+      }
+    }
+
+    if (compIds.length === 1) {
+      chains.push([byId.get(compIds[0])!]);
+      continue;
+    }
+
+    const compSet = new Set(compIds);
+    const compTasks = compIds.map((id) => byId.get(id)!);
+
+    // Deterministic tie-breaker: linkedOrder -> original start -> title
+    const baseCompare = (a: SchedulableTaskInput, b: SchedulableTaskInput) => {
+      const ordA = a.linkedOrder ?? 9999;
+      const ordB = b.linkedOrder ?? 9999;
+      if (ordA !== ordB) return ordA - ordB;
+      const startA = parseTime24ToMinutes(a.startHourDisplay) ?? 9999;
+      const startB = parseTime24ToMinutes(b.startHourDisplay) ?? 9999;
+      if (startA !== startB) return startA - startB;
+      return (a.title || '').localeCompare(b.title || '');
+    };
+
+    // Kahn topological sort honoring dependsOnTaskId inside this component
+    const inDegree = new Map<string, number>();
+    const children = new Map<string, string[]>();
+    for (const ct of compTasks) {
+      inDegree.set(ct.id, 0);
+      children.set(ct.id, []);
+    }
+    for (const ct of compTasks) {
+      const dep = ct.dependsOnTaskId?.trim();
+      if (dep && dep !== ct.id && compSet.has(dep)) {
+        inDegree.set(ct.id, (inDegree.get(ct.id) || 0) + 1);
+        children.get(dep)?.push(ct.id);
+      }
+    }
+
+    const ready = compTasks.filter((ct) => (inDegree.get(ct.id) || 0) === 0).sort(baseCompare);
+    const ordered: SchedulableTaskInput[] = [];
+    const placed = new Set<string>();
+
+    while (ready.length > 0) {
+      const cur = ready.shift()!;
+      ordered.push(cur);
+      placed.add(cur.id);
+      for (const childId of children.get(cur.id) || []) {
+        const nextDeg = (inDegree.get(childId) || 1) - 1;
+        inDegree.set(childId, nextDeg);
+        if (nextDeg === 0) {
+          ready.push(byId.get(childId)!);
+          ready.sort(baseCompare);
+        }
+      }
+    }
+
+    // Cycle safety: append any cyclic leftovers in deterministic order
+    if (ordered.length < compTasks.length) {
+      const leftovers = compTasks.filter((ct) => !placed.has(ct.id)).sort(baseCompare);
+      ordered.push(...leftovers);
+    }
+
+    chains.push(ordered);
+  }
+
+  return chains;
+}
+
+function isChainBlockFree(
+  chainStart: number,
+  steps: ReadonlyArray<{ duration: number; rest: number }>,
+  rangeEnd: number,
+  occupied: OccupiedBlock[],
+  quietHourStart?: string | null,
+  quietHourEnd?: string | null,
+  quietHourEnabled?: boolean
+): number[] | null {
+  const starts: number[] = [];
+  let cursor = chainStart;
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (cursor + step.duration > rangeEnd) return null;
+    if (
+      !isSlotFree(
+        cursor,
+        step.duration,
+        step.rest,
+        occupied,
+        quietHourStart,
+        quietHourEnd,
+        quietHourEnabled
+      )
+    ) {
+      return null;
+    }
+    starts.push(cursor);
+    cursor += step.duration + step.rest;
+  }
+  return starts;
+}
+
+function findFirstAvailableChainInRange(
+  rangeStart: number,
+  rangeEnd: number,
+  steps: ReadonlyArray<{ duration: number; rest: number }>,
+  occupied: OccupiedBlock[],
+  quietHourStart?: string | null,
+  quietHourEnd?: string | null,
+  quietHourEnabled?: boolean,
+  stepMinutes = 5
+): number[] | null {
+  const totalSpan = steps.reduce(
+    (sum, s, idx) => sum + s.duration + (idx < steps.length - 1 ? s.rest : 0),
+    0
+  );
+  const alignedStart = Math.ceil(rangeStart / stepMinutes) * stepMinutes;
+  for (let cursor = alignedStart; cursor + totalSpan <= rangeEnd; cursor += stepMinutes) {
+    const starts = isChainBlockFree(
+      cursor,
+      steps,
+      rangeEnd,
+      occupied,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled
+    );
+    if (starts) return starts;
+  }
+  return null;
+}
+
+/**
  * Computes an energy-alignment score (0 - 100) for a set of scheduled tasks
- * relative to the user's Daily Energy Rhythm, Quiet Hours, and Rest Buffers.
+ * relative to the user's Daily Energy Rhythm, Quiet Hours, Linked Sequence Order, and Rest Buffers.
  */
 export function computeEnergyAlignmentScore(
   tasks: SchedulableTaskInput[],
@@ -333,6 +532,7 @@ export function computeEnergyAlignmentScore(
   outsideWorkHoursCount: number;
   misplacedCategoryZoneCount: number;
   styleMismatchCount: number;
+  brokenLinkOrderCount: number;
 } {
   const active = tasks.filter((t) => !t.isBacklog && t.status !== 'completed');
   if (active.length === 0) {
@@ -344,6 +544,7 @@ export function computeEnergyAlignmentScore(
       outsideWorkHoursCount: 0,
       misplacedCategoryZoneCount: 0,
       styleMismatchCount: 0,
+      brokenLinkOrderCount: 0,
     };
   }
 
@@ -462,9 +663,26 @@ export function computeEnergyAlignmentScore(
     }
   }
 
+  let brokenLinkOrderCount = 0;
+  const chains = buildOrderedTaskChains(active);
+  for (const chain of chains) {
+    if (chain.length < 2) continue;
+    for (let i = 0; i < chain.length - 1; i++) {
+      const curStart = parseTime24ToMinutes(chain[i].startHourDisplay);
+      const nextStart = parseTime24ToMinutes(chain[i + 1].startHourDisplay);
+      if (curStart !== null && nextStart !== null) {
+        const curEnd = curStart + Math.max(5, chain[i].durationMinutes || 25);
+        if (nextStart < curEnd) {
+          brokenLinkOrderCount++;
+        }
+      }
+    }
+  }
+
   const penalty =
     collisionCount * 28 +
     quietHoursConflictCount * 25 +
+    brokenLinkOrderCount * 24 +
     misalignedHighFocusCount * 18 +
     outsideWorkHoursCount * 16 +
     misplacedCategoryZoneCount * 16 +
@@ -480,6 +698,7 @@ export function computeEnergyAlignmentScore(
     outsideWorkHoursCount,
     misplacedCategoryZoneCount,
     styleMismatchCount,
+    brokenLinkOrderCount,
   };
 }
 
@@ -517,6 +736,7 @@ export function generateEnergyAlignedSchedule(
       outsideWorkHoursCount: 0,
       misplacedCategoryZoneCount: 0,
       styleMismatchCount: 0,
+      brokenLinkOrderCount: 0,
       deferredCount: 0,
       needsOptimization: false,
       proposals: [],
@@ -533,63 +753,76 @@ export function generateEnergyAlignedSchedule(
       ? 'outside_active_hours'
       : 'active_hours';
 
-  // Split tasks strictly by category time-window mode:
-  // 1) Active Hours tasks: governed by Active Hours [workStart, workEnd] + User Energy Rhythm + Scheduling Style
-  // 2) Outside Active Hours tasks: allocated to the free gap OUTSIDE Active Hours and OUTSIDE Quiet Hours
-  //    (regardless of High / Medium / Low focus intensity)
-  const activeWindowTasks = activeTasks.filter((t) => getTaskWindow(t) === 'active_hours');
-  const outsideWindowTasks = activeTasks.filter((t) => getTaskWindow(t) === 'outside_active_hours');
-
-  // Separate Active-Hours tasks by cognitive intensity
-  const highTasks = activeWindowTasks.filter((t) => isHighFocusTask(t));
-  const mediumTasks = activeWindowTasks.filter((t) => !isHighFocusTask(t) && !isLowFocusTask(t));
-  const lowTasks = activeWindowTasks.filter((t) => isLowFocusTask(t));
-
-  // Stable sort within each tier: Top3 first, then longer duration, then original start time
-  const sortWithinTier = (arr: SchedulableTaskInput[]) =>
-    [...arr].sort((a, b) => {
-      if (a.priority === 'top3' && b.priority !== 'top3') return -1;
-      if (b.priority === 'top3' && a.priority !== 'top3') return 1;
-      if (b.durationMinutes !== a.durationMinutes) return b.durationMinutes - a.durationMinutes;
-      return (parseTime24ToMinutes(a.startHourDisplay) ?? 9999) - (parseTime24ToMinutes(b.startHourDisplay) ?? 9999);
-    });
-
-  const sortedHigh = sortWithinTier(highTasks);
-  const sortedMedium = sortWithinTier(mediumTasks);
-  const sortedLow = sortWithinTier(lowTasks);
-  const sortedOutside = sortWithinTier(outsideWindowTasks);
-
-  // Build ordered queue: Active Hours track (per Scheduling Style), followed by Outside Active Hours track
-  const placementQueue: Array<{
-    task: SchedulableTaskInput;
+  // Build ordered task units: standalone tasks stay singletons, while linked/related tasks
+  // become atomic ordered chains so auto-rescheduling NEVER shuffles their order or splits them unnecessarily.
+  interface ChainUnit {
+    tasks: SchedulableTaskInput[];
+    isLinkedChain: boolean;
     tier: 'high' | 'medium' | 'low';
     windowMode: 'active_hours' | 'outside_active_hours';
-  }> = [];
+    hasTop3: boolean;
+    totalDuration: number;
+    earliestOriginalStart: number;
+  }
+
+  const rawChains = buildOrderedTaskChains(activeTasks);
+  const chainUnits: ChainUnit[] = rawChains.map((chain) => {
+    const allOutside = chain.every((t) => getTaskWindow(t) === 'outside_active_hours');
+    const windowMode: 'active_hours' | 'outside_active_hours' = allOutside
+      ? 'outside_active_hours'
+      : 'active_hours';
+    const hasHigh = chain.some((t) => isHighFocusTask(t));
+    const allLow = chain.every((t) => isLowFocusTask(t));
+    const tier: 'high' | 'medium' | 'low' = hasHigh ? 'high' : allLow ? 'low' : 'medium';
+    const hasTop3 = chain.some((t) => t.priority === 'top3');
+    const totalDuration = chain.reduce((sum, t) => sum + Math.max(5, t.durationMinutes || 25), 0);
+    const earliestOriginalStart = chain.reduce(
+      (min, t) => Math.min(min, parseTime24ToMinutes(t.startHourDisplay) ?? 9999),
+      9999
+    );
+    return {
+      tasks: chain,
+      isLinkedChain: chain.length > 1,
+      tier,
+      windowMode,
+      hasTop3,
+      totalDuration,
+      earliestOriginalStart,
+    };
+  });
+
+  const activeWindowUnits = chainUnits.filter((u) => u.windowMode === 'active_hours');
+  const outsideWindowUnits = chainUnits.filter((u) => u.windowMode === 'outside_active_hours');
+
+  const highUnits = activeWindowUnits.filter((u) => u.tier === 'high');
+  const mediumUnits = activeWindowUnits.filter((u) => u.tier === 'medium');
+  const lowUnits = activeWindowUnits.filter((u) => u.tier === 'low');
+
+  const sortUnitsWithinTier = (arr: ChainUnit[]) =>
+    [...arr].sort((a, b) => {
+      if (a.hasTop3 && !b.hasTop3) return -1;
+      if (b.hasTop3 && !a.hasTop3) return 1;
+      if (b.totalDuration !== a.totalDuration) return b.totalDuration - a.totalDuration;
+      return a.earliestOriginalStart - b.earliestOriginalStart;
+    });
+
+  const sortedHigh = sortUnitsWithinTier(highUnits);
+  const sortedMedium = sortUnitsWithinTier(mediumUnits);
+  const sortedLow = sortUnitsWithinTier(lowUnits);
+  const sortedOutside = sortUnitsWithinTier(outsideWindowUnits);
+
+  const placementQueue: ChainUnit[] = [];
   if (style === 'Structured') {
-    sortedHigh.forEach((task) => placementQueue.push({ task, tier: 'high', windowMode: 'active_hours' }));
-    sortedMedium.forEach((task) => placementQueue.push({ task, tier: 'medium', windowMode: 'active_hours' }));
-    sortedLow.forEach((task) => placementQueue.push({ task, tier: 'low', windowMode: 'active_hours' }));
+    placementQueue.push(...sortedHigh, ...sortedMedium, ...sortedLow);
   } else {
     const lightPool = [...sortedMedium, ...sortedLow];
     const maxLen = Math.max(sortedHigh.length, lightPool.length);
     for (let i = 0; i < maxLen; i++) {
-      if (sortedHigh[i]) placementQueue.push({ task: sortedHigh[i], tier: 'high', windowMode: 'active_hours' });
-      if (lightPool[i]) {
-        placementQueue.push({
-          task: lightPool[i],
-          tier: isLowFocusTask(lightPool[i]) ? 'low' : 'medium',
-          windowMode: 'active_hours',
-        });
-      }
+      if (sortedHigh[i]) placementQueue.push(sortedHigh[i]);
+      if (lightPool[i]) placementQueue.push(lightPool[i]);
     }
   }
-  sortedOutside.forEach((task) =>
-    placementQueue.push({
-      task,
-      tier: isHighFocusTask(task) ? 'high' : isLowFocusTask(task) ? 'low' : 'medium',
-      windowMode: 'outside_active_hours',
-    })
-  );
+  placementQueue.push(...sortedOutside);
 
   const occupiedToday: OccupiedBlock[] = [];
   const occupiedTomorrow: OccupiedBlock[] = [];
@@ -618,7 +851,258 @@ export function generateEnergyAlignedSchedule(
     });
   };
 
-  for (const { task, tier, windowMode } of placementQueue) {
+  const buildActiveHoursRangesForTier = (tier: 'high' | 'medium' | 'low'): Array<[number, number]> => {
+    const r: Array<[number, number]> = [];
+    if (tier === 'high') {
+      r.push([profile.peakStartMin, profile.peakEndMin]);
+      r.push([workStart, workEnd]);
+    } else if (tier === 'medium') {
+      if (style === 'Flexible') {
+        r.push([profile.peakStartMin, workEnd]);
+        r.push([workStart, workEnd]);
+      } else if (profile.rhythm === 'Night Owl') {
+        r.push([workStart, profile.peakStartMin]);
+        r.push([profile.peakStartMin, workEnd]);
+      } else {
+        r.push([profile.peakEndMin, workEnd]);
+        r.push([workStart, workEnd]);
+      }
+    } else {
+      if (style === 'Flexible') {
+        r.push([profile.peakStartMin, workEnd]);
+        r.push([workStart, workEnd]);
+      } else if (profile.rhythm === 'Early Bird') {
+        r.push([profile.peakEndMin, workEnd]);
+        r.push([workStart, workEnd]);
+      } else if (profile.rhythm === 'Night Owl') {
+        r.push([workStart, profile.peakStartMin]);
+        r.push([workStart, workEnd]);
+      } else {
+        r.push([profile.peakEndMin, workEnd]);
+        r.push([workStart, profile.peakStartMin]);
+        r.push([workStart, workEnd]);
+      }
+    }
+    return r;
+  };
+
+  const buildOutsideActiveRangesForSpan = (spanMinutes: number): Array<[number, number]> => {
+    const r: Array<[number, number]> = [];
+    if (workStart >= spanMinutes) {
+      r.push([0, workStart]);
+    }
+    if (24 * 60 - workEnd >= spanMinutes) {
+      r.push([workEnd, 24 * 60]);
+    }
+    return r;
+  };
+
+  for (const unit of placementQueue) {
+    // Atomic linked chain placement: strictly preserve step order and move as a contiguous block
+    if (unit.isLinkedChain) {
+      const chainTasks = unit.tasks;
+      const steps = chainTasks.map((t) => ({
+        task: t,
+        duration: Math.max(5, t.durationMinutes || 25),
+        rest: t.needRestAfter === false ? 0 : (t.restMinutes ?? defaultRest),
+      }));
+      const chainTotalSpan = steps.reduce(
+        (sum, s, idx) => sum + s.duration + (idx < steps.length - 1 ? s.rest : 0),
+        0
+      );
+
+      let chosenStarts: number[] | null = null;
+      let proposedDateOffsetDays: 0 | 1 = 0;
+
+      // 1. Check if the chain's existing schedule today is already strictly ordered, conflict-free, and valid in its zone
+      const existingStarts = steps.map((s) => originalStarts.get(s.task.id));
+      const allHaveStarts = existingStarts.every((s): s is number => s !== null && s !== undefined);
+      if (allHaveStarts) {
+        const startsNums = existingStarts as number[];
+        let orderValid = true;
+        let zoneAndQuietValid = true;
+        let allFree = true;
+        for (let i = 0; i < steps.length; i++) {
+          const st = startsNums[i];
+          const dur = steps[i].duration;
+          const rest = steps[i].rest;
+          if (i > 0 && st < startsNums[i - 1] + steps[i - 1].duration) {
+            orderValid = false;
+          }
+          const isOngoing =
+            Boolean(options.isToday) &&
+            typeof options.currentTimeMinutes === 'number' &&
+            st <= options.currentTimeMinutes &&
+            st + dur > options.currentTimeMinutes;
+          if (st < minTodayStart && !isOngoing) {
+            zoneAndQuietValid = false;
+          }
+          if (unit.windowMode === 'outside_active_hours') {
+            if (st < workEnd && st + dur > workStart) zoneAndQuietValid = false;
+          } else {
+            if (st < workStart || st + dur > workEnd) zoneAndQuietValid = false;
+          }
+          if (
+            !isSlotFree(
+              st,
+              dur,
+              rest,
+              occupiedToday,
+              options.quietHourStart,
+              options.quietHourEnd,
+              options.quietHourEnabled
+            )
+          ) {
+            allFree = false;
+          }
+        }
+        if (orderValid && zoneAndQuietValid && allFree) {
+          chosenStarts = startsNums;
+          proposedDateOffsetDays = 0;
+        }
+      }
+
+      // 2. Otherwise search for a contiguous ordered block in preferred ranges TODAY, then TOMORROW
+      if (!chosenStarts) {
+        const candidateRanges =
+          unit.windowMode === 'outside_active_hours'
+            ? buildOutsideActiveRangesForSpan(chainTotalSpan)
+            : buildActiveHoursRangesForTier(unit.tier);
+
+        // Try TODAY first (>= minTodayStart)
+        for (const [rStart, rEnd] of candidateRanges) {
+          const effectiveStart = Math.max(rStart, minTodayStart);
+          if (rEnd - effectiveStart < chainTotalSpan) continue;
+          const found = findFirstAvailableChainInRange(
+            effectiveStart,
+            rEnd,
+            steps,
+            occupiedToday,
+            options.quietHourStart,
+            options.quietHourEnd,
+            options.quietHourEnabled
+          );
+          if (found) {
+            chosenStarts = found;
+            proposedDateOffsetDays = 0;
+            break;
+          }
+        }
+
+        // Try TOMORROW as one intact chain block if TODAY cannot hold the full chain
+        if (!chosenStarts) {
+          for (const [rStart, rEnd] of candidateRanges) {
+            if (rEnd - rStart < chainTotalSpan) continue;
+            const found = findFirstAvailableChainInRange(
+              rStart,
+              rEnd,
+              steps,
+              occupiedTomorrow,
+              options.quietHourStart,
+              options.quietHourEnd,
+              options.quietHourEnabled
+            );
+            if (found) {
+              chosenStarts = found;
+              proposedDateOffsetDays = 1;
+              break;
+            }
+          }
+        }
+
+        // Fallback: place steps strictly sequentially so order is never violated even if span > work window
+        if (!chosenStarts) {
+          proposedDateOffsetDays = options.isToday && minTodayStart >= workEnd ? 1 : 0;
+          const targetOccupied = proposedDateOffsetDays === 1 ? occupiedTomorrow : occupiedToday;
+          let cursor =
+            unit.windowMode === 'outside_active_hours'
+              ? workEnd
+              : proposedDateOffsetDays === 1
+              ? workStart
+              : Math.max(workStart, minTodayStart);
+          cursor = targetOccupied.reduce((max, b) => Math.max(max, b.end), cursor);
+          chosenStarts = [];
+          for (const step of steps) {
+            const safeStart = Math.min(23 * 60 + 59 - step.duration, cursor);
+            chosenStarts.push(safeStart);
+            cursor = safeStart + step.duration + step.rest;
+          }
+        }
+      }
+
+      const targetOccupied = proposedDateOffsetDays === 1 ? occupiedTomorrow : occupiedToday;
+      const groupTitle =
+        chainTasks.find((t) => t.linkedGroupTitle)?.linkedGroupTitle || chainTasks[0].title;
+      const groupId = chainTasks.find((t) => t.linkedGroupId)?.linkedGroupId || `chain_${chainTasks[0].id}`;
+
+      for (let i = 0; i < steps.length; i++) {
+        const { task, duration, rest } = steps[i];
+        const chosenStart = chosenStarts[i];
+        targetOccupied.push({ start: chosenStart, end: chosenStart + duration + rest });
+
+        const prevMin = originalStarts.get(task.id);
+        const prevFormatted =
+          prevMin !== null && prevMin !== undefined
+            ? formatMinutesToTime24(prevMin)
+            : task.startHourDisplay || '-';
+        const proposedStart = formatMinutesToTime24(chosenStart);
+        const proposedEnd = formatMinutesToTime24(chosenStart + duration);
+        const changed =
+          proposedDateOffsetDays === 1 ||
+          prevMin === null ||
+          prevMin === undefined ||
+          prevMin !== chosenStart;
+
+        const priorityAction: AutoScheduleProposalItem['priorityAction'] =
+          proposedDateOffsetDays === 1
+            ? 'deferred'
+            : unit.tier === 'high'
+            ? 'prioritized'
+            : 'balanced';
+
+        const reason = changed
+          ? proposedDateOffsetDays === 1
+            ? lang === 'id'
+              ? `Rangkaian tugas (${i + 1}/${steps.length}) dipindahkan berurutan ke besok pukul ${proposedStart}.`
+              : `Linked sequence (${i + 1}/${steps.length}) moved contiguously to tomorrow at ${proposedStart}.`
+            : lang === 'id'
+            ? `Rangkaian tugas (${i + 1}/${steps.length}) ditata berurutan di ${proposedStart} agar urutan tetap terjaga.`
+            : `Linked sequence (${i + 1}/${steps.length}) aligned contiguously at ${proposedStart} to preserve order.`
+          : lang === 'id'
+          ? `Urutan rangkaian tugas (${i + 1}/${steps.length}) sudah selaras dan terjaga.`
+          : `Linked sequence (${i + 1}/${steps.length}) order is already aligned.`;
+
+        proposals.push({
+          taskId: task.id,
+          title: task.title,
+          categoryName: task.categoryName,
+          categoryColor: task.categoryColor,
+          focusType: task.focusType,
+          categoryWindow: unit.windowMode,
+          durationMinutes: duration,
+          restMinutes: rest,
+          previousStart: prevFormatted,
+          proposedStart,
+          proposedEnd,
+          proposedDateOffsetDays,
+          linkedGroupId: groupId,
+          linkedGroupTitle: groupTitle,
+          linkedOrder: i + 1,
+          linkedChainLength: steps.length,
+          changed,
+          priorityAction,
+          reasonType: changed ? 'linked_sequence' : 'optimal',
+          reason,
+        });
+      }
+      targetOccupied.sort((a, b) => a.start - b.start);
+      continue;
+    }
+
+    // Standalone task placement (identical behavior for non-linked tasks)
+    const task = unit.tasks[0];
+    const tier = unit.tier;
+    const windowMode = unit.windowMode;
     const duration = Math.max(5, task.durationMinutes || 25);
     const rest = task.needRestAfter === false ? 0 : (task.restMinutes ?? defaultRest);
     const prevMin = originalStarts.get(task.id);
@@ -637,54 +1121,8 @@ export function generateEnergyAlignedSchedule(
       prevMin < workEnd &&
       prevMin + duration > workStart;
 
-    // Build preferred search ranges for TODAY (never earlier than minTodayStart) and TOMORROW (fresh day)
-    const buildActiveHoursRanges = (): Array<[number, number]> => {
-      const r: Array<[number, number]> = [];
-      if (tier === 'high') {
-        r.push([profile.peakStartMin, profile.peakEndMin]);
-        r.push([workStart, workEnd]);
-      } else if (tier === 'medium') {
-        if (style === 'Flexible') {
-          r.push([profile.peakStartMin, workEnd]);
-          r.push([workStart, workEnd]);
-        } else if (profile.rhythm === 'Night Owl') {
-          r.push([workStart, profile.peakStartMin]);
-          r.push([profile.peakStartMin, workEnd]);
-        } else {
-          r.push([profile.peakEndMin, workEnd]);
-          r.push([workStart, workEnd]);
-        }
-      } else {
-        if (style === 'Flexible') {
-          r.push([profile.peakStartMin, workEnd]);
-          r.push([workStart, workEnd]);
-        } else if (profile.rhythm === 'Early Bird') {
-          r.push([profile.peakEndMin, workEnd]);
-          r.push([workStart, workEnd]);
-        } else if (profile.rhythm === 'Night Owl') {
-          r.push([workStart, profile.peakStartMin]);
-          r.push([workStart, workEnd]);
-        } else {
-          r.push([profile.peakEndMin, workEnd]);
-          r.push([workStart, profile.peakStartMin]);
-          r.push([workStart, workEnd]);
-        }
-      }
-      return r;
-    };
-
-    // Outside-Active-Hours zone includes BOTH pre-work morning gap ([0, workStart]) and post-work evening gap ([workEnd, 1440])
-    // while isSlotFree automatically skips Quiet Hours!
-    const buildOutsideActiveRanges = (): Array<[number, number]> => {
-      const r: Array<[number, number]> = [];
-      if (workStart >= duration) {
-        r.push([0, workStart]);
-      }
-      if (24 * 60 - workEnd >= duration) {
-        r.push([workEnd, 24 * 60]);
-      }
-      return r;
-    };
+    const buildActiveHoursRanges = (): Array<[number, number]> => buildActiveHoursRangesForTier(tier);
+    const buildOutsideActiveRanges = (): Array<[number, number]> => buildOutsideActiveRangesForSpan(duration);
 
     let chosenStart: number | null = null;
     let proposedDateOffsetDays: 0 | 1 = 0;
@@ -965,6 +1403,7 @@ export function generateEnergyAlignedSchedule(
   const needsOptimization =
     currentStats.collisionCount > 0 ||
     currentStats.quietHoursConflictCount > 0 ||
+    currentStats.brokenLinkOrderCount > 0 ||
     currentStats.outsideWorkHoursCount > 0 ||
     currentStats.misplacedCategoryZoneCount > 0 ||
     currentStats.misalignedHighFocusCount > 0 ||
@@ -978,6 +1417,11 @@ export function generateEnergyAlignedSchedule(
       lang === 'id'
         ? `${currentStats.collisionCount} jadwal bentrok siap dirapikan otomatis.`
         : `${currentStats.collisionCount} overlap(s) ready to rebalance.`;
+  } else if (currentStats.brokenLinkOrderCount > 0) {
+    summary =
+      lang === 'id'
+        ? `${currentStats.brokenLinkOrderCount} urutan rangkaian tugas berkaitan perlu diselaraskan.`
+        : `${currentStats.brokenLinkOrderCount} linked task sequence order(s) need alignment.`;
   } else if (currentStats.quietHoursConflictCount > 0) {
     summary =
       lang === 'id'
@@ -1021,6 +1465,7 @@ export function generateEnergyAlignedSchedule(
     outsideWorkHoursCount: currentStats.outsideWorkHoursCount,
     misplacedCategoryZoneCount: currentStats.misplacedCategoryZoneCount,
     styleMismatchCount: currentStats.styleMismatchCount,
+    brokenLinkOrderCount: currentStats.brokenLinkOrderCount,
     deferredCount,
     needsOptimization,
     proposals,
@@ -1177,14 +1622,20 @@ export function findOptimalScheduleSlot(
     restMinutes?: number;
     scheduleWindow?: 'active_hours' | 'outside_active_hours';
     excludeTaskId?: string | null;
+    earliestDateISO?: string | null;
+    earliestStartAfterMinutes?: number | null;
   },
   getTasksForDate: (date: Date) => SchedulableTaskInput[],
   startDateISO: string,
   options: EnergyScheduleOptions,
   maxLookaheadDays = 7
 ): OptimalSlotRecommendation {
-  const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(startDateISO)
-    ? new Date(`${startDateISO}T00:00:00`)
+  const effectiveAnchorISO =
+    candidate.earliestDateISO && /^\d{4}-\d{2}-\d{2}$/.test(candidate.earliestDateISO) && candidate.earliestDateISO > startDateISO
+      ? candidate.earliestDateISO
+      : startDateISO;
+  const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(effectiveAnchorISO)
+    ? new Date(`${effectiveAnchorISO}T00:00:00`)
     : new Date();
   const safeBaseDate = Number.isNaN(baseDate.getTime()) ? new Date() : baseDate;
 
@@ -1204,8 +1655,18 @@ export function findOptimalScheduleSlot(
   for (let offset = 0; offset <= maxLookaheadDays; offset++) {
     const checkDate = new Date(safeBaseDate.getFullYear(), safeBaseDate.getMonth(), safeBaseDate.getDate() + offset);
     const checkISO = formatLocalISO(checkDate);
-    const isCheckToday = checkISO === todayISO || (offset === 0 && Boolean(options.isToday));
-    const minStart = isCheckToday && currentTimeMin !== null ? currentTimeMin : 0;
+    // When caller explicitly marks preferredDateISO as today (options.isToday === true), offset > 0 is strictly a future day
+    const isCheckToday = options.isToday ? offset === 0 : checkISO === todayISO;
+    let minStart = isCheckToday && currentTimeMin !== null ? currentTimeMin : 0;
+
+    if (
+      candidate.earliestDateISO &&
+      checkISO === candidate.earliestDateISO &&
+      typeof candidate.earliestStartAfterMinutes === 'number' &&
+      Number.isFinite(candidate.earliestStartAfterMinutes)
+    ) {
+      minStart = Math.max(minStart, Math.ceil(Math.max(0, candidate.earliestStartAfterMinutes) / 5) * 5);
+    }
 
     const dayTasks = getTasksForDate(checkDate);
     const slot = findSlotInZoneOnSingleDay(candidate, dayTasks, options, minStart);

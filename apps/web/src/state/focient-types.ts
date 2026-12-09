@@ -61,6 +61,22 @@ export interface MobileTask {
   isRecurring?: boolean;
   recurrencePattern?: RecurrencePattern;
   recurrenceDays?: number[];
+  /** Snapshot of original planned schedule when created (for Plan vs Actual evaluation). */
+  plannedDateDisplay?: string;
+  plannedStartHourDisplay?: string;
+  plannedDurationMinutes?: number;
+  /** Real execution timestamps & actual measured duration. */
+  startedAt?: string;
+  completedAt?: string;
+  actualDurationMinutes?: number;
+  /** Number of times start time or date was adjusted (manual or auto-reschedule). */
+  rescheduleCount?: number;
+  lastRescheduledAt?: string;
+  /** Linked / sequential task group metadata so auto-rescheduler preserves order & grouping. */
+  linkedGroupId?: string;
+  linkedGroupTitle?: string;
+  dependsOnTaskId?: string;
+  linkedOrder?: number;
 }
 
 export interface CategoryBudgetItem {
@@ -70,10 +86,24 @@ export interface CategoryBudgetItem {
   colorHex?: string;
 }
 
+export type CapacityTier =
+  | 'EMPTY'
+  | 'OUTSIDE_ACTIVE'
+  | 'LIGHT'
+  | 'OPTIMAL'
+  | 'NEAR_CAPACITY'
+  | 'FULL'
+  | 'OVER_CAPACITY';
+
 export interface DailyWorkloadItem {
   dayKey: string;
   fullDayName: string;
   percentage: number;
+  activeCategoryMinutes?: number;
+  outsideCategoryMinutes?: number;
+  overtimeMinutes?: number;
+  effectiveRestMinutes?: number;
+  statusTier?: CapacityTier;
 }
 
 export interface RebalanceTaskProposal {
@@ -246,7 +276,9 @@ export interface FocientContextType {
   addTask: (task: Omit<MobileTask, 'id'> & { id?: string }) => boolean;
   updateTask: (task: MobileTask) => void;
   removeTask: (id: string) => void;
-  toggleTaskComplete: (id: string) => void;
+  startTask: (id: string) => void;
+  updateTaskActualDuration: (id: string, actualMinutes: number) => void;
+  toggleTaskComplete: (id: string, options?: { actualDurationMinutes?: number }) => void;
   selectedCalendarDay: number;
   setSelectedCalendarDay: (day: number) => void;
   selectedDateTitle: string;
@@ -268,7 +300,8 @@ export interface FocientContextType {
     targetDateStr?: string,
     restMinutes?: number,
     scheduleWindow?: CategoryScheduleWindow,
-    excludeTaskId?: string | null
+    excludeTaskId?: string | null,
+    dependsOnTaskId?: string | null
   ) => string;
   suggestOptimalScheduleSlot: (
     durationMinutes: number,
@@ -276,7 +309,8 @@ export interface FocientContextType {
     targetDateStr?: string,
     restMinutes?: number,
     scheduleWindow?: CategoryScheduleWindow,
-    excludeTaskId?: string | null
+    excludeTaskId?: string | null,
+    dependsOnTaskId?: string | null
   ) => { startTime: string; dateISO: string; shiftedDays: number; found: boolean };
   keepCurrentSchedule: () => void;
   scheduleBacklogTask: (id: string, targetTime: string) => void;
@@ -358,10 +392,15 @@ export interface FocientContextType {
   dailyCapacityMetrics: {
     capacityMinutes: number;
     activeCategoryMinutes: number;
+    completedActiveCategoryMinutes: number;
+    remainingActiveCategoryMinutes: number;
+    inProgressMinutes: number;
+    effectiveRestMinutes: number;
     outsideCategoryMinutes: number;
     overtimeMinutes: number;
     overtimeTaskCount: number;
     effectivePercentage: number;
+    statusTier: CapacityTier;
     isOverCapacity: boolean;
     hasOvertime: boolean;
     flexibleGapMinutes: number;

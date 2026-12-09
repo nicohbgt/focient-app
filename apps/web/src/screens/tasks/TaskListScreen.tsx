@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useFocient, MobileTask } from '../../state/focient-store';
 import {
   ChevronLeftIcon,
@@ -17,16 +17,29 @@ import {
   formatCurrentDate,
   isTaskOnDate,
 } from '../../lib/date-utils';
+import {
+  buildTaskListDayGuidance,
+  evaluateTaskExecution,
+} from '../../lib/execution-analytics';
 
 export const TaskListScreen: React.FC = () => {
   const {
+    user,
     tasks,
+    categories,
     selectedCalendarDay,
     setSelectedCalendarDay,
     selectedDateTitle,
     setSelectedTaskForDetail,
+    startTask,
     toggleTaskComplete,
     openAddTaskModal,
+    safeNavigate,
+    startHour,
+    endHour,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
     language,
     weekStartDay,
   } = useFocient();
@@ -81,6 +94,67 @@ export const TaskListScreen: React.FC = () => {
       if (diff !== 0) return diff;
       return (a.title || '').localeCompare(b.title || '');
     });
+
+  const selectedDateIso = `${year}-${String(month + 1).padStart(2, '0')}-${String(validSelectedDay).padStart(2, '0')}`;
+
+  const dayGuidance = useMemo(
+    () =>
+      buildTaskListDayGuidance(dayTasks, selectedDate, categories, {
+        workHourStart: user?.workHourStart || user?.startWorkTime || startHour,
+        workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour,
+        quietHourStart: quietHourStart || user?.quietHourStart,
+        quietHourEnd: quietHourEnd || user?.quietHourEnd,
+        quietHourEnabled,
+        language,
+      }),
+    [
+      dayTasks,
+      selectedDate,
+      categories,
+      user?.workHourStart,
+      user?.startWorkTime,
+      user?.workHourEnd,
+      user?.endWorkTime,
+      user?.quietHourStart,
+      user?.quietHourEnd,
+      startHour,
+      endHour,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      language,
+    ]
+  );
+
+  const handleGuidanceCta = () => {
+    if (dayGuidance.ctaAction === 'start_task' && dayGuidance.targetTaskId) {
+      startTask(dayGuidance.targetTaskId);
+      return;
+    }
+    if (dayGuidance.ctaAction === 'continue_task' && dayGuidance.targetTaskId) {
+      const target = dayTasks.find((t) => t.id === dayGuidance.targetTaskId);
+      if (target) setSelectedTaskForDetail(target);
+      return;
+    }
+    if (dayGuidance.ctaAction === 'open_plan') {
+      safeNavigate('plan');
+      return;
+    }
+    if (dayGuidance.ctaAction === 'open_insights') {
+      safeNavigate('insights');
+      return;
+    }
+    openAddTaskModal(undefined, selectedDateIso);
+  };
+
+  const guidanceBadgeClass =
+    dayGuidance.statusTone === 'emerald'
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      : dayGuidance.statusTone === 'blue'
+      ? 'bg-blue-50 text-blue-700 border-blue-200'
+      : dayGuidance.statusTone === 'amber'
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : 'bg-slate-100 text-slate-700 border-slate-200';
 
   return (
     <div className="space-y-6 pb-24 md:pb-12 animate-fade-in max-w-6xl mx-auto w-full">
@@ -199,8 +273,75 @@ export const TaskListScreen: React.FC = () => {
       </div>
     </div>
 
-    {/* Right Column: Selected Day Schedule Section (7 cols on lg) */}
+    {/* Right Column: Day Interpretation & Guidance + Selected Day Schedule (7 cols on lg) */}
     <div className="lg:col-span-7 space-y-6 min-w-0">
+      {/* Task Interpretation & Next-Step Guidance Card */}
+      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              {language === 'id' ? 'Interpretasi Tugas & Langkah Berikutnya' : 'Day Overview & Next Step'}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+              {dayGuidance.interpretationText}
+            </p>
+          </div>
+          <span className={`text-xs font-bold px-2.5 py-1 rounded-full border tabular-nums shrink-0 ${guidanceBadgeClass}`}>
+            {dayGuidance.capacity.effectivePercentage}% • {dayGuidance.statusLabel}
+          </span>
+        </div>
+
+        {/* Scannable Horizontal Day Stats Strip */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap text-[11px] tabular-nums">
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold border border-slate-200">
+            {language === 'id'
+              ? `${dayGuidance.completedCount}/${dayTasks.length} Selesai`
+              : `${dayGuidance.completedCount}/${dayTasks.length} Done`}
+          </span>
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold border border-blue-200">
+            {language === 'id'
+              ? `${dayGuidance.capacity.activeCategoryMinutes}/${dayGuidance.capacity.capacityMinutes} mnt Jam Aktif`
+              : `${dayGuidance.capacity.activeCategoryMinutes}/${dayGuidance.capacity.capacityMinutes}m Active`}
+          </span>
+          {dayGuidance.capacity.effectiveRestMinutes > 0 && (
+            <span className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 font-semibold border border-teal-200">
+              {language === 'id'
+                ? `Jeda ${dayGuidance.capacity.effectiveRestMinutes} mnt`
+                : `${dayGuidance.capacity.effectiveRestMinutes}m Rest`}
+            </span>
+          )}
+          {dayGuidance.linkedGroupCount > 0 && (
+            <span className="shrink-0 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200">
+              {language === 'id'
+                ? `${dayGuidance.linkedGroupCount} Rangkaian Berkaitan`
+                : `${dayGuidance.linkedGroupCount} Linked Group`}
+            </span>
+          )}
+        </div>
+
+        {/* Actionable Next Step Box */}
+        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-blue-600">
+              {language === 'id' ? 'Petunjuk Kegiatan Berikutnya' : 'Recommended Next Action'}
+            </span>
+            <p className="text-xs font-bold text-slate-900 leading-snug">
+              {dayGuidance.nextStepTitle}
+            </p>
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              {dayGuidance.nextStepDetail}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleGuidanceCta}
+            className="shrink-0 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all text-center"
+          >
+            {dayGuidance.ctaLabel}
+          </button>
+        </div>
+      </div>
+
       {/* Selected Day Schedule Section */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
@@ -232,12 +373,14 @@ export const TaskListScreen: React.FC = () => {
           <div className="space-y-3">
             {dayTasks.map((t, idx) => {
               const isCompleted = t.status === 'completed';
+              const isInProgress = t.status === 'inProgress';
+              const ev = isCompleted ? evaluateTaskExecution(t) : null;
               return (
                 <React.Fragment key={t.id}>
                   <div
                     className={`p-3.5 rounded-xl border transition-all ${
                       isCompleted
-                        ? 'bg-slate-50 border-slate-200 opacity-60'
+                        ? 'bg-slate-50 border-slate-200 opacity-65'
                         : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
                     }`}
                   >
@@ -262,7 +405,7 @@ export const TaskListScreen: React.FC = () => {
                         className="flex-1 cursor-pointer overflow-hidden"
                         onClick={() => setSelectedTaskForDetail(t)}
                       >
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
                           <span
                             className="w-2 h-2 rounded-full shrink-0"
                             style={{ backgroundColor: t.categoryColor }}
@@ -285,6 +428,18 @@ export const TaskListScreen: React.FC = () => {
                               ? (language === 'id' ? 'Sedang' : 'Medium')
                               : (language === 'id' ? 'Rendah' : 'Low')}
                           </span>
+                          {t.linkedGroupId && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {language === 'id'
+                                ? `Rangkaian${t.linkedOrder ? ` #${t.linkedOrder}` : ''}`
+                                : `Linked${t.linkedOrder ? ` #${t.linkedOrder}` : ''}`}
+                            </span>
+                          )}
+                          {isInProgress && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200">
+                              {language === 'id' ? 'Berjalan' : 'In Progress'}
+                            </span>
+                          )}
                           {t.isRecurring && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">
                               {t.recurrencePattern === 'daily'
@@ -306,16 +461,62 @@ export const TaskListScreen: React.FC = () => {
                           {t.title}
                         </div>
 
-                        <div className="flex items-center gap-3 text-xs text-slate-500 mt-2">
-                          <span className="flex items-center gap-1 font-semibold text-slate-700 tabular-nums">
-                            <ClockIcon size="xs" />
-                            {t.startHourDisplay} ({t.durationMinutes} {language === 'id' ? 'menit' : 'min'})
-                          </span>
-                          {t.restMinutes > 0 && (
-                            <span className="text-teal-600 font-medium">
-                              +{t.restMinutes} {language === 'id' ? 'menit jeda' : 'min rest'}
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 mt-2">
+                          <div className="flex items-center gap-3">
+                            <span className="flex items-center gap-1 font-semibold text-slate-700 tabular-nums">
+                              <ClockIcon size="xs" />
+                              {t.startHourDisplay} ({t.durationMinutes} {language === 'id' ? 'menit' : 'min'})
                             </span>
-                          )}
+                            {t.restMinutes > 0 && (
+                              <span className="text-teal-600 font-medium">
+                                +{t.restMinutes} {language === 'id' ? 'menit jeda' : 'min rest'}
+                              </span>
+                            )}
+                          </div>
+                          {!isCompleted ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isInProgress) {
+                                  toggleTaskComplete(t.id);
+                                } else {
+                                  startTask(t.id);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                                isInProgress
+                                  ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
+                              }`}
+                            >
+                              {isInProgress
+                                ? (language === 'id' ? 'Selesai' : 'Finish')
+                                : (language === 'id' ? 'Mulai' : 'Start')}
+                            </button>
+                          ) : ev ? (
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                ev.outcome === 'early'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : ev.outcome === 'late'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-teal-50 text-teal-700 border-teal-200'
+                              }`}
+                            >
+                              {ev.outcome === 'early'
+                                ? language === 'id'
+                                  ? `Lebih Cepat -${ev.savedMinutes}m`
+                                  : `Early -${ev.savedMinutes}m`
+                                : ev.outcome === 'late'
+                                ? language === 'id'
+                                  ? `Terlambat +${ev.delayMinutes}m`
+                                  : `Late +${ev.delayMinutes}m`
+                                : language === 'id'
+                                ? 'Tepat Waktu'
+                                : 'On Time'}
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </div>

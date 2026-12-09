@@ -182,6 +182,55 @@ export async function PUT(
       patch.dateDisplay = isoDate;
       patch.targetDate = isoDate ? new Date(`${isoDate}T00:00:00.000Z`) : null;
     }
+    if (body.startedAt !== undefined) {
+      if (body.startedAt === null || body.startedAt === '') {
+        patch.startedAt = null;
+      } else {
+        const dt = new Date(String(body.startedAt));
+        if (!Number.isNaN(dt.getTime())) patch.startedAt = dt;
+      }
+    }
+    if (body.actualDurationMinutes !== undefined) {
+      if (body.actualDurationMinutes === null || body.actualDurationMinutes === '') {
+        patch.actualDurationMinutes = null;
+      } else {
+        const actual = Number(body.actualDurationMinutes);
+        if (Number.isFinite(actual) && actual >= 1 && actual <= 1440) {
+          patch.actualDurationMinutes = Math.round(actual);
+        }
+      }
+    }
+    if (body.rescheduleCount !== undefined) {
+      const rc = Number(body.rescheduleCount);
+      if (Number.isFinite(rc) && rc >= 0) {
+        patch.rescheduleCount = Math.min(500, Math.round(rc));
+      }
+    }
+    if (body.lastRescheduledAt !== undefined) {
+      if (body.lastRescheduledAt === null || body.lastRescheduledAt === '') {
+        patch.lastRescheduledAt = null;
+      } else {
+        const dt = new Date(String(body.lastRescheduledAt));
+        if (!Number.isNaN(dt.getTime())) patch.lastRescheduledAt = dt;
+      }
+    }
+    if (body.linkedGroupId !== undefined) {
+      patch.linkedGroupId = body.linkedGroupId ? clampString(String(body.linkedGroupId), 80) || null : null;
+    }
+    if (body.linkedGroupTitle !== undefined) {
+      patch.linkedGroupTitle = body.linkedGroupTitle ? clampString(String(body.linkedGroupTitle), 160) || null : null;
+    }
+    if (body.dependsOnTaskId !== undefined) {
+      patch.dependsOnTaskId = body.dependsOnTaskId ? clampString(String(body.dependsOnTaskId), 80) || null : null;
+    }
+    if (body.linkedOrder !== undefined) {
+      if (body.linkedOrder === null || body.linkedOrder === '') {
+        patch.linkedOrder = null;
+      } else {
+        const ord = Number(body.linkedOrder);
+        if (Number.isFinite(ord) && ord >= 1) patch.linkedOrder = Math.min(100, Math.round(ord));
+      }
+    }
 
     // Recompute scheduledStart / scheduledEnd whenever schedule fields are updated
     if (
@@ -228,7 +277,12 @@ export async function PUT(
             data: {
               ...patch,
               ...(patch.status === 'COMPLETED'
-                ? { completedAt: new Date() }
+                ? {
+                    completedAt:
+                      body.completedAt && !Number.isNaN(new Date(String(body.completedAt)).getTime())
+                        ? new Date(String(body.completedAt))
+                        : new Date(),
+                  }
                 : patch.status !== undefined
                   ? { completedAt: null }
                   : {}),

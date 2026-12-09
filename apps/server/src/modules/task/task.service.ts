@@ -44,11 +44,22 @@ export interface CreateTaskInput {
   categoryColor?: string;
   dateDisplay?: string;
   startHourDisplay?: string;
+  plannedDateDisplay?: string;
+  plannedStartHourDisplay?: string;
+  plannedDurationMinutes?: number;
+  linkedGroupId?: string | null;
+  linkedGroupTitle?: string | null;
+  dependsOnTaskId?: string | null;
+  linkedOrder?: number | null;
 }
 
 export interface UpdateTaskInput extends Partial<CreateTaskInput> {
   status?: TaskStatus | string;
-  actualDurationMinutes?: number;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  actualDurationMinutes?: number | null;
+  rescheduleCount?: number;
+  lastRescheduledAt?: string | null;
   energyLevelAtCompletion?: Task['energyLevel'] | string;
   moodRating?: number;
   reflectionNotes?: string;
@@ -78,7 +89,18 @@ export interface FormattableTask {
   scheduledStart?: Date | null;
   scheduledEnd?: Date | null;
   deadline?: Date | null;
+  startedAt?: Date | null;
   completedAt?: Date | null;
+  actualDurationMinutes?: number | null;
+  plannedDateDisplay?: string | null;
+  plannedStartHourDisplay?: string | null;
+  plannedDurationMinutes?: number | null;
+  rescheduleCount?: number | null;
+  lastRescheduledAt?: Date | null;
+  linkedGroupId?: string | null;
+  linkedGroupTitle?: string | null;
+  dependsOnTaskId?: string | null;
+  linkedOrder?: number | null;
   focusType?: string | null;
   restMinutes?: number | null;
   needRestAfter?: boolean | null;
@@ -114,7 +136,18 @@ export function formatTask(task: FormattableTask): TaskResponseDto {
     deadline: task.deadline ? task.deadline.toISOString() : undefined,
     scheduledStart: task.scheduledStart ? task.scheduledStart.toISOString() : undefined,
     scheduledEnd: task.scheduledEnd ? task.scheduledEnd.toISOString() : undefined,
+    startedAt: task.startedAt ? task.startedAt.toISOString() : undefined,
     completedAt: task.completedAt ? task.completedAt.toISOString() : undefined,
+    actualDurationMinutes: task.actualDurationMinutes ?? undefined,
+    plannedDateDisplay: task.plannedDateDisplay ?? undefined,
+    plannedStartHourDisplay: task.plannedStartHourDisplay ?? undefined,
+    plannedDurationMinutes: task.plannedDurationMinutes ?? undefined,
+    rescheduleCount: task.rescheduleCount ?? 0,
+    lastRescheduledAt: task.lastRescheduledAt ? task.lastRescheduledAt.toISOString() : undefined,
+    linkedGroupId: task.linkedGroupId ?? undefined,
+    linkedGroupTitle: task.linkedGroupTitle ?? undefined,
+    dependsOnTaskId: task.dependsOnTaskId ?? undefined,
+    linkedOrder: task.linkedOrder ?? undefined,
     focusType:
       task.focusType ??
       (task.energyLevel === 'HIGH'
@@ -311,6 +344,13 @@ export class TaskService {
         categoryColor: data.categoryColor ?? '#7C3AED',
         dateDisplay: data.dateDisplay,
         startHourDisplay: data.startHourDisplay,
+        plannedDateDisplay: data.plannedDateDisplay ?? data.dateDisplay ?? targetDateStr,
+        plannedStartHourDisplay: data.plannedStartHourDisplay ?? data.startHourDisplay,
+        plannedDurationMinutes: data.plannedDurationMinutes ?? data.durationMinutes,
+        linkedGroupId: data.linkedGroupId ?? null,
+        linkedGroupTitle: data.linkedGroupTitle ?? null,
+        dependsOnTaskId: data.dependsOnTaskId ?? null,
+        linkedOrder: data.linkedOrder ?? null,
       },
     });
 
@@ -374,6 +414,7 @@ export class TaskService {
       data: {
         status: TaskStatus.COMPLETED,
         completedAt: completedAtDate,
+        actualDurationMinutes: actualDuration,
       },
     });
 
@@ -484,6 +525,16 @@ export class TaskService {
       ? null
       : undefined;
 
+    const scheduleShifted =
+      (data.startHourDisplay !== undefined && data.startHourDisplay !== existing.startHourDisplay) ||
+      (data.dateDisplay !== undefined && data.dateDisplay !== existing.dateDisplay);
+    const nextRescheduleCount =
+      data.rescheduleCount !== undefined
+        ? data.rescheduleCount
+        : scheduleShifted
+        ? (existing.rescheduleCount ?? 0) + 1
+        : undefined;
+
     const updated = await this.db.task.update({
       where: { id: taskId },
       data: {
@@ -517,6 +568,24 @@ export class TaskService {
         ...(data.categoryColor !== undefined ? { categoryColor: data.categoryColor } : {}),
         ...(data.dateDisplay !== undefined ? { dateDisplay: data.dateDisplay } : {}),
         ...(data.startHourDisplay !== undefined ? { startHourDisplay: data.startHourDisplay } : {}),
+        ...(data.startedAt !== undefined
+          ? { startedAt: data.startedAt ? new Date(data.startedAt) : null }
+          : {}),
+        ...(data.actualDurationMinutes !== undefined
+          ? { actualDurationMinutes: data.actualDurationMinutes }
+          : {}),
+        ...(nextRescheduleCount !== undefined ? { rescheduleCount: nextRescheduleCount } : {}),
+        ...(scheduleShifted || data.lastRescheduledAt !== undefined
+          ? {
+              lastRescheduledAt: data.lastRescheduledAt
+                ? new Date(data.lastRescheduledAt)
+                : new Date(),
+            }
+          : {}),
+        ...(data.linkedGroupId !== undefined ? { linkedGroupId: data.linkedGroupId } : {}),
+        ...(data.linkedGroupTitle !== undefined ? { linkedGroupTitle: data.linkedGroupTitle } : {}),
+        ...(data.dependsOnTaskId !== undefined ? { dependsOnTaskId: data.dependsOnTaskId } : {}),
+        ...(data.linkedOrder !== undefined ? { linkedOrder: data.linkedOrder } : {}),
         completedAt: completedAtDate,
       },
     });

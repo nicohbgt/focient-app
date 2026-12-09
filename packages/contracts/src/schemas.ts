@@ -197,11 +197,22 @@ export const CreateTaskSchema = z.object({
   categoryColor: z.string().max(30).optional(),
   dateDisplay: z.string().max(60).optional(),
   startHourDisplay: z.string().max(30).optional(),
+  plannedDateDisplay: z.string().max(60).optional(),
+  plannedStartHourDisplay: z.string().max(30).optional(),
+  plannedDurationMinutes: z.number().int().min(1).max(720).optional(),
+  linkedGroupId: z.string().max(80).nullable().optional(),
+  linkedGroupTitle: z.string().max(160).nullable().optional(),
+  dependsOnTaskId: z.string().max(80).nullable().optional(),
+  linkedOrder: z.number().int().min(1).max(100).nullable().optional(),
 });
 
 export const UpdateTaskSchema = CreateTaskSchema.partial().extend({
   status: TaskStatusEnum.optional(),
-  completedAt: z.string().datetime({ offset: true }).optional(),
+  startedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  completedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  actualDurationMinutes: z.number().int().min(1).max(1440).nullable().optional(),
+  rescheduleCount: z.number().int().min(0).max(500).optional(),
+  lastRescheduledAt: z.string().datetime({ offset: true }).nullable().optional(),
   swapWithTaskId: z.string().uuid().optional(),
 });
 

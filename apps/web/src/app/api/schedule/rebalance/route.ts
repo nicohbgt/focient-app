@@ -92,27 +92,49 @@ export async function POST(request: Request) {
     }
 
     let persistedCount = 0;
+    const nowIso = new Date().toISOString();
     for (const item of batchUpdates) {
-      const patch: Record<string, any> = {
+      const localPatch: Record<string, unknown> = {
         startHourDisplay: item.startHourDisplay,
         ...(item.dateDisplay ? { dateDisplay: item.dateDisplay } : {}),
+        lastRescheduledAt: nowIso,
       };
 
       // 1. Update local persistent store immediately
-      updateTaskInLocalDb(user.id, item.id, patch);
+      updateTaskInLocalDb(user.id, item.id, localPatch);
 
-      // 2. Persist to PostgreSQL with resilient timeout
+      // 2. Persist to PostgreSQL with resilient timeout (increment rescheduleCount atomically)
       await safePrismaQuery(
         () =>
           prisma.task.updateMany({
             where: { id: item.id, userId: user.id },
-            data: patch,
+            data: {
+              startHourDisplay: item.startHourDisplay,
+              ...(item.dateDisplay ? { dateDisplay: item.dateDisplay } : {}),
+              rescheduleCount: { increment: 1 },
+              lastRescheduledAt: new Date(),
+            },
           }),
         () => null,
         5000
       );
 
       persistedCount++;
+    }
+
+    if (persistedCount > 0) {
+      await safePrismaQuery(
+        () =>
+          prisma.user.update({
+            where: { id: user.id },
+            data: {
+              rescheduleTimeSavedMinutes: { increment: persistedCount * 5 },
+              manualAdjustmentsReducedCount: { increment: persistedCount },
+            },
+          }),
+        () => null,
+        5000
+      );
     }
 
     return NextResponse.json({

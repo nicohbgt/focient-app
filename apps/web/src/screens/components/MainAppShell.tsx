@@ -136,7 +136,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       href: '/today',
       icon: <SparklesIcon size="sm" />,
       active: isTodayActive,
-      badgeCount: badgeCounts.todayPlan + badgeCounts.reschedule,
+      badgeCount: badgeCounts.todayPlan,
       onClick: (e) => safeNavigate('plan', e),
     },
     {
@@ -154,7 +154,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
       href: '/insights',
       icon: <ActivityIcon size="sm" />,
       active: isInsightsActive,
-      badgeCount: badgeCounts.insights,
+      badgeCount: 0,
       onClick: (e) => safeNavigate('insights', e),
     },
     {
@@ -406,9 +406,9 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
             }`}
           >
             <SparklesIcon size="sm" />
-            {(badgeCounts.todayPlan + badgeCounts.reschedule) > 0 && (
+            {badgeCounts.todayPlan > 0 && (
               <span className="absolute -top-0.5 right-0.5 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[15px] h-[15px] flex items-center justify-center leading-none">
-                {badgeCounts.todayPlan + badgeCounts.reschedule}
+                {badgeCounts.todayPlan}
               </span>
             )}
           </span>

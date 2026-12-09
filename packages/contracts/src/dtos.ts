@@ -154,6 +154,13 @@ export interface CreateTaskDto {
   categoryColor?: string;
   dateDisplay?: string;
   startHourDisplay?: string;
+  plannedDateDisplay?: string;
+  plannedStartHourDisplay?: string;
+  plannedDurationMinutes?: number;
+  linkedGroupId?: string;
+  linkedGroupTitle?: string;
+  dependsOnTaskId?: string;
+  linkedOrder?: number;
 }
 
 export interface UpdateTaskDto {
@@ -169,8 +176,11 @@ export interface UpdateTaskDto {
   category?: string;
   startTime?: string;
   scheduledStart?: string;
-  completedAt?: string;
-  actualDurationMinutes?: number;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  actualDurationMinutes?: number | null;
+  rescheduleCount?: number;
+  lastRescheduledAt?: string | null;
   energyLevelAtCompletion?: EnergyLevel;
   moodRating?: number;
   reflectionNotes?: string;
@@ -183,6 +193,10 @@ export interface UpdateTaskDto {
   categoryColor?: string;
   dateDisplay?: string;
   startHourDisplay?: string;
+  linkedGroupId?: string | null;
+  linkedGroupTitle?: string | null;
+  dependsOnTaskId?: string | null;
+  linkedOrder?: number | null;
 }
 
 export interface MarkTaskCompleteDto {
@@ -210,7 +224,18 @@ export interface TaskResponseDto {
   deadline?: string;
   scheduledStart?: string;
   scheduledEnd?: string;
-  completedAt?: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  actualDurationMinutes?: number | null;
+  plannedDateDisplay?: string;
+  plannedStartHourDisplay?: string;
+  plannedDurationMinutes?: number;
+  rescheduleCount?: number;
+  lastRescheduledAt?: string | null;
+  linkedGroupId?: string | null;
+  linkedGroupTitle?: string | null;
+  dependsOnTaskId?: string | null;
+  linkedOrder?: number | null;
   focusType?: string;
   restMinutes?: number;
   needRestAfter?: boolean;

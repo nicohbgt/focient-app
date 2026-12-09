@@ -25,6 +25,14 @@ import {
   getEnergyRhythmProfile,
   getLocalizedRhythmLabel,
 } from '../../lib/energy-scheduler';
+import {
+  calculateDailyCapacityMetrics,
+  getUnifiedCapacityVisuals,
+} from '../../lib/capacity-calculator';
+import {
+  computeWeeklyExecutionInsights,
+  evaluateTaskExecution,
+} from '../../lib/execution-analytics';
 import { InfoTooltip } from '../../components/primitive/InfoTooltip';
 
 const formatCardDuration = (minutes: number, lang: 'id' | 'en') => {
@@ -103,6 +111,7 @@ export const InsightsScreen: React.FC = () => {
     quietHourEnd,
     quietHourEnabled,
     restMinutesPerTask,
+    setSelectedTaskForDetail,
   } = useFocient();
   const [selectedRange, setSelectedRange] = useState<'thisWeek' | 'lastWeek'>('thisWeek');
 
@@ -158,20 +167,21 @@ export const InsightsScreen: React.FC = () => {
 
   const completedTasks = currentRangeTasks.filter((t) => t.status === 'completed');
   const totalAllocatedMinutes = currentRangeTasks.reduce((sum, t) => sum + (t.durationMinutes || 0), 0);
-  const totalRestMinutes = currentRangeTasks.reduce((sum, t) => sum + (t.restMinutes || 0), 0);
-  const focusTimeDisplay = formatCardDuration(totalAllocatedMinutes, language);
-  const restTimeDisplay = formatCardDuration(totalRestMinutes, language);
-
-  const timeSavedMinutes =
-    user?.rescheduleTimeSavedMinutes ||
-    (completedTasks.length > 0 ? completedTasks.length * 15 : 0);
-  const savedTimeDisplay = formatCardDuration(timeSavedMinutes, language);
 
   // Dynamic 7-day keys respecting user's chosen weekStartDay
   const dayKeyList = useMemo(() => getWeekDayKeys(weekStartDay, language), [weekStartDay, language]);
   const dayKeys = useMemo(() => dayKeyList.map((key, index) => ({ key, index })), [dayKeyList]);
 
+  // Unified Daily Capacity Metrics (100% identical to Dashboard, Sidebar, Today's Plan & /api/workload)
   const dailyMetrics = useMemo(() => {
+    const capOptions = {
+      workHourStart: activeWorkStart,
+      workHourEnd: activeWorkEnd,
+      quietHourStart: quietHourStart || user?.quietHourStart,
+      quietHourEnd: quietHourEnd || user?.quietHourEnd,
+      quietHourEnabled,
+    };
+
     return dayKeys.map((d) => {
       const weekDayDate = getWeekDayDate(d.index, referenceDate, weekStartDay);
       const dayTasks = currentRangeTasks.filter((t) => {
@@ -179,30 +189,59 @@ export const InsightsScreen: React.FC = () => {
         return isTaskOnDate(t.dateDisplay, weekDayDate, t);
       });
 
-      const dayMinutes = dayTasks.reduce((sum, t) => sum + (t.durationMinutes || 0), 0);
-      const timeDisplay = formatCompactTime(dayMinutes, language);
-      const percentage = capacityMinutes > 0 ? Math.min(100, Math.round((dayMinutes / capacityMinutes) * 100)) : 0;
-      const status =
-        percentage === 0
-          ? 'EMPTY'
-          : percentage <= 50
-          ? 'LIGHT'
-          : percentage <= 75
-          ? 'OPTIMAL'
-          : percentage <= 90
-          ? 'NEAR_CAPACITY'
-          : 'OVERLOAD';
+      const metrics = calculateDailyCapacityMetrics(dayTasks, categories, capOptions);
+      const visuals = getUnifiedCapacityVisuals(metrics, language);
+      const timeDisplay = formatCompactTime(metrics.activeCategoryMinutes, language);
 
       return {
         day: d.key,
         fullDayName: getDayOfWeekName(d.index, language, weekStartDay),
-        percentage,
+        percentage: metrics.effectivePercentage,
+        activeMinutes: metrics.activeCategoryMinutes,
+        outsideMinutes: metrics.outsideCategoryMinutes,
+        effectiveRestMinutes: metrics.effectiveRestMinutes,
+        overtimeMinutes: metrics.overtimeMinutes,
         timeDisplay,
         tasksCount: dayTasks.length,
-        status,
+        statusTier: metrics.statusTier,
+        visuals,
       };
     });
-  }, [currentRangeTasks, dayKeys, referenceDate, weekStartDay, capacityMinutes, language]);
+  }, [
+    currentRangeTasks,
+    dayKeys,
+    referenceDate,
+    weekStartDay,
+    categories,
+    activeWorkStart,
+    activeWorkEnd,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
+    user?.quietHourStart,
+    user?.quietHourEnd,
+    language,
+  ]);
+
+  const totalEffectiveRestMinutes = useMemo(
+    () => dailyMetrics.reduce((sum, d) => sum + d.effectiveRestMinutes, 0),
+    [dailyMetrics]
+  );
+
+  // Real Plan vs. Actual Execution Analytics & Actionable Feedback (zero dummy completed * 15)
+  const executionInsights = useMemo(
+    () =>
+      computeWeeklyExecutionInsights(currentRangeTasks, {
+        userAutoRescheduleSavedMinutes:
+          selectedRange === 'thisWeek' ? user?.rescheduleTimeSavedMinutes : 0,
+        language,
+      }),
+    [currentRangeTasks, selectedRange, user?.rescheduleTimeSavedMinutes, language]
+  );
+
+  const focusTimeDisplay = formatCardDuration(totalAllocatedMinutes, language);
+  const restTimeDisplay = formatCardDuration(totalEffectiveRestMinutes, language);
+  const savedTimeDisplay = formatCardDuration(executionInsights.totalTimeSavedMinutes, language);
 
   // Intensity Distribution (Low=Green, Medium=Blue, High=Red)
   const lowTasks = currentRangeTasks.filter((t) => t.focusType === 'Low' || t.focusType === 'Light');
@@ -485,33 +524,65 @@ export const InsightsScreen: React.FC = () => {
           </p>
         </div>
 
-        {/* Card 3: Tasks Completed */}
+        {/* Card 3: Completion Rate */}
         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold uppercase tracking-wider">
-              {language === 'id' ? 'Tugas Selesai' : 'Tasks Completed'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider">
+                {language === 'id' ? 'Penyelesaian' : 'Completion Rate'}
+              </span>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang tingkat penyelesaian' : 'About completion rate'}
+                text={
+                  language === 'id'
+                    ? 'Persentase tugas terjadwal yang tuntas pada pekan terpilih beserta proporsi yang berjalan sesuai rencana awal.'
+                    : 'Percentage of scheduled tasks finished in the selected week alongside the share completed on plan.'
+                }
+              />
+            </div>
             <CheckIcon size="xs" />
           </div>
           <div className="flex items-baseline gap-1.5">
             <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">
-              {completedTasks.length}
+              {executionInsights.completionRate}%
             </span>
-            <span className="text-xs font-medium text-slate-500">/ {currentRangeTasks.length}</span>
+            <span className="text-xs font-medium text-slate-500 tabular-nums">
+              ({executionInsights.completedCount}/{executionInsights.totalScheduled})
+            </span>
           </div>
-          <p className="text-[11px] text-slate-600 font-semibold">
-            {selectedRange === 'lastWeek'
-              ? (language === 'id' ? 'Selesai pekan lalu' : 'Completed last week')
-              : (language === 'id' ? 'Selesai pekan ini' : 'Completed this week')}
+          <p className="text-[11px] text-emerald-700 font-semibold tabular-nums">
+            {executionInsights.completedCount > 0
+              ? language === 'id'
+                ? `${executionInsights.onPlanRate}% sesuai rencana`
+                : `${executionInsights.onPlanRate}% on plan`
+              : selectedRange === 'lastWeek'
+              ? language === 'id'
+                ? 'Selesai pekan lalu'
+                : 'Completed last week'
+              : language === 'id'
+              ? 'Selesai pekan ini'
+              : 'Completed this week'}
           </p>
         </div>
 
-        {/* Card 4: Reschedule Savings */}
+        {/* Card 4: Real Time Saved (Faster Execution + Auto-Rescheduling) */}
         <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold uppercase tracking-wider">
-              {language === 'id' ? 'Waktu Dihemat' : 'Time Saved'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider">
+                {language === 'id' ? 'Waktu Dihemat' : 'Time Saved'}
+              </span>
+              <InfoTooltip
+                align="right"
+                label={language === 'id' ? 'Tentang waktu dihemat' : 'About time saved'}
+                text={
+                  language === 'id'
+                    ? 'Dihitung dari selisih nyata saat tugas selesai lebih cepat dari rencana ditambah penghematan penataan jadwal otomatis.'
+                    : 'Calculated from real time saved when tasks finish ahead of plan plus automated schedule optimization.'
+                }
+              />
+            </div>
             <CalendarIcon size="xs" />
           </div>
           <div className="flex items-baseline gap-1.5">
@@ -523,8 +594,132 @@ export const InsightsScreen: React.FC = () => {
             )}
           </div>
           <p className="text-[11px] text-violet-600 font-semibold">
-            {language === 'id' ? 'Dihemat lewat penjadwalan rapi' : 'Saved via smart scheduling'}
+            {executionInsights.executionTimeSavedMinutes > 0 && executionInsights.autoRescheduleTimeSavedMinutes > 0
+              ? language === 'id'
+                ? `${executionInsights.executionTimeSavedMinutes}m lebih cepat + ${executionInsights.autoRescheduleTimeSavedMinutes}m jadwal`
+                : `${executionInsights.executionTimeSavedMinutes}m faster + ${executionInsights.autoRescheduleTimeSavedMinutes}m auto-plan`
+              : executionInsights.executionTimeSavedMinutes > 0
+              ? language === 'id'
+                ? 'Dari eksekusi lebih cepat'
+                : 'From faster completion'
+              : executionInsights.autoRescheduleTimeSavedMinutes > 0
+              ? language === 'id'
+                ? 'Dari penjadwalan otomatis'
+                : 'From auto-rescheduling'
+              : language === 'id'
+              ? 'Tercatat dari realisasi nyata'
+              : 'Measured from real execution'}
           </p>
+        </div>
+      </div>
+
+      {/* Plan vs. Actual Execution Evaluation & Actionable Feedback */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5">
+              <h3 className="text-sm font-bold text-slate-900">
+                {language === 'id' ? 'Evaluasi Rencana vs Realisasi' : 'Plan vs. Actual Execution'}
+              </h3>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang evaluasi rencana dan realisasi' : 'About plan vs actual'}
+                text={
+                  language === 'id'
+                    ? 'Membandingkan waktu rencana awal dengan realisasi pengerjaan (tepat waktu, lebih cepat, terlambat, dan penyesuaian jadwal) untuk memberi umpan balik yang realistis.'
+                    : 'Compares original schedule estimates against real completion (on-time, early, late, and schedule shifts) to provide calm, realistic feedback.'
+                }
+              />
+            </div>
+            <p className="text-xs text-slate-500">
+              {language === 'id'
+                ? 'Pantau ketepatan estimasi, keterlambatan, dan perubahan jadwal tanpa rasa bersalah.'
+                : 'See estimate accuracy, delays, and schedule adjustments clearly without guilt.'}
+            </p>
+          </div>
+          {executionInsights.estimationAccuracyPct !== null && (
+            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 tabular-nums shrink-0">
+              {language === 'id'
+                ? `Akurasi Estimasi ${executionInsights.estimationAccuracyPct}%`
+                : `Estimate Accuracy ${executionInsights.estimationAccuracyPct}%`}
+            </span>
+          )}
+        </div>
+
+        {/* Horizontal Scannable Execution Counters */}
+        <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
+          <div className="shrink-0 px-3 py-2 rounded-xl bg-teal-50/70 border border-teal-200 min-w-[110px]">
+            <span className="block text-[10px] font-semibold text-teal-700">
+              {language === 'id' ? 'Sesuai Rencana' : 'On Plan'}
+            </span>
+            <span className="text-base font-extrabold text-teal-900 tabular-nums">
+              {executionInsights.onPlanCount}
+            </span>
+          </div>
+          <div className="shrink-0 px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200 min-w-[110px]">
+            <span className="block text-[10px] font-semibold text-emerald-700">
+              {language === 'id' ? 'Lebih Cepat' : 'Finished Early'}
+            </span>
+            <span className="text-base font-extrabold text-emerald-900 tabular-nums">
+              {executionInsights.earlyCount}
+            </span>
+          </div>
+          <div className="shrink-0 px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-200 min-w-[110px]">
+            <span className="block text-[10px] font-semibold text-blue-700">
+              {language === 'id' ? 'Tepat Waktu' : 'On Time'}
+            </span>
+            <span className="text-base font-extrabold text-blue-900 tabular-nums">
+              {executionInsights.onTimeCount}
+            </span>
+          </div>
+          <div className="shrink-0 px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200 min-w-[110px]">
+            <span className="block text-[10px] font-semibold text-amber-800">
+              {language === 'id' ? 'Selesai Terlambat' : 'Finished Late'}
+            </span>
+            <span className="text-base font-extrabold text-amber-900 tabular-nums">
+              {executionInsights.lateCount}
+            </span>
+          </div>
+          <div className="shrink-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 min-w-[120px]">
+            <span className="block text-[10px] font-semibold text-slate-600">
+              {language === 'id' ? 'Disesuaikan' : 'Rescheduled'}
+            </span>
+            <span className="text-base font-extrabold text-slate-900 tabular-nums">
+              {executionInsights.rescheduledTasksCount}
+              {executionInsights.totalRescheduleEvents > 0 && (
+                <span className="text-[11px] font-semibold text-slate-500 ml-1">
+                  ({executionInsights.totalRescheduleEvents}x)
+                </span>
+              )}
+            </span>
+          </div>
+        </div>
+
+        {/* Calm Actionable Feedback Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {executionInsights.feedbackItems.map((fb) => {
+            const cardStyle =
+              fb.tone === 'positive'
+                ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
+                : fb.tone === 'gentle'
+                ? 'bg-amber-50/60 border-amber-200 text-amber-950'
+                : 'bg-blue-50/60 border-blue-200 text-blue-950';
+            const dotStyle =
+              fb.tone === 'positive'
+                ? 'bg-emerald-500'
+                : fb.tone === 'gentle'
+                ? 'bg-amber-500'
+                : 'bg-blue-600';
+            return (
+              <div key={fb.id} className={`p-3.5 rounded-xl border space-y-1.5 ${cardStyle}`}>
+                <div className="flex items-start gap-2">
+                  <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${dotStyle}`} />
+                  <h4 className="text-xs font-bold leading-snug">{fb.title}</h4>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed pl-4">{fb.detail}</p>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -561,25 +756,19 @@ export const InsightsScreen: React.FC = () => {
               </div>
             </div>
 
-            {/* Bar Visualization */}
+            {/* Bar Visualization (Unified Single Source of Truth matching Dashboard & Today's Plan) */}
             <div className="grid grid-cols-7 gap-2 sm:gap-3 pt-4 pb-2 items-end h-48 border-b border-slate-100">
               {dailyMetrics.map((item) => {
-                const isNearCapacity = item.percentage >= 75;
-                const barBg = isNearCapacity
-                  ? 'bg-amber-500 hover:bg-amber-600'
-                  : item.percentage >= 50
-                  ? 'bg-blue-600 hover:bg-blue-700'
-                  : 'bg-emerald-500 hover:bg-emerald-600';
-
+                const barHeight = Math.min(100, item.percentage > 0 ? Math.max(10, item.percentage) : 3);
                 return (
                   <div key={item.day} className="flex flex-col items-center gap-2 h-full justify-end group">
-                    <span className="text-[10px] font-bold text-slate-600 tabular-nums opacity-70 group-hover:opacity-100 transition-opacity">
+                    <span className="text-[10px] font-bold text-slate-600 tabular-nums opacity-80 group-hover:opacity-100 transition-opacity">
                       {item.percentage}%
                     </span>
                     <div
-                      className={`w-full max-w-[32px] rounded-t-xl transition-all ${barBg}`}
-                      style={{ height: `${Math.max(item.percentage, item.percentage > 0 ? 10 : 3)}%` }}
-                      title={`${item.fullDayName}: ${item.percentage}% (${item.timeDisplay})`}
+                      className={`w-full max-w-[32px] rounded-t-xl transition-all ${item.visuals.barColorClass}`}
+                      style={{ height: `${barHeight}%` }}
+                      title={`${item.fullDayName}: ${item.percentage}% (${item.timeDisplay} • ${item.visuals.label})`}
                     />
                     <span className="text-xs font-semibold text-slate-700">{item.day}</span>
                   </div>
@@ -594,11 +783,15 @@ export const InsightsScreen: React.FC = () => {
               </span>
               <span className="shrink-0 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                {language === 'id' ? 'Optimal (50-75%)' : 'Optimal (50-75%)'}
+                {language === 'id' ? 'Optimal (50-80%)' : 'Optimal (50-80%)'}
               </span>
               <span className="shrink-0 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                {language === 'id' ? 'Padat (>75%)' : 'Near Limit (>75%)'}
+                {language === 'id' ? 'Mendekati/Penuh (81-100%)' : 'Near/Full (81-100%)'}
+              </span>
+              <span className="shrink-0 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-700" />
+                {language === 'id' ? 'Melebihi (>100%)' : 'Over (>100%)'}
               </span>
             </div>
           </div>
@@ -935,27 +1128,62 @@ export const InsightsScreen: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {sortedCompletedHistory.map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor || '#2563EB' }} />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-800 truncate">{t.title}</div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                          <span className="truncate">{t.categoryName}</span>
-                          <span>•</span>
-                          <span className="tabular-nums shrink-0">{t.dateDisplay || '-'}</span>
+                {sortedCompletedHistory.map((t) => {
+                  const ev = executionInsights.evaluationsByTaskId[t.id] || evaluateTaskExecution(t);
+                  const outcomeLabel =
+                    ev.outcome === 'early'
+                      ? language === 'id'
+                        ? `Lebih Cepat -${ev.savedMinutes}m`
+                        : `Early -${ev.savedMinutes}m`
+                      : ev.outcome === 'late'
+                      ? language === 'id'
+                        ? `Terlambat +${ev.delayMinutes}m`
+                        : `Late +${ev.delayMinutes}m`
+                      : ev.wasRescheduled
+                      ? language === 'id'
+                        ? `Disesuaikan ${ev.rescheduleCount}x`
+                        : `Adjusted ${ev.rescheduleCount}x`
+                      : language === 'id'
+                      ? 'Tepat Waktu'
+                      : 'On Time';
+                  const outcomeClass =
+                    ev.outcome === 'early'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : ev.outcome === 'late'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : ev.wasRescheduled
+                      ? 'bg-blue-50 text-blue-700 border-blue-200'
+                      : 'bg-teal-50 text-teal-700 border-teal-200';
+                  return (
+                    <div
+                      key={t.id}
+                      onClick={() => setSelectedTaskForDetail(t)}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-slate-300 cursor-pointer transition-all"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor || '#2563EB' }} />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800 truncate">{t.title}</div>
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
+                            <span className="truncate">{t.categoryName}</span>
+                            <span>•</span>
+                            <span className="tabular-nums shrink-0">{t.dateDisplay || '-'}</span>
+                          </div>
                         </div>
                       </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${outcomeClass}`}>
+                          {outcomeLabel}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-700 tabular-nums">
+                          {ev.actualDurationMinutes
+                            ? `${ev.plannedDurationMinutes}m → ${ev.actualDurationMinutes}m`
+                            : formatCompactTime(t.durationMinutes || 0, language)}
+                        </span>
+                      </div>
                     </div>
-                    <span className="text-[11px] font-bold text-emerald-700 tabular-nums shrink-0">
-                      {formatCompactTime(t.durationMinutes || 0, language)}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

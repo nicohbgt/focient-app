@@ -320,8 +320,11 @@ export class InsightService {
     const taskCompletionRate =
       totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
-    // Estimate ~15 minutes saved per automatic ripple adjustment
-    const rescheduleTimeSavedMinutes = rescheduleAuditCount * 15;
+    // Prefer persisted real user savings when recorded, otherwise realistic 5m per automatic ripple adjustment
+    const rescheduleTimeSavedMinutes = Math.max(
+      user?.rescheduleTimeSavedMinutes ?? 0,
+      rescheduleAuditCount * 5
+    );
 
     return {
       activation: {

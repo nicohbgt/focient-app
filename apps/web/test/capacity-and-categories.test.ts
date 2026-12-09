@@ -5,13 +5,20 @@ import { fileURLToPath } from 'node:url';
 import {
   calculateDailyCapacityMetrics,
   calculateFlexibleGapMinutes,
+  getUnifiedCapacityVisuals,
 } from '../src/lib/capacity-calculator.js';
 import {
+  buildOrderedTaskChains,
   findOptimalScheduleSlot,
   generateEnergyAlignedSchedule,
   getLocalizedRhythmLabel,
   suggestOptimalSlotForTask,
 } from '../src/lib/energy-scheduler.js';
+import {
+  buildTaskListDayGuidance,
+  computeWeeklyExecutionInsights,
+  evaluateTaskExecution,
+} from '../src/lib/execution-analytics.js';
 import type { MobileTask, WorkspaceCategory } from '../src/state/focient-types.js';
 
 const baseCategories: WorkspaceCategory[] = [
@@ -473,6 +480,9 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
       '../src/screens/dashboard/DashboardScreen.tsx',
       '../src/screens/plan/TodayPlanScreen.tsx',
       '../src/screens/insights/InsightsScreen.tsx',
+      '../src/screens/tasks/TaskListScreen.tsx',
+      '../src/screens/tasks/AddTaskModal.tsx',
+      '../src/screens/tasks/TaskDetailModal.tsx',
       '../src/screens/settings/SettingsScreen.tsx',
       '../src/screens/settings/sections/CategoriesSection.tsx',
       '../src/screens/settings/sections/RhythmCapacitySection.tsx',
@@ -590,5 +600,273 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     assert.ok(skeletonSrc.includes('var(--color-surface'), 'CapacityMeterSkeleton must use CSS surface variable');
     assert.ok(taskCardSrc.includes('var(--color-primary-text-bold'), 'TaskCard must use CSS text variables');
     assert.ok(navBarSrc.includes('var(--color-warning-text-bold'), 'NavBar overtime label must use CSS warning text variable');
+  });
+
+  it('unifies realistic capacity calculation across Dashboard, Sidebar, TodayPlan, Insights, and API without rest-break inflation', () => {
+    // Active Hours: 09:00-17:00 (480m)
+    // 3 Active-Hours tasks (completed 120m + inProgress 60m + todo 60m = 240m -> 50%), each with 15m rest
+    // Capacity % MUST be 50% (NOT (240+45)/480 = 59% and NOT dropping completed tasks to 25%!)
+    const dayTasks: MobileTask[] = [
+      makeTask({ id: 'c1', status: 'completed', categoryName: 'Focus', startHourDisplay: '09:00', durationMinutes: 120, restMinutes: 15 }),
+      makeTask({ id: 'c2', status: 'inProgress', categoryName: 'Focus', startHourDisplay: '11:15', durationMinutes: 60, restMinutes: 15 }),
+      makeTask({ id: 'c3', status: 'todo', categoryName: 'Focus', startHourDisplay: '13:00', durationMinutes: 60, restMinutes: 15 }),
+    ];
+    const metrics = calculateDailyCapacityMetrics(dayTasks, baseCategories, {
+      workHourStart: '09:00',
+      workHourEnd: '17:00',
+      quietHourStart: '22:00',
+      quietHourEnd: '07:00',
+      quietHourEnabled: true,
+    });
+
+    assert.equal(metrics.activeCategoryMinutes, 240);
+    assert.equal(metrics.completedActiveCategoryMinutes, 120);
+    assert.equal(metrics.remainingActiveCategoryMinutes, 120);
+    assert.equal(metrics.inProgressMinutes, 60);
+    assert.equal(metrics.effectivePercentage, 50);
+    assert.equal(metrics.statusTier, 'OPTIMAL');
+    // Effective rest excludes trailing rest after the final task (15m between c1->c2 + 15m between c2->c3 = 30m, not 45m)
+    assert.equal(metrics.effectiveRestMinutes, 30);
+
+    const visuals = getUnifiedCapacityVisuals(metrics, 'id');
+    assert.equal(visuals.label, 'Optimal');
+    assert.equal(visuals.barColorClass, 'bg-blue-600');
+
+    const readRel = (rel: string) => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+    assert.ok(readRel('../src/app/api/workload/route.ts').includes('calculateDailyCapacityMetrics'));
+    assert.ok(readRel('../src/screens/insights/InsightsScreen.tsx').includes('calculateDailyCapacityMetrics'));
+    assert.ok(readRel('../src/screens/dashboard/DashboardScreen.tsx').includes('getUnifiedCapacityVisuals'));
+    assert.ok(readRel('../src/screens/plan/TodayPlanScreen.tsx').includes('getUnifiedCapacityVisuals'));
+  });
+
+  it('tracks plan vs. actual task execution, real time saved (zero dummy completed*15), completion rate, and guilt-free feedback', () => {
+    const tasks: MobileTask[] = [
+      makeTask({
+        id: 'ex-early',
+        title: 'Write Proposal',
+        categoryName: 'Focus',
+        status: 'completed',
+        durationMinutes: 60,
+        plannedDurationMinutes: 60,
+        actualDurationMinutes: 45, // saved 15m
+        plannedStartHourDisplay: '09:00',
+        startHourDisplay: '09:00',
+      }),
+      makeTask({
+        id: 'ex-ontime',
+        title: 'Standup Sync',
+        categoryName: 'Focus',
+        status: 'completed',
+        durationMinutes: 30,
+        plannedDurationMinutes: 30,
+        actualDurationMinutes: 30,
+        plannedStartHourDisplay: '10:30',
+        startHourDisplay: '10:30',
+      }),
+      makeTask({
+        id: 'ex-late',
+        title: 'Deep Refactor',
+        categoryName: 'Focus',
+        status: 'completed',
+        durationMinutes: 60,
+        plannedDurationMinutes: 60,
+        actualDurationMinutes: 85, // +25m late
+        plannedStartHourDisplay: '11:00',
+        startHourDisplay: '13:00', // shifted start time
+        rescheduleCount: 1,
+      }),
+      makeTask({
+        id: 'ex-todo',
+        title: 'Review PR',
+        categoryName: 'Focus',
+        status: 'todo',
+        durationMinutes: 30,
+        startHourDisplay: '15:00',
+      }),
+    ];
+
+    const earlyEval = evaluateTaskExecution(tasks[0]);
+    assert.equal(earlyEval.outcome, 'early');
+    assert.equal(earlyEval.savedMinutes, 15);
+    assert.equal(earlyEval.onPlan, true);
+
+    const lateEval = evaluateTaskExecution(tasks[2]);
+    assert.equal(lateEval.outcome, 'late');
+    assert.equal(lateEval.delayMinutes, 25);
+    assert.equal(lateEval.wasRescheduled, true);
+    assert.equal(lateEval.onPlan, false);
+
+    const insights = computeWeeklyExecutionInsights(tasks, {
+      userAutoRescheduleSavedMinutes: 5,
+      language: 'id',
+    });
+
+    assert.equal(insights.totalScheduled, 4);
+    assert.equal(insights.completedCount, 3);
+    assert.equal(insights.completionRate, 75);
+    assert.equal(insights.earlyCount, 1);
+    assert.equal(insights.onTimeCount, 1);
+    assert.equal(insights.lateCount, 1);
+    assert.equal(insights.onPlanCount, 2);
+    assert.equal(insights.onPlanRate, 67);
+    assert.equal(insights.executionTimeSavedMinutes, 15);
+    assert.equal(insights.autoRescheduleTimeSavedMinutes, 5);
+    assert.equal(insights.totalTimeSavedMinutes, 20); // 15m early + 5m auto-reschedule (NOT dummy 3*15=45)
+    assert.ok(insights.lateCategoryHotspot && insights.lateCategoryHotspot.name === 'Focus');
+    assert.ok(insights.feedbackItems.length >= 2);
+  });
+
+  it('focuses sidebar/mobile badges strictly on TodayPlan & TaskList (zero Insights badge) and provides TaskList day interpretation & next-step guidance', () => {
+    const readRel = (rel: string) => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+    const storeSource = readRel('../src/state/focient-store.tsx');
+    const shellSource = readRel('../src/screens/components/MainAppShell.tsx');
+    const taskListSource = readRel('../src/screens/tasks/TaskListScreen.tsx');
+
+    assert.ok(storeSource.includes('insights: 0'), 'badgeCounts.insights must remain strictly 0');
+    assert.equal(shellSource.includes('badgeCounts.todayPlan + badgeCounts.reschedule'), false, 'TodayPlan badge must not double-count reschedule alerts');
+    assert.equal(shellSource.includes('badgeCounts.insights'), false, 'MainAppShell must not display a numeric badge on Insights');
+    assert.ok(taskListSource.includes('buildTaskListDayGuidance'), 'TaskListScreen must render day interpretation & next-step guidance card');
+
+    const today = new Date(2026, 11, 9);
+    const step1 = makeTask({
+      id: 'g-1',
+      title: 'Step 1 Draft',
+      status: 'todo',
+      startHourDisplay: '10:00',
+      durationMinutes: 45,
+      linkedGroupId: 'grp-g1',
+      linkedOrder: 1,
+    });
+    const step2 = makeTask({
+      id: 'g-2',
+      title: 'Step 2 Review',
+      status: 'todo',
+      startHourDisplay: '09:00', // scheduled earlier, but depends on g-1!
+      durationMinutes: 30,
+      linkedGroupId: 'grp-g1',
+      dependsOnTaskId: 'g-1',
+      linkedOrder: 2,
+    });
+    const guidance = buildTaskListDayGuidance([step2, step1], today, baseCategories, {
+      workHourStart: '09:00',
+      workHourEnd: '17:00',
+      language: 'id',
+      now: today,
+    });
+
+    // Guidance must recommend unblocked predecessor step 1 before step 2!
+    assert.equal(guidance.ctaAction, 'start_task');
+    assert.equal(guidance.targetTaskId, 'g-1');
+    assert.equal(guidance.linkedGroupCount, 1);
+  });
+
+  it('preserves linked sequential task order and moves linked tasks together as one contiguous block during auto-rescheduling and Pick Best Time', () => {
+    // 3 linked steps intentionally given out-of-order start times and mixed focus intensities (High -> Low -> Medium)
+    const step1 = makeTask({
+      id: 'chain-1',
+      title: 'Riset Bahan',
+      categoryName: 'Focus',
+      focusType: 'High',
+      priority: 'top3',
+      energyLevel: 'high',
+      startHourDisplay: '14:00',
+      durationMinutes: 45,
+      restMinutes: 10,
+      linkedGroupId: 'grp-report',
+      linkedOrder: 1,
+    });
+    const step2 = makeTask({
+      id: 'chain-2',
+      title: 'Susun Kerangka',
+      categoryName: 'Focus',
+      focusType: 'Low',
+      priority: 'low',
+      energyLevel: 'low',
+      startHourDisplay: '11:00', // broken order: earlier than step 1!
+      durationMinutes: 30,
+      restMinutes: 10,
+      linkedGroupId: 'grp-report',
+      dependsOnTaskId: 'chain-1',
+      linkedOrder: 2,
+    });
+    const step3 = makeTask({
+      id: 'chain-3',
+      title: 'Finalisasi Presentasi',
+      categoryName: 'Focus',
+      focusType: 'Medium',
+      priority: 'normal',
+      energyLevel: 'medium',
+      startHourDisplay: '15:30',
+      durationMinutes: 45,
+      restMinutes: 10,
+      linkedGroupId: 'grp-report',
+      dependsOnTaskId: 'chain-2',
+      linkedOrder: 3,
+    });
+
+    const chains = buildOrderedTaskChains([step3, step2, step1]);
+    assert.equal(chains.length, 1);
+    assert.deepEqual(
+      chains[0].map((t) => t.id),
+      ['chain-1', 'chain-2', 'chain-3']
+    );
+
+    const analysis = generateEnergyAlignedSchedule([step3, step2, step1], {
+      rhythm: 'Steady Pacer',
+      schedulingStyle: 'Structured',
+      workHourStart: '09:00',
+      workHourEnd: '17:00',
+      quietHourStart: '22:00',
+      quietHourEnd: '07:00',
+      quietHourEnabled: true,
+      language: 'id',
+      isToday: true,
+      currentTimeMinutes: 8 * 60,
+      categoryWindows: { focus: 'active_hours' },
+    });
+
+    assert.ok(analysis.brokenLinkOrderCount >= 1, 'Must detect broken chronological order in linked sequence');
+
+    const p1 = analysis.proposals.find((p) => p.taskId === 'chain-1');
+    const p2 = analysis.proposals.find((p) => p.taskId === 'chain-2');
+    const p3 = analysis.proposals.find((p) => p.taskId === 'chain-3');
+    assert.ok(p1 && p2 && p3, 'All 3 linked steps must receive proposals');
+    assert.equal(p1.proposedDateOffsetDays, p2.proposedDateOffsetDays);
+    assert.equal(p2.proposedDateOffsetDays, p3.proposedDateOffsetDays);
+    assert.equal(p1.linkedChainLength, 3);
+    assert.equal(p1.linkedOrder, 1);
+    assert.equal(p2.linkedOrder, 2);
+    assert.equal(p3.linkedOrder, 3);
+
+    // Step 1 -> 09:00-09:45 (+10m rest) -> Step 2 -> 09:55-10:25 (+10m rest) -> Step 3 -> 10:35-11:20
+    assert.equal(p1.proposedStart, '09:00');
+    assert.equal(p2.proposedStart, '09:55');
+    assert.equal(p3.proposedStart, '10:35');
+
+    // Pick Best Time for a follow-up step must never schedule earlier than predecessor's end + rest!
+    const followUpRec = findOptimalScheduleSlot(
+      {
+        durationMinutes: 30,
+        focusType: 'High',
+        restMinutes: 10,
+        scheduleWindow: 'active_hours',
+        earliestDateISO: '2026-12-09',
+        earliestStartAfterMinutes: 11 * 60 + 30, // after 11:30
+      },
+      () => [],
+      '2026-12-09',
+      {
+        rhythm: 'Steady Pacer',
+        schedulingStyle: 'Structured',
+        workHourStart: '09:00',
+        workHourEnd: '17:00',
+        quietHourStart: '22:00',
+        quietHourEnd: '07:00',
+        quietHourEnabled: true,
+        language: 'id',
+      }
+    );
+    assert.equal(followUpRec.found, true);
+    assert.equal(followUpRec.startTime, '11:30');
   });
 });

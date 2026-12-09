@@ -111,6 +111,61 @@ export const SCHEMA_COLUMN_REQUIREMENTS: readonly SchemaColumnRequirement[] = [
     column: 'scheduleWindow',
     ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "scheduleWindow" TEXT NOT NULL DEFAULT 'active_hours'`,
   },
+  {
+    table: 'tasks',
+    column: 'plannedDateDisplay',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "plannedDateDisplay" TEXT`,
+  },
+  {
+    table: 'tasks',
+    column: 'plannedStartHourDisplay',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "plannedStartHourDisplay" TEXT`,
+  },
+  {
+    table: 'tasks',
+    column: 'plannedDurationMinutes',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "plannedDurationMinutes" INTEGER`,
+  },
+  {
+    table: 'tasks',
+    column: 'startedAt',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "startedAt" TIMESTAMP(3)`,
+  },
+  {
+    table: 'tasks',
+    column: 'actualDurationMinutes',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "actualDurationMinutes" INTEGER`,
+  },
+  {
+    table: 'tasks',
+    column: 'rescheduleCount',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "rescheduleCount" INTEGER NOT NULL DEFAULT 0`,
+  },
+  {
+    table: 'tasks',
+    column: 'lastRescheduledAt',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "lastRescheduledAt" TIMESTAMP(3)`,
+  },
+  {
+    table: 'tasks',
+    column: 'linkedGroupId',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedGroupId" TEXT`,
+  },
+  {
+    table: 'tasks',
+    column: 'linkedGroupTitle',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedGroupTitle" TEXT`,
+  },
+  {
+    table: 'tasks',
+    column: 'dependsOnTaskId',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "dependsOnTaskId" TEXT`,
+  },
+  {
+    table: 'tasks',
+    column: 'linkedOrder',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedOrder" INTEGER`,
+  },
 ] as const;
 
 export const SCHEMA_SELF_HEAL_STATEMENTS = SCHEMA_COLUMN_REQUIREMENTS.map((req) => req.ddl);

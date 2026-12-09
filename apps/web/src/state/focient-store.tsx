@@ -100,6 +100,7 @@ interface RawCategoryPayload {
 interface RawTaskPayload {
   id: string;
   title: string;
+  notes?: string | null;
   durationMinutes?: number;
   priority?: string;
   energyLevel?: string;
@@ -108,9 +109,25 @@ interface RawTaskPayload {
   categoryColor?: string;
   focusType?: FocusType;
   restMinutes?: number;
+  needRestAfter?: boolean;
   dateDisplay?: string;
   startHourDisplay?: string;
   isBacklog?: boolean;
+  isRecurring?: boolean;
+  recurrencePattern?: string | null;
+  recurrenceDays?: string | number[] | null;
+  plannedDateDisplay?: string | null;
+  plannedStartHourDisplay?: string | null;
+  plannedDurationMinutes?: number | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  actualDurationMinutes?: number | null;
+  rescheduleCount?: number | null;
+  lastRescheduledAt?: string | null;
+  linkedGroupId?: string | null;
+  linkedGroupTitle?: string | null;
+  dependsOnTaskId?: string | null;
+  linkedOrder?: number | null;
 }
 
 type UserWithExtras = UserSession & {
@@ -822,11 +839,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   const [dbSyncStatus, setDbSyncStatus] = useState<'connected' | 'syncing' | 'offline'>('connected');
   const isLiveDbSync = dbSyncStatus === 'connected' || dbSyncStatus === 'syncing';
 
-  // Calculate live capacity & overtime metrics across today's active tasks (respecting Active vs Outside-Active categories)
+  // Calculate live capacity & overtime metrics across ALL today's scheduled tasks (completed + in-progress + pending)
+  // using the single canonical formula shared across Dashboard, Sidebar, Today's Plan, Insights, and API.
   const dailyCapacityMetrics = useMemo(() => {
     const today = new Date();
     const todayTasks = tasks.filter(
-      (t) => !t.isBacklog && t.status !== 'completed' && isTaskOnDate(t.dateDisplay, today, t)
+      (t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t)
     );
     return calculateDailyCapacityMetrics(todayTasks, categories, {
       workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
@@ -903,11 +921,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     return [...fromTasks, ...extra];
   }, [tasks, backlogTasks]);
 
-  // Dynamically compute weeklyWorkloads and rebalance proposals from real user tasks and capacity baseline
+  // Dynamically compute weeklyWorkloads and rebalance proposals from real user tasks using the unified capacity formula
   useEffect(() => {
-    const capacity = calculateCapacityMinutes(user?.workHourStart, user?.workHourEnd);
+    const capacity = calculateCapacityMinutes(user?.workHourStart || user?.startWorkTime || startHour, user?.workHourEnd || user?.endWorkTime || endHour);
     const dayKeyList = getWeekDayKeys(weekStartDay, language);
     const dayKeys = dayKeyList.map((dayKey, index) => ({ dayKey, index }));
+    const capacityOptions = {
+      workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
+      workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+      quietHourStart: quietHourStart || user?.quietHourStart || '',
+      quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
+      quietHourEnabled,
+    };
 
     const computedWorkloads: DailyWorkloadItem[] = dayKeys.map((day) => {
       const weekDayDate = getWeekDayDate(day.index, undefined, weekStartDay);
@@ -916,17 +941,17 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         return isTaskOnDate(t.dateDisplay, weekDayDate, t);
       });
 
-      const totalMinutes = dayTasks.reduce(
-        (sum, t) => sum + (t.durationMinutes || 0) + (t.restMinutes || 0),
-        0
-      );
-
-      const percentage = capacity > 0 ? Math.min(100, Math.round((totalMinutes / capacity) * 100)) : 0;
+      const dayMetrics = calculateDailyCapacityMetrics(dayTasks, categories, capacityOptions);
 
       return {
         dayKey: day.dayKey,
         fullDayName: getDayOfWeekName(day.index, language, weekStartDay),
-        percentage,
+        percentage: dayMetrics.effectivePercentage,
+        activeCategoryMinutes: dayMetrics.activeCategoryMinutes,
+        outsideCategoryMinutes: dayMetrics.outsideCategoryMinutes,
+        overtimeMinutes: dayMetrics.overtimeMinutes,
+        effectiveRestMinutes: dayMetrics.effectiveRestMinutes,
+        statusTier: dayMetrics.statusTier,
       };
     });
 
@@ -1057,7 +1082,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     } else {
       setRebalanceProposal(null);
     }
-  }, [tasks, user?.workHourStart, user?.workHourEnd, user?.workHoursLimit, user?.workingRhythm, user?.schedulingStyle, selectedRhythm, selectedStyle, language, weekStartDay, rescheduleAlertResolved, rescheduleAlertDismissed]);
+  }, [tasks, categories, user?.workHourStart, user?.startWorkTime, user?.workHourEnd, user?.endWorkTime, user?.quietHourStart, user?.quietHourEnd, startHour, endHour, quietHourStart, quietHourEnd, quietHourEnabled, user?.workHoursLimit, user?.workingRhythm, user?.schedulingStyle, selectedRhythm, selectedStyle, language, weekStartDay, rescheduleAlertResolved, rescheduleAlertDismissed]);
 
   const refreshTasksFromDb = useCallback(async () => {
     if (typeof window === 'undefined') return;
@@ -1075,22 +1100,58 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
-          const mapped: MobileTask[] = (data as RawTaskPayload[]).map((t) => ({
-            id: t.id,
-            title: t.title,
-            durationMinutes: t.durationMinutes || 25,
-            priority: (t.priority === 'TOP_3' || t.priority === 'top3') ? 'top3' : t.priority === 'LOW' ? 'low' : 'normal',
-            energyLevel: t.energyLevel === 'HIGH' ? 'high' : t.energyLevel === 'LOW' ? 'low' : 'medium',
-            status: (t.status === 'COMPLETED' || t.status === 'completed') ? 'completed' : 'todo',
-            categoryName: t.categoryName || 'Execution',
-            categoryColor: t.categoryColor || '#0284C7',
-            focusType: (t.focusType === 'Deep Focus' ? 'High' : t.focusType === 'Light' ? 'Low' : t.focusType || 'High') as FocusType,
-            restMinutes: t.restMinutes ?? 10,
-            dateDisplay: t.dateDisplay || formatCurrentDate(new Date(), language),
-            startHourDisplay: t.startHourDisplay || '',
-            needRestAfter: true,
-            isBacklog: Boolean(t.isBacklog),
-          }));
+          const mapped: MobileTask[] = (data as RawTaskPayload[]).map((t) => {
+            const rawStatus = String(t.status || '').toUpperCase();
+            const parsedRecurrenceDays = Array.isArray(t.recurrenceDays)
+              ? t.recurrenceDays
+              : typeof t.recurrenceDays === 'string' && t.recurrenceDays.trim().startsWith('[')
+              ? (() => {
+                  try {
+                    const arr = JSON.parse(t.recurrenceDays);
+                    return Array.isArray(arr) ? arr : undefined;
+                  } catch {
+                    return undefined;
+                  }
+                })()
+              : undefined;
+            return {
+              id: t.id,
+              title: t.title,
+              notes: t.notes || undefined,
+              durationMinutes: t.durationMinutes || 25,
+              priority: (t.priority === 'TOP_3' || t.priority === 'top3') ? 'top3' : t.priority === 'LOW' ? 'low' : 'normal',
+              energyLevel: t.energyLevel === 'HIGH' ? 'high' : t.energyLevel === 'LOW' ? 'low' : 'medium',
+              status:
+                rawStatus === 'COMPLETED'
+                  ? 'completed'
+                  : rawStatus === 'IN_PROGRESS' || rawStatus === 'INPROGRESS'
+                  ? 'inProgress'
+                  : 'todo',
+              categoryName: t.categoryName || 'Execution',
+              categoryColor: t.categoryColor || '#0284C7',
+              focusType: (t.focusType === 'Deep Focus' ? 'High' : t.focusType === 'Light' ? 'Low' : t.focusType || 'High') as FocusType,
+              restMinutes: t.restMinutes ?? 10,
+              dateDisplay: t.dateDisplay || formatCurrentDate(new Date(), language),
+              startHourDisplay: t.startHourDisplay || '',
+              needRestAfter: t.needRestAfter !== undefined ? Boolean(t.needRestAfter) : true,
+              isBacklog: Boolean(t.isBacklog),
+              isRecurring: Boolean(t.isRecurring),
+              recurrencePattern: (t.recurrencePattern as MobileTask['recurrencePattern']) || undefined,
+              recurrenceDays: parsedRecurrenceDays,
+              plannedDateDisplay: t.plannedDateDisplay || t.dateDisplay || undefined,
+              plannedStartHourDisplay: t.plannedStartHourDisplay || t.startHourDisplay || undefined,
+              plannedDurationMinutes: t.plannedDurationMinutes ?? t.durationMinutes ?? undefined,
+              startedAt: t.startedAt || undefined,
+              completedAt: t.completedAt || undefined,
+              actualDurationMinutes: t.actualDurationMinutes ?? undefined,
+              rescheduleCount: t.rescheduleCount ?? 0,
+              lastRescheduledAt: t.lastRescheduledAt || undefined,
+              linkedGroupId: t.linkedGroupId || undefined,
+              linkedGroupTitle: t.linkedGroupTitle || undefined,
+              dependsOnTaskId: t.dependsOnTaskId || undefined,
+              linkedOrder: t.linkedOrder ?? undefined,
+            };
+          });
 
           const backlog = mapped.filter((t) => t.isBacklog && t.status !== 'completed');
           const mappedBacklogItems = backlog.map((t) => ({
@@ -2807,16 +2868,72 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      // If linked to an existing predecessor task, ensure both belong to the same linkedGroupId
+      let resolvedGroupId = newTask.linkedGroupId;
+      let resolvedGroupTitle = newTask.linkedGroupTitle;
+      let resolvedLinkedOrder = newTask.linkedOrder;
+      let predecessorPatch: MobileTask | null = null;
+
+      if (newTask.dependsOnTaskId) {
+        const pred = tasks.find((t) => t.id === newTask.dependsOnTaskId);
+        if (pred) {
+          resolvedGroupId = resolvedGroupId || pred.linkedGroupId || `grp_${pred.id}`;
+          resolvedGroupTitle = resolvedGroupTitle || pred.linkedGroupTitle || pred.title;
+          const sameGroupTasks = tasks.filter(
+            (t) => t.linkedGroupId === resolvedGroupId || t.id === pred.id
+          );
+          const maxOrder = sameGroupTasks.reduce((m, t) => Math.max(m, t.linkedOrder ?? 1), 1);
+          resolvedLinkedOrder = resolvedLinkedOrder ?? maxOrder + 1;
+          if (!pred.linkedGroupId) {
+            predecessorPatch = {
+              ...pred,
+              linkedGroupId: resolvedGroupId,
+              linkedGroupTitle: resolvedGroupTitle,
+              linkedOrder: pred.linkedOrder ?? 1,
+            };
+          }
+        }
+      }
+
       const task: MobileTask = {
         ...newTask,
         startHourDisplay: newTask.isBacklog ? '' : sanitizedStartHour,
         id: newTask.id || `task-${Date.now()}`,
+        plannedDateDisplay: newTask.plannedDateDisplay || (newTask.isBacklog ? '' : newTask.dateDisplay),
+        plannedStartHourDisplay: newTask.plannedStartHourDisplay || (newTask.isBacklog ? '' : sanitizedStartHour),
+        plannedDurationMinutes: newTask.plannedDurationMinutes ?? newTask.durationMinutes,
+        rescheduleCount: newTask.rescheduleCount ?? 0,
+        linkedGroupId: resolvedGroupId,
+        linkedGroupTitle: resolvedGroupTitle,
+        linkedOrder: resolvedLinkedOrder,
       };
-      setTasks((prev) =>
-        task.isBacklog
-          ? [task, ...prev]
-          : enforceTop3QuotaForDate([task, ...prev], task.dateDisplay)
-      );
+      setTasks((prev) => {
+        const withPred = predecessorPatch
+          ? prev.map((t) => (t.id === predecessorPatch!.id ? predecessorPatch! : t))
+          : prev;
+        return task.isBacklog
+          ? [task, ...withPred]
+          : enforceTop3QuotaForDate([task, ...withPred], task.dateDisplay);
+      });
+
+      if (predecessorPatch && typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
+        const token = authClient.getToken();
+        fetch(`/api/tasks/${predecessorPatch.id}`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            linkedGroupId: predecessorPatch.linkedGroupId,
+            linkedGroupTitle: predecessorPatch.linkedGroupTitle,
+            linkedOrder: predecessorPatch.linkedOrder,
+          }),
+        }).catch((err) => {
+          console.warn('[FocientStore] Predecessor link sync deferred:', err);
+        });
+      }
 
       if (task.isBacklog) {
         setBacklogTasks((prev) => {
@@ -2982,11 +3099,68 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      const existingBeforeUpdate = tasks.find((t) => t.id === updated.id);
+      const scheduleChangedManually = Boolean(
+        existingBeforeUpdate &&
+          ((updated.startHourDisplay || '') !== (existingBeforeUpdate.startHourDisplay || '') ||
+            normalizeToISODate(updated.dateDisplay || '') !==
+              normalizeToISODate(existingBeforeUpdate.dateDisplay || ''))
+      );
+
+      let resolvedLinkedGroupId = updated.linkedGroupId;
+      let resolvedLinkedGroupTitle = updated.linkedGroupTitle;
+      let resolvedLinkedOrder = updated.linkedOrder;
+      let predecessorPatch: MobileTask | null = null;
+
+      if (updated.dependsOnTaskId && updated.dependsOnTaskId !== updated.id) {
+        const pred = tasks.find((t) => t.id === updated.dependsOnTaskId);
+        if (pred) {
+          resolvedLinkedGroupId = resolvedLinkedGroupId || pred.linkedGroupId || `grp_${pred.id}`;
+          resolvedLinkedGroupTitle = resolvedLinkedGroupTitle || pred.linkedGroupTitle || pred.title;
+          const groupPeers = tasks.filter(
+            (t) => t.id !== updated.id && (t.linkedGroupId === resolvedLinkedGroupId || t.id === pred.id)
+          );
+          const maxOrd = groupPeers.reduce((m, t) => Math.max(m, t.linkedOrder ?? 1), 1);
+          resolvedLinkedOrder = resolvedLinkedOrder ?? maxOrd + 1;
+          if (!pred.linkedGroupId) {
+            predecessorPatch = {
+              ...pred,
+              linkedGroupId: resolvedLinkedGroupId,
+              linkedGroupTitle: resolvedLinkedGroupTitle,
+              linkedOrder: pred.linkedOrder ?? 1,
+            };
+          }
+        }
+      }
+
+      const enrichedUpdated: MobileTask = {
+        ...updated,
+        plannedDateDisplay:
+          updated.plannedDateDisplay ?? existingBeforeUpdate?.plannedDateDisplay ?? existingBeforeUpdate?.dateDisplay ?? updated.dateDisplay,
+        plannedStartHourDisplay:
+          updated.plannedStartHourDisplay ?? existingBeforeUpdate?.plannedStartHourDisplay ?? existingBeforeUpdate?.startHourDisplay ?? updated.startHourDisplay,
+        plannedDurationMinutes:
+          updated.plannedDurationMinutes ?? existingBeforeUpdate?.plannedDurationMinutes ?? existingBeforeUpdate?.durationMinutes ?? updated.durationMinutes,
+        rescheduleCount: scheduleChangedManually
+          ? (existingBeforeUpdate?.rescheduleCount ?? updated.rescheduleCount ?? 0) + 1
+          : (updated.rescheduleCount ?? existingBeforeUpdate?.rescheduleCount ?? 0),
+        lastRescheduledAt: scheduleChangedManually
+          ? new Date().toISOString()
+          : (updated.lastRescheduledAt ?? existingBeforeUpdate?.lastRescheduledAt),
+        linkedGroupId: resolvedLinkedGroupId,
+        linkedGroupTitle: resolvedLinkedGroupTitle,
+        linkedOrder: resolvedLinkedOrder,
+      };
+
       setTasks((prev) => {
-        const mapped = prev.map((t) => (t.id === updated.id ? updated : t));
-        const next = updated.isBacklog
+        const mapped = prev.map((t) => {
+          if (t.id === enrichedUpdated.id) return enrichedUpdated;
+          if (predecessorPatch && t.id === predecessorPatch.id) return predecessorPatch;
+          return t;
+        });
+        const next = enrichedUpdated.isBacklog
           ? mapped
-          : enforceTop3QuotaForDate(mapped, updated.dateDisplay);
+          : enforceTop3QuotaForDate(mapped, enrichedUpdated.dateDisplay);
         if (typeof window !== 'undefined') {
           try {
             const activeUserId = user?.id || authClient.getUser()?.id;
@@ -2999,6 +3173,25 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }
         return next;
       });
+
+      if (predecessorPatch && typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
+        const token = authClient.getToken();
+        fetch(`/api/tasks/${predecessorPatch.id}`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            linkedGroupId: predecessorPatch.linkedGroupId,
+            linkedGroupTitle: predecessorPatch.linkedGroupTitle,
+            linkedOrder: predecessorPatch.linkedOrder,
+          }),
+        }).catch((err) => {
+          console.warn('[focient-store] Predecessor link sync deferred:', err);
+        });
+      }
 
       const activeUserIdForBacklog = user?.id || authClient.getUser()?.id;
       const backlogStorageKey = activeUserIdForBacklog
@@ -3045,14 +3238,14 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       // Asynchronous Real-Time Database Update (skip for isolated Demo/Guest sessions)
       if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
         const token = authClient.getToken();
-        fetch(`/api/tasks/${updated.id}`, {
+        fetch(`/api/tasks/${enrichedUpdated.id}`, {
           method: 'PUT',
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify(updated),
+          body: JSON.stringify(enrichedUpdated),
         }).catch((err) => {
           console.warn('[focient-store] updateTask background sync deferred:', err);
         });
@@ -3138,8 +3331,118 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   const lastTaskToggleTimeRef = useRef<Map<string, number>>(new Map());
 
-  const toggleTaskComplete = useCallback(
+  const startTask = useCallback(
     (id: string) => {
+      const target = tasks.find((t) => t.id === id);
+      if (!target || target.status === 'completed') return;
+      const startedAtIso = target.startedAt || new Date().toISOString();
+
+      setTasks((prev) => {
+        const next = prev.map((t) =>
+          t.id === id
+            ? { ...t, status: 'inProgress' as const, startedAt: startedAtIso }
+            : t
+        );
+        if (typeof window !== 'undefined') {
+          try {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            if (activeUserId) {
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+            }
+          } catch (err) {
+            console.warn('[FocientStore] Failed to cache started task:', err);
+          }
+        }
+        return next;
+      });
+
+      if (selectedTaskForDetail?.id === id) {
+        setSelectedTaskForDetail({
+          ...selectedTaskForDetail,
+          status: 'inProgress',
+          startedAt: startedAtIso,
+        });
+      }
+
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
+        const token = authClient.getToken();
+        fetch(`/api/tasks/${id}`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ status: 'IN_PROGRESS', startedAt: startedAtIso }),
+        }).catch((err) => {
+          console.warn('[FocientStore] startTask sync deferred:', err);
+        });
+      }
+
+      showToast(
+        language === 'id'
+          ? `Fokus dimulai: "${target.title}". Waktu aktual tercatat otomatis.`
+          : `Focus started: "${target.title}". Actual duration is now being tracked.`,
+        'info'
+      );
+    },
+    [tasks, user, selectedTaskForDetail, language, showToast]
+  );
+
+  const updateTaskActualDuration = useCallback(
+    (id: string, actualMinutes: number) => {
+      const safeActual = Math.max(1, Math.min(1440, Math.round(actualMinutes)));
+      setTasks((prev) => {
+        const next = prev.map((t) =>
+          t.id === id ? { ...t, actualDurationMinutes: safeActual } : t
+        );
+        if (typeof window !== 'undefined') {
+          try {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            if (activeUserId) {
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+            }
+          } catch (err) {
+            console.warn('[FocientStore] Failed to cache actual duration:', err);
+          }
+        }
+        return next;
+      });
+
+      if (selectedTaskForDetail?.id === id) {
+        setSelectedTaskForDetail({
+          ...selectedTaskForDetail,
+          actualDurationMinutes: safeActual,
+        });
+      }
+
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
+        const token = authClient.getToken();
+        fetch(`/api/tasks/${id}`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ actualDurationMinutes: safeActual }),
+        }).catch((err) => {
+          console.warn('[FocientStore] updateTaskActualDuration sync deferred:', err);
+        });
+      }
+
+      showToast(
+        language === 'id'
+          ? `Durasi aktual diperbarui menjadi ${safeActual} menit.`
+          : `Actual duration updated to ${safeActual} minutes.`,
+        'success'
+      );
+    },
+    [user, selectedTaskForDetail, language, showToast]
+  );
+
+  const toggleTaskComplete = useCallback(
+    (id: string, options?: { actualDurationMinutes?: number }) => {
       const now = Date.now();
       const lastToggled = lastTaskToggleTimeRef.current.get(id) || 0;
       // Debounce rapid repeated clicks on the same task checkbox (within 400ms)
@@ -3149,20 +3452,57 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       const target = tasks.find((t) => t.id === id);
       if (!target) return;
 
-      const nextStatus = target.status === 'completed' ? 'todo' : 'completed';
+      const nextStatus: 'completed' | 'todo' = target.status === 'completed' ? 'todo' : 'completed';
+      const completedAtIso = nextStatus === 'completed' ? new Date(now).toISOString() : undefined;
 
-      // 1. Pure state update
-      setTasks((prev) =>
-        prev.map((t) => {
+      let computedActualMinutes: number | undefined = undefined;
+      if (nextStatus === 'completed') {
+        if (typeof options?.actualDurationMinutes === 'number' && options.actualDurationMinutes > 0) {
+          computedActualMinutes = Math.max(1, Math.min(1440, Math.round(options.actualDurationMinutes)));
+        } else if (target.startedAt) {
+          const startedMs = new Date(target.startedAt).getTime();
+          if (!Number.isNaN(startedMs) && now >= startedMs) {
+            computedActualMinutes = Math.max(1, Math.min(1440, Math.round((now - startedMs) / 60000)));
+          }
+        }
+      }
+
+      // 1. Pure state update + local cache
+      setTasks((prev) => {
+        const next = prev.map((t) => {
           if (t.id === id) {
             return {
               ...t,
-              status: nextStatus as 'completed' | 'todo',
+              status: nextStatus,
+              completedAt: completedAtIso,
+              actualDurationMinutes: nextStatus === 'completed' ? computedActualMinutes : undefined,
+              ...(nextStatus === 'todo' ? { startedAt: undefined } : {}),
             };
           }
           return t;
-        })
-      );
+        });
+        if (typeof window !== 'undefined') {
+          try {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            if (activeUserId) {
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+            }
+          } catch (err) {
+            console.warn('[FocientStore] Failed to cache task completion:', err);
+          }
+        }
+        return next;
+      });
+
+      if (selectedTaskForDetail?.id === id) {
+        setSelectedTaskForDetail({
+          ...selectedTaskForDetail,
+          status: nextStatus,
+          completedAt: completedAtIso,
+          actualDurationMinutes: nextStatus === 'completed' ? computedActualMinutes : undefined,
+          ...(nextStatus === 'todo' ? { startedAt: undefined } : {}),
+        });
+      }
 
       // 2. Real-Time Database Persistence (strictly outside setState updater; skip for guest/demo)
       if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
@@ -3174,7 +3514,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({ status: nextStatus }),
+          body: JSON.stringify({
+            status: nextStatus === 'completed' ? 'COMPLETED' : 'TODO',
+            completedAt: completedAtIso ?? null,
+            actualDurationMinutes: nextStatus === 'completed' ? (computedActualMinutes ?? null) : null,
+            ...(nextStatus === 'todo' ? { startedAt: null } : {}),
+          }),
         })
           .then((res) => {
             if (!res.ok && res.status >= 500) {
@@ -3201,12 +3546,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           title: completedCopy.title,
           message: completedCopy.body,
           category: 'task',
-          actionUrl: '/plan',
-          actionLabel: language === 'id' ? 'Lihat Jadwal' : 'View Plan',
+          actionUrl: '/insights',
+          actionLabel: language === 'id' ? 'Lihat Refleksi' : 'View Insights',
         });
       }
     },
-    [tasks, language, addAppNotification]
+    [tasks, user, selectedTaskForDetail, language, addAppNotification, showToast]
   );
 
   // Planning & Reschedule with Real-Time Database Support
@@ -3288,14 +3633,20 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       const tomorrowDisplay = formatCurrentDate(tomorrowDate, language);
       const tomorrowISO = normalizeToISODate(tomorrowDisplay);
 
+      const nowIso = new Date().toISOString();
       setTasks((prev) => {
         const next = prev.map((t) => {
           const prop = proposalMap.get(t.id);
           if (!prop) return t;
           return {
             ...t,
+            plannedDateDisplay: t.plannedDateDisplay || t.dateDisplay,
+            plannedStartHourDisplay: t.plannedStartHourDisplay || t.startHourDisplay,
+            plannedDurationMinutes: t.plannedDurationMinutes ?? t.durationMinutes,
             startHourDisplay: prop.proposedStart,
             ...(prop.proposedDateOffsetDays === 1 ? { dateDisplay: tomorrowDisplay } : {}),
+            rescheduleCount: (t.rescheduleCount ?? 0) + 1,
+            lastRescheduledAt: nowIso,
           };
         });
         if (typeof window !== 'undefined') {
@@ -3310,6 +3661,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         }
         return next;
       });
+
+      if (user) {
+        const addedSavings = changed.length * 5;
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                rescheduleTimeSavedMinutes: (prev.rescheduleTimeSavedMinutes || 0) + addedSavings,
+              }
+            : prev
+        );
+      }
 
       setRebalanceProposal(null);
       setRescheduleAlertResolved(true);
@@ -3450,7 +3813,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       targetDateStr?: string,
       restMinutes?: number,
       scheduleWindow?: CategoryScheduleWindow,
-      excludeTaskId?: string | null
+      excludeTaskId?: string | null,
+      dependsOnTaskId?: string | null
     ): { startTime: string; dateISO: string; shiftedDays: number; found: boolean } => {
       const now = new Date();
       const formatLocalISO = (d: Date) =>
@@ -3460,6 +3824,22 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       const targetISO = /^\d{4}-\d{2}-\d{2}$/.test(rawISO) ? rawISO : todayISO;
       const isTargetToday = targetISO === todayISO;
       const currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
+
+      // If linked to a preceding task, ensure suggested slot starts strictly after predecessor finishes + rest
+      let earliestDateISO: string | null = null;
+      let earliestStartAfterMinutes: number | null = null;
+      if (dependsOnTaskId) {
+        const pred = tasks.find((t) => t.id === dependsOnTaskId && !t.isBacklog);
+        if (pred && pred.startHourDisplay) {
+          const predStart = parseTime24ToMinutes(pred.startHourDisplay);
+          const predDateISO = normalizeToISODate(pred.dateDisplay || '') || todayISO;
+          if (predStart !== null) {
+            const predRest = pred.needRestAfter === false ? 0 : (pred.restMinutes ?? 0);
+            earliestDateISO = predDateISO;
+            earliestStartAfterMinutes = predStart + (pred.durationMinutes || 30) + predRest;
+          }
+        }
+      }
 
       const resolvedQStart = quietHourStart || user?.quietHourStart || '';
       const resolvedQEnd = quietHourEnd || user?.quietHourEnd || '';
@@ -3478,6 +3858,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           restMinutes: restMinutes ?? (restMinutesPerTask || user?.restTimePerTask || 10),
           scheduleWindow,
           excludeTaskId,
+          earliestDateISO,
+          earliestStartAfterMinutes,
         },
         (checkDate: Date) =>
           tasks.filter(
@@ -3535,7 +3917,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       targetDateStr?: string,
       restMinutes?: number,
       scheduleWindow?: CategoryScheduleWindow,
-      excludeTaskId?: string | null
+      excludeTaskId?: string | null,
+      dependsOnTaskId?: string | null
     ): string => {
       const rec = suggestOptimalScheduleSlot(
         durationMinutes,
@@ -3543,7 +3926,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         targetDateStr,
         restMinutes,
         scheduleWindow,
-        excludeTaskId
+        excludeTaskId,
+        dependsOnTaskId
       );
       if (rec.found && rec.startTime) {
         return rec.startTime;
@@ -4120,11 +4504,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       );
       const todayPendingTasks = todayScheduled.filter((t) => t.status !== 'completed');
       const completedCount = todayScheduled.filter((t) => t.status === 'completed').length;
-      const restMinutes = todayScheduled.reduce((sum, t) => sum + (t.restMinutes || 0), 0);
 
-      const capMin = calculateCapacityMinutes(user?.workHourStart, user?.workHourEnd);
-      const allocatedMin = todayPendingTasks.reduce((sum, t) => sum + (t.durationMinutes || 0), 0);
-      const pct = capMin > 0 ? Math.round((allocatedMin / capMin) * 100) : 0;
+      const unifiedMetrics = calculateDailyCapacityMetrics(todayScheduled, categories, {
+        workHourStart: user?.workHourStart || user?.startWorkTime || startHour,
+        workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour,
+        quietHourStart: quietHourStart || user?.quietHourStart,
+        quietHourEnd: quietHourEnd || user?.quietHourEnd,
+        quietHourEnabled,
+      });
+      const restMinutes = unifiedMetrics.effectiveRestMinutes;
+      const capMin = unifiedMetrics.capacityMinutes;
+      const allocatedMin = unifiedMetrics.activeCategoryMinutes;
+      const pct = unifiedMetrics.effectivePercentage;
 
       // 1. Check Daily Quiet Time Summary (or 23:59 if quiet hours not set)
       const quietSummaryKey = `quiet-summary-${todayDateString}`;
@@ -4238,6 +4629,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   }, [
     isAuthenticated,
     tasks,
+    categories,
+    startHour,
+    endHour,
     quietHourEnabled,
     quietHourStart,
     quietHourEnd,
@@ -4274,15 +4668,15 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     }).length;
     const tasksCount = activeUpcomingScheduled;
     const rescheduleCount = rebalanceProposal && !rescheduleAlertResolved && !rescheduleAlertDismissed ? 1 : 0;
-    const insightsCount = weeklyWorkloads.filter((w) => w.percentage > 90).length;
+    // Sidebar & mobile nav badges focus strictly on Today's Plan and Task List (Insights never shows a counter badge)
     return {
       todayPlan: todayPlanCount,
       tasks: tasksCount,
       reschedule: rescheduleCount,
-      insights: insightsCount,
+      insights: 0,
       notifications: unreadNotificationCount,
     };
-  }, [tasks, rebalanceProposal, rescheduleAlertResolved, rescheduleAlertDismissed, weeklyWorkloads, unreadNotificationCount]);
+  }, [tasks, rebalanceProposal, rescheduleAlertResolved, rescheduleAlertDismissed, unreadNotificationCount]);
 
   // Display Preferences & Theme Engine (Zero-Neon Calm Light / Dark / System)
   const [themeMode, setThemeModeState] = useState<'light' | 'dark' | 'system'>(() => {
@@ -4546,6 +4940,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       addTask,
       updateTask,
       removeTask,
+      startTask,
+      updateTaskActualDuration,
       toggleTaskComplete,
       selectedCalendarDay,
       setSelectedCalendarDay,
@@ -4793,7 +5189,10 @@ export function useFocientTasks() {
       addTask: ctx.addTask,
       updateTask: ctx.updateTask,
       removeTask: ctx.removeTask,
+      startTask: ctx.startTask,
       toggleTaskComplete: ctx.toggleTaskComplete,
+      updateTaskActualDuration: ctx.updateTaskActualDuration,
+      dailyCapacityMetrics: ctx.dailyCapacityMetrics,
       refreshTasksFromDb: ctx.refreshTasksFromDb,
     }),
     [
@@ -4804,7 +5203,10 @@ export function useFocientTasks() {
       ctx.addTask,
       ctx.updateTask,
       ctx.removeTask,
+      ctx.startTask,
       ctx.toggleTaskComplete,
+      ctx.updateTaskActualDuration,
+      ctx.dailyCapacityMetrics,
       ctx.refreshTasksFromDb,
     ]
   );

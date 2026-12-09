@@ -220,6 +220,35 @@ export async function POST(request: Request) {
           : JSON.stringify(body.recurrenceDays).slice(0, 128))
       : null;
     const safeNotes = body.notes ? clampString(body.notes, 2000) || null : null;
+    const safeLinkedGroupId =
+      typeof body.linkedGroupId === 'string' && body.linkedGroupId.trim()
+        ? clampString(body.linkedGroupId, 80) || null
+        : null;
+    const safeLinkedGroupTitle =
+      typeof body.linkedGroupTitle === 'string' && body.linkedGroupTitle.trim()
+        ? clampString(body.linkedGroupTitle, 160) || null
+        : null;
+    const safeDependsOnTaskId =
+      typeof body.dependsOnTaskId === 'string' && body.dependsOnTaskId.trim()
+        ? clampString(body.dependsOnTaskId, 80) || null
+        : null;
+    const parsedLinkedOrder = body.linkedOrder !== undefined && body.linkedOrder !== null ? Number(body.linkedOrder) : null;
+    const safeLinkedOrder =
+      parsedLinkedOrder !== null && Number.isFinite(parsedLinkedOrder) && parsedLinkedOrder >= 1
+        ? Math.min(100, Math.round(parsedLinkedOrder))
+        : null;
+    const plannedDateDisplay =
+      typeof body.plannedDateDisplay === 'string' && body.plannedDateDisplay.trim()
+        ? normalizeToISODate(body.plannedDateDisplay.trim()) || normalizedDate
+        : normalizedDate;
+    const plannedStartHourDisplay =
+      typeof body.plannedStartHourDisplay === 'string' && isValidTime24(body.plannedStartHourDisplay.trim())
+        ? body.plannedStartHourDisplay.trim()
+        : normalizedStart.value;
+    const plannedDurationMinutes =
+      body.plannedDurationMinutes !== undefined && Number.isFinite(Number(body.plannedDurationMinutes))
+        ? Math.max(1, Math.min(720, Math.round(Number(body.plannedDurationMinutes))))
+        : safeDuration;
 
     const { targetDate, scheduledStart, scheduledEnd } = buildScheduleDates(
       normalizedDate,
@@ -280,6 +309,17 @@ export async function POST(request: Request) {
       recurrenceDays: safeRecurrenceDays,
       startHourDisplay: normalizedStart.value,
       dateDisplay: normalizedDate,
+      plannedDateDisplay,
+      plannedStartHourDisplay,
+      plannedDurationMinutes,
+      startedAt: null,
+      actualDurationMinutes: null,
+      rescheduleCount: 0,
+      lastRescheduledAt: null,
+      linkedGroupId: safeLinkedGroupId,
+      linkedGroupTitle: safeLinkedGroupTitle,
+      dependsOnTaskId: safeDependsOnTaskId,
+      linkedOrder: safeLinkedOrder,
       targetDate: targetDate ? targetDate.toISOString() : null,
       scheduledStart: scheduledStart ? scheduledStart.toISOString() : null,
       scheduledEnd: scheduledEnd ? scheduledEnd.toISOString() : null,
@@ -358,6 +398,14 @@ export async function POST(request: Request) {
               recurrenceDays: taskPayload.recurrenceDays,
               startHourDisplay: taskPayload.startHourDisplay,
               dateDisplay: taskPayload.dateDisplay,
+              plannedDateDisplay: taskPayload.plannedDateDisplay,
+              plannedStartHourDisplay: taskPayload.plannedStartHourDisplay,
+              plannedDurationMinutes: taskPayload.plannedDurationMinutes,
+              rescheduleCount: 0,
+              linkedGroupId: taskPayload.linkedGroupId,
+              linkedGroupTitle: taskPayload.linkedGroupTitle,
+              dependsOnTaskId: taskPayload.dependsOnTaskId,
+              linkedOrder: taskPayload.linkedOrder,
               status: 'TODO',
             },
           }),
