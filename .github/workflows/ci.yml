@@ -92,6 +92,11 @@ jobs:
 
       - name: Test Web & Browser E2E Accessibility (WCAG AAA)
         timeout-minutes: 3
+        # Web suite is a contract/unit suite that runs against the local fallback store.
+        # PostgreSQL-backed integration is already covered by the server test step above.
+        env:
+          DATABASE_URL: ''
+          DIRECT_URL: ''
         run: npm run test:web
 
       - name: Enforce Coverage Thresholds
