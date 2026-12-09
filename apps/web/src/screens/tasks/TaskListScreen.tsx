@@ -21,6 +21,7 @@ import {
   buildTaskListDayGuidance,
   evaluateTaskExecution,
 } from '../../lib/execution-analytics';
+import { ActiveTaskElapsedText } from '../../components/organism/ActiveFocusBar';
 
 export const TaskListScreen: React.FC = () => {
   const {
@@ -484,15 +485,21 @@ export const TaskListScreen: React.FC = () => {
                                   startTask(t.id);
                                 }
                               }}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                                 isInProgress
                                   ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
                                   : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
                               }`}
                             >
-                              {isInProgress
-                                ? (language === 'id' ? 'Selesai' : 'Finish')
-                                : (language === 'id' ? 'Mulai' : 'Start')}
+                              {isInProgress ? (
+                                <>
+                                  <ActiveTaskElapsedText startedAt={t.startedAt} />
+                                  <span>•</span>
+                                  <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
+                                </>
+                              ) : (
+                                <span>{language === 'id' ? 'Mulai' : 'Start'}</span>
+                              )}
                             </button>
                           ) : ev ? (
                             <span

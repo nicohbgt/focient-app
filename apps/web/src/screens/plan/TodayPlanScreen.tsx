@@ -17,6 +17,7 @@ import { evaluateTaskExecution } from '../../lib/execution-analytics';
 import { resolveTop3Tasks, selectTop3TaskIds } from '../../lib/top3-priority';
 import { CheckIcon } from '../../components/icons';
 import { InfoTooltip } from '../../components/primitive/InfoTooltip';
+import { ActiveTaskElapsedText } from '../../components/organism/ActiveFocusBar';
 
 export const TodayPlanScreen: React.FC = () => {
   const {
@@ -415,15 +416,21 @@ export const TodayPlanScreen: React.FC = () => {
                           startTask(task.id);
                         }
                       }}
-                      className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                      className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                         isInProgress
                           ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
                       }`}
                     >
-                      {isInProgress
-                        ? (language === 'id' ? 'Selesai' : 'Finish')
-                        : (language === 'id' ? 'Mulai' : 'Start')}
+                      {isInProgress ? (
+                        <>
+                          <ActiveTaskElapsedText startedAt={task.startedAt} />
+                          <span>•</span>
+                          <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
+                        </>
+                      ) : (
+                        <span>{language === 'id' ? 'Mulai' : 'Start'}</span>
+                      )}
                     </button>
                   ) : ev ? (
                     <span

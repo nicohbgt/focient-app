@@ -34,6 +34,7 @@ import { resolveTop3Tasks } from '../../lib/top3-priority';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
 import { InfoTooltip } from '../../components/primitive/InfoTooltip';
+import { ActiveTaskElapsedText } from '../../components/organism/ActiveFocusBar';
 import { getAvatarInitial } from '../../lib/utils';
 
 export const DashboardScreen: React.FC = () => {
@@ -758,15 +759,21 @@ export const DashboardScreen: React.FC = () => {
                                   startTask(t.id);
                                 }
                               }}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                                 t.status === 'inProgress'
                                   ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
                                   : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
                               }`}
                             >
-                              {t.status === 'inProgress'
-                                ? (language === 'id' ? 'Selesai' : 'Finish')
-                                : (language === 'id' ? 'Mulai' : 'Start')}
+                              {t.status === 'inProgress' ? (
+                                <>
+                                  <ActiveTaskElapsedText startedAt={t.startedAt} />
+                                  <span>•</span>
+                                  <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
+                                </>
+                              ) : (
+                                <span>{language === 'id' ? 'Mulai' : 'Start'}</span>
+                              )}
                             </button>
                           )}
                         </div>
@@ -841,19 +848,43 @@ export const DashboardScreen: React.FC = () => {
                 {language === 'id' ? 'Belum ada jadwal tugas hari ini.' : 'No scheduled tasks for today.'}
               </div>
             ) : (
-              (scheduledTasks.length > 0 ? scheduledTasks : todayTasks).slice(0, 6).map((t, idx) => (
+              (scheduledTasks.length > 0 ? scheduledTasks : todayTasks).slice(0, 6).map((t, idx) => {
+                const isDone = t.status === 'completed';
+                const isRunning = t.status === 'inProgress';
+                return (
                 <React.Fragment key={t.id}>
                   <div
                     onClick={() => setSelectedTaskForDetail(t)}
-                    className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-white hover:border-slate-300 shadow-2xs cursor-pointer transition-all"
+                    className={`flex items-center gap-3 p-3 rounded-xl border shadow-2xs cursor-pointer transition-all ${
+                      isDone
+                        ? 'border-slate-200 bg-slate-50 opacity-60'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
                   >
-                    <div className="text-xs font-bold text-slate-600 w-12 tabular-nums">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTaskComplete(t.id);
+                      }}
+                      className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all shrink-0 ${
+                        isDone
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'border-slate-300 hover:border-blue-600'
+                      }`}
+                      aria-label={language === 'id' ? 'Tandai selesai' : 'Toggle Complete'}
+                    >
+                      {isDone && <CheckIcon size="xs" strokeWidth={3} />}
+                    </button>
+                    <div className="text-xs font-bold text-slate-600 w-11 tabular-nums shrink-0">
                       {t.startHourDisplay || '09:00'}
                     </div>
                     <div className="w-1 h-8 rounded-full shrink-0" style={{ backgroundColor: t.categoryColor }} />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-slate-900 truncate">{t.title}</span>
+                        <span className={`text-xs font-bold truncate ${isDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                          {t.title}
+                        </span>
                         {t.linkedGroupId && (
                           <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
                             {language === 'id'
@@ -870,26 +901,32 @@ export const DashboardScreen: React.FC = () => {
                         </span>
                       </div>
                     </div>
-                    {t.status !== 'completed' && (
+                    {!isDone && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (t.status === 'inProgress') {
+                          if (isRunning) {
                             toggleTaskComplete(t.id);
                           } else {
                             startTask(t.id);
                           }
                         }}
-                        className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                          t.status === 'inProgress'
+                        className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                          isRunning
                             ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
                             : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300 hover:text-blue-700'
                         }`}
                       >
-                        {t.status === 'inProgress'
-                          ? (language === 'id' ? 'Selesai' : 'Finish')
-                          : (language === 'id' ? 'Mulai' : 'Start')}
+                        {isRunning ? (
+                          <>
+                            <ActiveTaskElapsedText startedAt={t.startedAt} />
+                            <span>•</span>
+                            <span>{language === 'id' ? 'Selesai' : 'Finish'}</span>
+                          </>
+                        ) : (
+                          <span>{language === 'id' ? 'Mulai' : 'Start'}</span>
+                        )}
                       </button>
                     )}
                   </div>
@@ -904,7 +941,8 @@ export const DashboardScreen: React.FC = () => {
                     </div>
                   )}
                 </React.Fragment>
-              ))
+                );
+              })
             )
           ) : recentCompletedHistory.length === 0 ? (
             <div className="p-6 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-xl">

@@ -598,6 +598,16 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   });
   const [selectedCalendarDay, setSelectedCalendarDay] = useState<number>(() => new Date().getDate());
   const [selectedTaskForDetail, setSelectedTaskForDetail] = useState<MobileTask | null>(null);
+  const [detailModalFocusActualDuration, setDetailModalFocusActualDuration] = useState<boolean>(false);
+
+  const openTaskDetailForDurationEdit = useCallback((task: MobileTask) => {
+    setSelectedTaskForDetail(task);
+    setDetailModalFocusActualDuration(true);
+  }, []);
+
+  const clearDetailModalFocusActualDuration = useCallback(() => {
+    setDetailModalFocusActualDuration(false);
+  }, []);
 
   const [weekStartDay, setWeekStartDayState] = useState<WeekStartDay>(() => {
     if (typeof window !== 'undefined') {
@@ -747,20 +757,32 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     message: string;
     type: 'success' | 'warning' | 'error' | 'info';
     undoAction?: () => void;
+    secondaryAction?: { label: string; onClick: () => void };
   } | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
-    (message: string, type: 'success' | 'warning' | 'error' | 'info' = 'info', undoAction?: () => void) => {
+    (
+      message: string,
+      type: 'success' | 'warning' | 'error' | 'info' = 'info',
+      undoAction?: () => void,
+      options?: {
+        secondaryAction?: { label: string; onClick: () => void };
+        durationMs?: number;
+      }
+    ) => {
       if (toastTimerRef.current) {
         clearTimeout(toastTimerRef.current);
       }
-      setToast({ message, type, undoAction });
+      const secondaryAction = options?.secondaryAction;
+      const timeoutMs =
+        options?.durationMs ?? (undoAction || secondaryAction ? 6000 : 4500);
+      setToast({ message, type, undoAction, secondaryAction });
       toastTimerRef.current = setTimeout(() => {
         setToast((current) => (current?.message === message ? null : current));
         toastTimerRef.current = null;
-      }, 4500);
+      }, timeoutMs);
     },
     []
   );
@@ -3318,15 +3340,51 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           });
       }
 
+      const restoreDeletedTask = target
+        ? () => {
+            setTasks((prev) => {
+              if (prev.some((t) => t.id === target.id)) return prev;
+              const next = [target, ...prev];
+              if (typeof window !== 'undefined') {
+                try {
+                  const activeUserId = user?.id || authClient.getUser()?.id;
+                  if (activeUserId) {
+                    window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+                  }
+                  window.localStorage.setItem('focient_web_tasks', JSON.stringify(next));
+                } catch (err) {
+                  console.warn('[FocientStore] Failed to persist restored task:', err);
+                }
+              }
+              return next;
+            });
+            if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
+              const token = authClient.getToken();
+              fetch('/api/tasks', {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                },
+                body: JSON.stringify(target),
+              }).catch((err) => {
+                console.warn('[FocientStore] Undo restore sync deferred:', err);
+              });
+            }
+          }
+        : undefined;
+
       showToast(
         language === 'id'
           ? `Tugas "${target?.title || 'Tugas'}" dihapus tanpa rasa bersalah.`
           : `Task "${target?.title || 'Task'}" removed without guilt.`,
         'info',
-        target ? () => setTasks((prev) => [target, ...prev]) : undefined
+        restoreDeletedTask,
+        { durationMs: 6000 }
       );
     },
-    [tasks, selectedTaskForDetail, language, showToast]
+    [tasks, selectedTaskForDetail, language, showToast, user]
   );
 
   const lastTaskToggleTimeRef = useRef<Map<string, number>>(new Map());
@@ -3335,14 +3393,21 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     (id: string) => {
       const target = tasks.find((t) => t.id === id);
       if (!target || target.status === 'completed') return;
-      const startedAtIso = target.startedAt || new Date().toISOString();
+      if (target.status === 'inProgress') return;
+      const startedAtIso = new Date().toISOString();
+      // Single Active Focus rule: pause any other currently running task cleanly so elapsed tracking stays accurate
+      const otherActiveTasks = tasks.filter((t) => t.id !== id && t.status === 'inProgress');
 
       setTasks((prev) => {
-        const next = prev.map((t) =>
-          t.id === id
-            ? { ...t, status: 'inProgress' as const, startedAt: startedAtIso }
-            : t
-        );
+        const next = prev.map((t) => {
+          if (t.id === id) {
+            return { ...t, status: 'inProgress' as const, startedAt: startedAtIso };
+          }
+          if (t.status === 'inProgress') {
+            return { ...t, status: 'todo' as const, startedAt: undefined };
+          }
+          return t;
+        });
         if (typeof window !== 'undefined') {
           try {
             const activeUserId = user?.id || authClient.getUser()?.id;
@@ -3362,6 +3427,87 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           status: 'inProgress',
           startedAt: startedAtIso,
         });
+      } else if (selectedTaskForDetail && otherActiveTasks.some((t) => t.id === selectedTaskForDetail.id)) {
+        setSelectedTaskForDetail({
+          ...selectedTaskForDetail,
+          status: 'todo',
+          startedAt: undefined,
+        });
+      }
+
+      if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
+        const token = authClient.getToken();
+        const headers = {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        };
+        for (const pausedTask of otherActiveTasks) {
+          fetch(`/api/tasks/${pausedTask.id}`, {
+            method: 'PUT',
+            credentials: 'include',
+            headers,
+            body: JSON.stringify({ status: 'TODO', startedAt: null }),
+          }).catch((err) => {
+            console.warn('[FocientStore] Auto-pause previous focus task sync deferred:', err);
+          });
+        }
+        fetch(`/api/tasks/${id}`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers,
+          body: JSON.stringify({ status: 'IN_PROGRESS', startedAt: startedAtIso }),
+        }).catch((err) => {
+          console.warn('[FocientStore] startTask sync deferred:', err);
+        });
+      }
+
+      if (otherActiveTasks.length > 0) {
+        showToast(
+          language === 'id'
+            ? `Fokus dialihkan ke "${target.title}". "${otherActiveTasks[0].title}" dijeda sementara.`
+            : `Switched focus to "${target.title}". "${otherActiveTasks[0].title}" paused.`,
+          'info'
+        );
+      } else {
+        showToast(
+          language === 'id'
+            ? `Fokus dimulai: "${target.title}". Waktu aktual tercatat otomatis.`
+            : `Focus started: "${target.title}". Actual duration is now being tracked.`,
+          'info'
+        );
+      }
+    },
+    [tasks, user, selectedTaskForDetail, language, showToast]
+  );
+
+  const pauseTask = useCallback(
+    (id: string) => {
+      const target = tasks.find((t) => t.id === id);
+      if (!target || target.status !== 'inProgress') return;
+
+      setTasks((prev) => {
+        const next = prev.map((t) =>
+          t.id === id ? { ...t, status: 'todo' as const, startedAt: undefined } : t
+        );
+        if (typeof window !== 'undefined') {
+          try {
+            const activeUserId = user?.id || authClient.getUser()?.id;
+            if (activeUserId) {
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+            }
+          } catch (err) {
+            console.warn('[FocientStore] Failed to cache paused task:', err);
+          }
+        }
+        return next;
+      });
+
+      if (selectedTaskForDetail?.id === id) {
+        setSelectedTaskForDetail({
+          ...selectedTaskForDetail,
+          status: 'todo',
+          startedAt: undefined,
+        });
       }
 
       if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
@@ -3373,16 +3519,16 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({ status: 'IN_PROGRESS', startedAt: startedAtIso }),
+          body: JSON.stringify({ status: 'TODO', startedAt: null }),
         }).catch((err) => {
-          console.warn('[FocientStore] startTask sync deferred:', err);
+          console.warn('[FocientStore] pauseTask sync deferred:', err);
         });
       }
 
       showToast(
         language === 'id'
-          ? `Fokus dimulai: "${target.title}". Waktu aktual tercatat otomatis.`
-          : `Focus started: "${target.title}". Actual duration is now being tracked.`,
+          ? `Fokus dijeda sementara: "${target.title}".`
+          : `Focus paused: "${target.title}".`,
         'info'
       );
     },
@@ -3539,8 +3685,57 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           });
       }
 
-      // 3. Exactly one guilt-free notification when completing a task (strictly outside setState updater)
+      // 3. Exactly one guilt-free notification + non-blocking completion toast with 1-click Adjust Duration & Undo
       if (nextStatus === 'completed') {
+        const completedSnapshot: MobileTask = {
+          ...target,
+          status: 'completed',
+          completedAt: completedAtIso,
+          actualDurationMinutes: computedActualMinutes,
+        };
+        const plannedMin = target.plannedDurationMinutes ?? target.durationMinutes ?? 30;
+        let toastText = '';
+        if (typeof computedActualMinutes === 'number' && computedActualMinutes > 0) {
+          const delta = computedActualMinutes - plannedMin;
+          if (delta <= -5) {
+            toastText =
+              language === 'id'
+                ? `"${target.title}" tuntas dalam ${computedActualMinutes} mnt (${Math.abs(delta)}m lebih cepat).`
+                : `"${target.title}" done in ${computedActualMinutes}m (${Math.abs(delta)}m faster).`;
+          } else if (delta > 10) {
+            toastText =
+              language === 'id'
+                ? `"${target.title}" tuntas dalam ${computedActualMinutes} mnt (+${delta}m dari rencana).`
+                : `"${target.title}" done in ${computedActualMinutes}m (+${delta}m vs plan).`;
+          } else {
+            toastText =
+              language === 'id'
+                ? `"${target.title}" tuntas dalam ${computedActualMinutes} mnt (tepat waktu).`
+                : `"${target.title}" done in ${computedActualMinutes}m (on time).`;
+          }
+        } else {
+          toastText =
+            language === 'id'
+              ? `"${target.title}" selesai (estimasi ${plannedMin} mnt).`
+              : `"${target.title}" completed (${plannedMin}m planned).`;
+        }
+
+        showToast(
+          toastText,
+          'success',
+          () => {
+            lastTaskToggleTimeRef.current.delete(id);
+            toggleTaskComplete(id);
+          },
+          {
+            secondaryAction: {
+              label: language === 'id' ? 'Sesuaikan Durasi' : 'Adjust Duration',
+              onClick: () => openTaskDetailForDurationEdit(completedSnapshot),
+            },
+            durationMs: 6000,
+          }
+        );
+
         const completedCopy = buildTaskCompletedCopy(target.title, language);
         addAppNotification({
           title: completedCopy.title,
@@ -3551,7 +3746,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [tasks, user, selectedTaskForDetail, language, addAppNotification, showToast]
+    [tasks, user, selectedTaskForDetail, language, addAppNotification, showToast, openTaskDetailForDurationEdit]
   );
 
   // Planning & Reschedule with Real-Time Database Support
@@ -3907,6 +4102,167 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       quietHourEnabled,
       restMinutesPerTask,
       language,
+    ]
+  );
+
+  const quickShiftTask = useCallback(
+    (id: string, mode: 'plus15m' | 'tomorrow'): boolean => {
+      const target = tasks.find((t) => t.id === id);
+      if (!target || target.isBacklog || target.status === 'completed') return false;
+
+      const formatMins = (totalMins: number) => {
+        const clamped = Math.max(0, Math.min(23 * 60 + 55, totalMins));
+        const h = String(Math.floor(clamped / 60)).padStart(2, '0');
+        const m = String(clamped % 60).padStart(2, '0');
+        return `${h}:${m}`;
+      };
+
+      const matchedCat = categories.find(
+        (c) => c.name.trim().toLowerCase() === (target.categoryName || '').trim().toLowerCase()
+      );
+      const catWindow = resolveCategoryScheduleWindow(matchedCat);
+      const resolvedQStart = quietHourStart || user?.quietHourStart || '';
+      const resolvedQEnd = quietHourEnd || user?.quietHourEnd || '';
+      const hasQuietTimes = Boolean(resolvedQStart && resolvedQEnd);
+      const effectiveQuiet = hasQuietTimes ? quietHourEnabled : false;
+      const baseISO = normalizeToISODate(target.dateDisplay || '');
+      const baseDateObj = /^\d{4}-\d{2}-\d{2}$/.test(baseISO)
+        ? new Date(`${baseISO}T00:00:00`)
+        : new Date();
+
+      const hasConflictOnDate = (dateObj: Date, startMin: number, duration: number) => {
+        const endMin = startMin + duration;
+        return tasks.some((other) => {
+          if (other.id === target.id || other.isBacklog || other.status === 'completed' || !other.startHourDisplay) {
+            return false;
+          }
+          if (!isTaskOnDate(other.dateDisplay, dateObj, other)) return false;
+          const oStart = parseTime24ToMinutes(other.startHourDisplay);
+          if (oStart === null) return false;
+          const oEnd = oStart + (other.durationMinutes || 30);
+          return startMin < oEnd && endMin > oStart;
+        });
+      };
+
+      if (mode === 'plus15m') {
+        const curStartMin = parseTime24ToMinutes(target.startHourDisplay) ?? 9 * 60;
+        const proposedMin = curStartMin + 15;
+        const proposedStr = formatMins(proposedMin);
+        const fitsDay = proposedMin + (target.durationMinutes || 30) <= 24 * 60;
+        const hitsQuiet =
+          effectiveQuiet &&
+          isTimeOverlappingQuietHours(
+            proposedStr,
+            target.durationMinutes || 30,
+            resolvedQStart,
+            resolvedQEnd,
+            effectiveQuiet
+          );
+        const hitsConflict = hasConflictOnDate(baseDateObj, proposedMin, target.durationMinutes || 30);
+
+        if (fitsDay && !hitsQuiet && !hitsConflict) {
+          const updated: MobileTask = { ...target, startHourDisplay: proposedStr };
+          updateTask(updated);
+          if (selectedTaskForDetail?.id === id) setSelectedTaskForDetail(updated);
+          return true;
+        }
+
+        // Fall back to the earliest valid slot after current time (never overlaps Quiet Hours or existing tasks)
+        const rec = suggestOptimalScheduleSlot(
+          target.durationMinutes || 30,
+          target.focusType || 'Medium',
+          baseISO || undefined,
+          target.restMinutes || 0,
+          catWindow,
+          target.id,
+          target.dependsOnTaskId
+        );
+        if (!rec.found || !rec.startTime) {
+          showToast(
+            language === 'id'
+              ? 'Tidak ada slot kosong tambahan pada hari ini di luar Jam Tenang.'
+              : 'No additional open slot fits today outside Quiet Hours.',
+            'warning'
+          );
+          return false;
+        }
+        const shiftedDateObj = new Date(`${rec.dateISO}T00:00:00`);
+        const updated: MobileTask = {
+          ...target,
+          dateDisplay: rec.shiftedDays > 0 ? formatCurrentDate(shiftedDateObj, language) : target.dateDisplay,
+          startHourDisplay: rec.startTime,
+        };
+        updateTask(updated);
+        if (selectedTaskForDetail?.id === id) setSelectedTaskForDetail(updated);
+        return true;
+      }
+
+      // mode === 'tomorrow'
+      const nextDay = new Date(baseDateObj.getFullYear(), baseDateObj.getMonth(), baseDateObj.getDate() + 1);
+      const nextDayISO = `${nextDay.getFullYear()}-${String(nextDay.getMonth() + 1).padStart(2, '0')}-${String(nextDay.getDate()).padStart(2, '0')}`;
+      const sameStartMin = parseTime24ToMinutes(target.startHourDisplay);
+      const sameStartClean =
+        sameStartMin !== null &&
+        !(
+          effectiveQuiet &&
+          isTimeOverlappingQuietHours(
+            target.startHourDisplay,
+            target.durationMinutes || 30,
+            resolvedQStart,
+            resolvedQEnd,
+            effectiveQuiet
+          )
+        ) &&
+        !hasConflictOnDate(nextDay, sameStartMin, target.durationMinutes || 30);
+
+      let finalDateObj = nextDay;
+      let finalStart = target.startHourDisplay || '09:00';
+
+      if (!sameStartClean) {
+        const rec = suggestOptimalScheduleSlot(
+          target.durationMinutes || 30,
+          target.focusType || 'Medium',
+          nextDayISO,
+          target.restMinutes || 0,
+          catWindow,
+          target.id,
+          target.dependsOnTaskId
+        );
+        if (!rec.found || !rec.startTime) {
+          showToast(
+            language === 'id'
+              ? 'Belum ditemukan slot bebas untuk esok hari. Silakan pilih waktu manual.'
+              : 'No open slot found for tomorrow. Please pick a time manually.',
+            'warning'
+          );
+          return false;
+        }
+        finalDateObj = new Date(`${rec.dateISO}T00:00:00`);
+        finalStart = rec.startTime;
+      }
+
+      const updated: MobileTask = {
+        ...target,
+        dateDisplay: formatCurrentDate(finalDateObj, language),
+        startHourDisplay: finalStart,
+      };
+      updateTask(updated);
+      if (selectedTaskForDetail?.id === id) setSelectedTaskForDetail(updated);
+      return true;
+    },
+    [
+      tasks,
+      categories,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      user?.quietHourStart,
+      user?.quietHourEnd,
+      suggestOptimalScheduleSlot,
+      updateTask,
+      selectedTaskForDetail,
+      language,
+      showToast,
     ]
   );
 
@@ -4941,6 +5297,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       updateTask,
       removeTask,
       startTask,
+      pauseTask,
+      quickShiftTask,
       updateTaskActualDuration,
       toggleTaskComplete,
       selectedCalendarDay,
@@ -4948,6 +5306,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       selectedDateTitle,
       selectedTaskForDetail,
       setSelectedTaskForDetail,
+      detailModalFocusActualDuration,
+      openTaskDetailForDurationEdit,
+      clearDetailModalFocusActualDuration,
 
       weeklyWorkloads,
       weekStartDay,
@@ -5088,6 +5449,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       selectedCalendarDay,
       selectedDateTitle,
       selectedTaskForDetail,
+      detailModalFocusActualDuration,
       weeklyWorkloads,
       weekStartDay,
       categoryBudgets,
@@ -5190,6 +5552,8 @@ export function useFocientTasks() {
       updateTask: ctx.updateTask,
       removeTask: ctx.removeTask,
       startTask: ctx.startTask,
+      pauseTask: ctx.pauseTask,
+      quickShiftTask: ctx.quickShiftTask,
       toggleTaskComplete: ctx.toggleTaskComplete,
       updateTaskActualDuration: ctx.updateTaskActualDuration,
       dailyCapacityMetrics: ctx.dailyCapacityMetrics,
@@ -5204,6 +5568,8 @@ export function useFocientTasks() {
       ctx.updateTask,
       ctx.removeTask,
       ctx.startTask,
+      ctx.pauseTask,
+      ctx.quickShiftTask,
       ctx.toggleTaskComplete,
       ctx.updateTaskActualDuration,
       ctx.dailyCapacityMetrics,

@@ -1,7 +1,14 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useFocient, MobileTask, FocusType, RecurrencePattern } from '../../state/focient-store';
+import {
+  useFocient,
+  MobileTask,
+  FocusType,
+  RecurrencePattern,
+  resolveCategoryFocusType,
+  resolveCategoryScheduleWindow,
+} from '../../state/focient-store';
 import {
   XIcon,
   ClockIcon,
@@ -12,7 +19,16 @@ import {
 } from '../../components/icons';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
-import { normalizeToISODate, formatToDisplayDate } from '../../lib/date-utils';
+import { ActiveTaskElapsedText } from '../../components/organism/ActiveFocusBar';
+import {
+  formatCurrentDate,
+  formatToDisplayDate,
+  isTimeOverlappingQuietHours,
+  isValidTime24,
+  normalizeTime24Input,
+  normalizeToISODate,
+  parseTime24ToMinutes,
+} from '../../lib/date-utils';
 import { evaluateTaskExecution } from '../../lib/execution-analytics';
 
 const TASK_DURATION_PRESETS = [10, 15, 30, 45, 50, 60] as const;
@@ -23,16 +39,25 @@ export const TaskDetailModal: React.FC = () => {
     tasks,
     selectedTaskForDetail,
     setSelectedTaskForDetail,
+    detailModalFocusActualDuration,
+    clearDetailModalFocusActualDuration,
     updateTask,
     removeTask,
     startTask,
+    pauseTask,
+    quickShiftTask,
     toggleTaskComplete,
     updateTaskActualDuration,
+    suggestOptimalScheduleSlot,
+    showToast,
     categories,
     user,
     restMinutesPerTask,
+    quietHourStart,
+    quietHourEnd,
+    quietHourEnabled,
+    weekStartDay,
     language,
-    openAddTaskModal,
   } = useFocient();
 
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -40,7 +65,7 @@ export const TaskDetailModal: React.FC = () => {
   const [isEditingActual, setIsEditingActual] = useState(false);
   const [actualDurationInput, setActualDurationInput] = useState('');
 
-  // Edit form state
+  // In-place Edit form state (100% parity with AddTaskModal without double modal hop)
   const [editTitle, setEditTitle] = useState('');
   const [editCategory, setEditCategory] = useState('');
   const [editDuration, setEditDuration] = useState<number>(30);
@@ -57,62 +82,73 @@ export const TaskDetailModal: React.FC = () => {
   const [editIsRecurring, setEditIsRecurring] = useState(false);
   const [editRecurrencePattern, setEditRecurrencePattern] = useState<RecurrencePattern>('daily');
   const [editRecurrenceDays, setEditRecurrenceDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [editDependsOnTaskId, setEditDependsOnTaskId] = useState<string>('');
   const [editError, setEditError] = useState<string | null>(null);
+  const [editSuggestedTime, setEditSuggestedTime] = useState<string | null>(null);
 
   const configuredRestMinutes = restMinutesPerTask || user?.restTimePerTask || 10;
 
-  // Initialize or reset edit form when selectedTaskForDetail changes
+  const hydrateEditForm = (source: MobileTask) => {
+    setEditTitle(source.title);
+    setEditCategory(source.categoryName);
+
+    if (TASK_DURATION_PRESETS.includes(source.durationMinutes as (typeof TASK_DURATION_PRESETS)[number])) {
+      setEditDuration(source.durationMinutes);
+      setIsCustomDuration(false);
+      setCustomDurationInput('');
+    } else {
+      setEditDuration(source.durationMinutes);
+      setIsCustomDuration(true);
+      setCustomDurationInput(String(source.durationMinutes));
+    }
+
+    const mappedFocus: FocusType =
+      source.focusType === 'Deep Focus'
+        ? 'High'
+        : source.focusType === 'Light'
+        ? 'Low'
+        : source.focusType || 'Medium';
+    setEditFocusType(mappedFocus);
+
+    setEditDate(source.isBacklog ? '' : normalizeToISODate(source.dateDisplay || ''));
+    setEditStartHour(source.isBacklog ? '' : source.startHourDisplay || '');
+    setEditIsBacklog(source.isBacklog || false);
+    setEditNeedRest(source.needRestAfter ?? (source.restMinutes > 0));
+
+    const taskRest = source.restMinutes ?? 0;
+    if (REST_BUFFER_PRESETS.includes(taskRest as (typeof REST_BUFFER_PRESETS)[number])) {
+      setEditRestDuration(taskRest);
+      setIsCustomRest(false);
+      setCustomRestInput('');
+    } else {
+      setEditRestDuration(taskRest);
+      setIsCustomRest(true);
+      setCustomRestInput(String(taskRest));
+    }
+
+    setEditIsRecurring(source.isRecurring || false);
+    setEditRecurrencePattern(source.recurrencePattern || 'daily');
+    setEditRecurrenceDays(source.recurrenceDays || [1, 2, 3, 4, 5]);
+    setEditDependsOnTaskId(source.dependsOnTaskId || '');
+    setEditError(null);
+    setEditSuggestedTime(null);
+  };
+
+  // Initialize when target task changes
   useEffect(() => {
     if (selectedTaskForDetail) {
-      setEditTitle(selectedTaskForDetail.title);
-      setEditCategory(selectedTaskForDetail.categoryName);
-
-      if (TASK_DURATION_PRESETS.includes(selectedTaskForDetail.durationMinutes as (typeof TASK_DURATION_PRESETS)[number])) {
-        setEditDuration(selectedTaskForDetail.durationMinutes);
-        setIsCustomDuration(false);
-        setCustomDurationInput('');
-      } else {
-        setEditDuration(selectedTaskForDetail.durationMinutes);
-        setIsCustomDuration(true);
-        setCustomDurationInput(String(selectedTaskForDetail.durationMinutes));
-      }
-
-      const mappedFocus: FocusType =
-        selectedTaskForDetail.focusType === 'Deep Focus'
-          ? 'High'
-          : selectedTaskForDetail.focusType === 'Light'
-          ? 'Low'
-          : selectedTaskForDetail.focusType || 'Medium';
-      setEditFocusType(mappedFocus);
-
-      setEditDate(normalizeToISODate(selectedTaskForDetail.dateDisplay || ''));
-      setEditStartHour(selectedTaskForDetail.startHourDisplay || '');
-      setEditIsBacklog(selectedTaskForDetail.isBacklog || false);
-      setEditNeedRest(selectedTaskForDetail.needRestAfter ?? (selectedTaskForDetail.restMinutes > 0));
-
-      const taskRest = selectedTaskForDetail.restMinutes ?? 0;
-      if (REST_BUFFER_PRESETS.includes(taskRest as (typeof REST_BUFFER_PRESETS)[number])) {
-        setEditRestDuration(taskRest);
-        setIsCustomRest(false);
-        setCustomRestInput('');
-      } else {
-        setEditRestDuration(taskRest);
-        setIsCustomRest(true);
-        setCustomRestInput(String(taskRest));
-      }
-
-      setEditIsRecurring(selectedTaskForDetail.isRecurring || false);
-      setEditRecurrencePattern(selectedTaskForDetail.recurrencePattern || 'daily');
-      setEditRecurrenceDays(selectedTaskForDetail.recurrenceDays || [1, 2, 3, 4, 5]);
-      setEditError(null);
+      hydrateEditForm(selectedTaskForDetail);
       setIsConfirmDeleteOpen(false);
       setIsEditing(false);
-      setIsEditingActual(false);
       setActualDurationInput(
         String(selectedTaskForDetail.actualDurationMinutes || selectedTaskForDetail.durationMinutes || 30)
       );
+      setIsEditingActual(detailModalFocusActualDuration);
+      if (detailModalFocusActualDuration) {
+        clearDetailModalFocusActualDuration();
+      }
     }
-  }, [selectedTaskForDetail?.id]);
+  }, [selectedTaskForDetail?.id, detailModalFocusActualDuration, clearDetailModalFocusActualDuration]);
 
   if (!selectedTaskForDetail) return null;
 
@@ -123,12 +159,50 @@ export const TaskDetailModal: React.FC = () => {
         .filter((t) => t.linkedGroupId === task.linkedGroupId)
         .sort((a, b) => (a.linkedOrder ?? 1) - (b.linkedOrder ?? 1))
     : [];
+  const dependentChildren = tasks.filter((t) => t.dependsOnTaskId === task.id);
+  const needsDeleteConfirm = Boolean(task.isRecurring) || dependentChildren.length > 0;
 
-  const handleDelete = () => {
+  const linkableTasks = tasks
+    .filter((t) => {
+      if (t.isBacklog || t.status === 'completed') return false;
+      if (t.id === task.id) return false;
+      if (t.dependsOnTaskId === task.id) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const dA = normalizeToISODate(a.dateDisplay || '');
+      const dB = normalizeToISODate(b.dateDisplay || '');
+      if (dA !== dB) return dA.localeCompare(dB);
+      return (parseTime24ToMinutes(a.startHourDisplay) ?? 9999) - (parseTime24ToMinutes(b.startHourDisplay) ?? 9999);
+    });
+
+  const handleClose = () => {
+    setIsConfirmDeleteOpen(false);
+    setIsEditing(false);
+    setIsEditingActual(false);
+    setSelectedTaskForDetail(null);
+  };
+
+  const handleDeleteDirect = () => {
     removeTask(task.id);
     setIsConfirmDeleteOpen(false);
     setIsEditing(false);
     setSelectedTaskForDetail(null);
+  };
+
+  const handleDeleteRequest = () => {
+    // 1-click immediate delete with 6s Undo Toast for standalone tasks;
+    // keep confirmation only when task is recurring or blocks linked follow-up step(s).
+    if (needsDeleteConfirm) {
+      setIsConfirmDeleteOpen(true);
+    } else {
+      handleDeleteDirect();
+    }
+  };
+
+  const handleOpenInPlaceEdit = () => {
+    hydrateEditForm(task);
+    setIsEditing(true);
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
@@ -139,14 +213,6 @@ export const TaskDetailModal: React.FC = () => {
     }
     if (!editCategory) {
       setEditError(language === 'id' ? 'Kategori tugas wajib dipilih' : 'Category is required');
-      return;
-    }
-    if (!editIsBacklog && !editDate) {
-      setEditError(language === 'id' ? 'Tanggal wajib dipilih' : 'Date is required');
-      return;
-    }
-    if (!editIsBacklog && !editStartHour) {
-      setEditError(language === 'id' ? 'Jam mulai wajib dipilih' : 'Start hour is required');
       return;
     }
 
@@ -162,6 +228,132 @@ export const TaskDetailModal: React.FC = () => {
 
     const catObj = categories.find((c) => c.name === editCategory) || categories[0];
     const categoryColor = catObj?.colorHex || task.categoryColor || '#2563EB';
+    const catWindow = resolveCategoryScheduleWindow(catObj);
+
+    let normalizedStartHour = editStartHour;
+    if (!editIsBacklog) {
+      if (!editDate) {
+        setEditError(language === 'id' ? 'Tanggal wajib dipilih' : 'Date is required');
+        return;
+      }
+      if (!editStartHour || !editStartHour.trim()) {
+        setEditError(language === 'id' ? 'Jam mulai wajib dipilih' : 'Start hour is required');
+        return;
+      }
+      const normTime = normalizeTime24Input(editStartHour);
+      if (!normTime || !isValidTime24(normTime)) {
+        setEditError(
+          language === 'id'
+            ? 'Format jam mulai tidak valid. Gunakan format 24 jam (00:00 - 23:59).'
+            : 'Invalid start hour format. Please use 24-hour format (00:00 - 23:59).'
+        );
+        return;
+      }
+      normalizedStartHour = normTime;
+
+      // Schedule collision check
+      const taskStartMin = parseTime24ToMinutes(normalizedStartHour);
+      if (taskStartMin !== null) {
+        const taskEndMin = taskStartMin + effectiveDuration;
+        const targetISODate = normalizeToISODate(editDate);
+        const conflictingTask = tasks.find((t) => {
+          if (t.isBacklog || t.status === 'completed' || t.id === task.id) return false;
+          if (!t.startHourDisplay || !t.dateDisplay) return false;
+          if (normalizeToISODate(t.dateDisplay) !== targetISODate) return false;
+          const exStart = parseTime24ToMinutes(t.startHourDisplay);
+          if (exStart === null) return false;
+          return taskStartMin < exStart + (t.durationMinutes || 30) && taskEndMin > exStart;
+        });
+
+        if (conflictingTask) {
+          const rec = suggestOptimalScheduleSlot(
+            effectiveDuration,
+            editFocusType,
+            editDate,
+            editNeedRest ? editRestDuration : 0,
+            catWindow,
+            task.id,
+            editDependsOnTaskId || undefined
+          );
+          if (rec.found && rec.startTime) {
+            setEditSuggestedTime(rec.startTime);
+            const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
+            setEditError(
+              language === 'id'
+                ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Saran slot kosong: ${rec.startTime}${dateNote}.`
+                : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Suggested open slot: ${rec.startTime}${dateNote}.`
+            );
+          } else {
+            setEditSuggestedTime(null);
+            setEditError(
+              language === 'id'
+                ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Silakan pilih waktu lain.`
+                : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Please pick another slot.`
+            );
+          }
+          return;
+        }
+      }
+
+      // Quiet hours validation
+      if (
+        quietHourEnabled &&
+        isTimeOverlappingQuietHours(
+          normalizedStartHour,
+          effectiveDuration,
+          quietHourStart,
+          quietHourEnd,
+          quietHourEnabled
+        )
+      ) {
+        const rec = suggestOptimalScheduleSlot(
+          effectiveDuration,
+          editFocusType,
+          editDate,
+          editNeedRest ? editRestDuration : 0,
+          catWindow,
+          task.id,
+          editDependsOnTaskId || undefined
+        );
+        if (rec.found && rec.startTime) {
+          setEditSuggestedTime(rec.startTime);
+          const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
+          setEditError(
+            language === 'id'
+              ? `Jam ${normalizedStartHour} masuk Jam Tenang (${quietHourStart} - ${quietHourEnd}). Saran waktu bebas: ${rec.startTime}${dateNote}.`
+              : `Time ${normalizedStartHour} overlaps Quiet Hours (${quietHourStart} - ${quietHourEnd}). Suggested slot: ${rec.startTime}${dateNote}.`
+          );
+        } else {
+          setEditSuggestedTime(null);
+          setEditError(
+            language === 'id'
+              ? `Jam ${normalizedStartHour} masuk Jam Tenang (${quietHourStart} - ${quietHourEnd}).`
+              : `Time ${normalizedStartHour} overlaps Quiet Hours (${quietHourStart} - ${quietHourEnd}).`
+          );
+        }
+        return;
+      }
+    }
+
+    const selectedPredecessor =
+      !editIsBacklog && editDependsOnTaskId
+        ? tasks.find((t) => t.id === editDependsOnTaskId)
+        : undefined;
+    const resolvedLinkedFields = selectedPredecessor
+      ? {
+          dependsOnTaskId: selectedPredecessor.id,
+          linkedGroupId: selectedPredecessor.linkedGroupId || `grp-${selectedPredecessor.id}`,
+          linkedGroupTitle: selectedPredecessor.linkedGroupTitle || selectedPredecessor.title,
+          linkedOrder: (selectedPredecessor.linkedOrder || 1) + 1,
+        }
+      : {
+          dependsOnTaskId: undefined,
+          linkedGroupId: dependentChildren.length > 0 ? task.linkedGroupId : undefined,
+          linkedGroupTitle: dependentChildren.length > 0 ? task.linkedGroupTitle : undefined,
+          linkedOrder: dependentChildren.length > 0 ? task.linkedOrder : undefined,
+        };
+
+    const resolvedFocusType = editFocusType || (catObj ? resolveCategoryFocusType(catObj) : 'Medium');
 
     const updatedTask: MobileTask = {
       ...task,
@@ -169,27 +361,29 @@ export const TaskDetailModal: React.FC = () => {
       categoryName: editCategory,
       categoryColor,
       durationMinutes: effectiveDuration,
-      focusType: editFocusType,
+      focusType: resolvedFocusType,
+      energyLevel:
+        resolvedFocusType === 'High' || resolvedFocusType === 'Deep Focus'
+          ? 'high'
+          : resolvedFocusType === 'Low' || resolvedFocusType === 'Light'
+          ? 'low'
+          : 'medium',
       dateDisplay: editIsBacklog ? '' : editDate,
-      startHourDisplay: editIsBacklog ? '' : editStartHour,
+      startHourDisplay: editIsBacklog ? '' : normalizedStartHour,
       isBacklog: editIsBacklog,
       needRestAfter: editNeedRest,
       restMinutes: editNeedRest ? editRestDuration : 0,
       isRecurring: editIsRecurring,
       recurrencePattern: editIsRecurring ? editRecurrencePattern : undefined,
-      recurrenceDays: editIsRecurring ? editRecurrenceDays : undefined,
+      recurrenceDays: editIsRecurring && editRecurrencePattern === 'custom' ? editRecurrenceDays : undefined,
+      ...resolvedLinkedFields,
     };
 
     updateTask(updatedTask);
     setSelectedTaskForDetail(updatedTask);
     setIsEditing(false);
     setEditError(null);
-  };
-
-  const handleClose = () => {
-    setIsConfirmDeleteOpen(false);
-    setIsEditing(false);
-    setSelectedTaskForDetail(null);
+    setEditSuggestedTime(null);
   };
 
   return (
@@ -198,8 +392,8 @@ export const TaskDetailModal: React.FC = () => {
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in"
     >
-      <div className="bg-white rounded-2xl shadow-focient-4 max-w-md w-full overflow-hidden border border-slate-200 animate-scale-up max-h-[90vh] flex flex-col">
-        {/* State 1: Delete Confirmation View */}
+      <div className="bg-white rounded-2xl shadow-focient-4 max-w-lg w-full overflow-hidden border border-slate-200 animate-scale-up max-h-[90vh] flex flex-col">
+        {/* State 1: Guarded Delete Confirmation (only for recurring or linked parent tasks) */}
         {isConfirmDeleteOpen ? (
           <div className="p-6 text-center space-y-4 my-auto">
             <div className="w-14 h-14 mx-auto rounded-full bg-red-50 text-red-600 flex items-center justify-center">
@@ -210,9 +404,13 @@ export const TaskDetailModal: React.FC = () => {
                 {language === 'id' ? 'Hapus Tugas Ini?' : 'Delete This Task?'}
               </h3>
               <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                {language === 'id'
-                  ? `Tugas "${task.title}" akan dihapus dari jadwal Anda. Anda tetap dapat menambahkannya kembali kapan saja.`
-                  : `"${task.title}" will be removed from your schedule. You can always add it back later if needed.`}
+                {dependentChildren.length > 0
+                  ? language === 'id'
+                    ? `Tugas "${task.title}" memiliki ${dependentChildren.length} tugas lanjutan dalam rangkaiannya. Anda tetap bisa membatalkan penghapusan lewat tombol Urungkan.`
+                    : `"${task.title}" has ${dependentChildren.length} linked follow-up step(s). You can still restore it via Undo.`
+                  : language === 'id'
+                  ? `Tugas berulang "${task.title}" akan dihapus dari jadwal Anda. Anda tetap bisa membatalkannya lewat tombol Urungkan.`
+                  : `Recurring task "${task.title}" will be removed from your schedule. You can still restore it via Undo.`}
               </p>
             </div>
 
@@ -226,7 +424,7 @@ export const TaskDetailModal: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={handleDelete}
+                onClick={handleDeleteDirect}
                 className="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-sm transition-all"
               >
                 {language === 'id' ? 'Ya, Hapus' : 'Yes, Delete'}
@@ -234,7 +432,7 @@ export const TaskDetailModal: React.FC = () => {
             </div>
           </div>
         ) : isEditing ? (
-          /* State 2: Inline Edit Task Form */
+          /* State 2: Unified In-Place Edit Task Sheet (zero double modal hop) */
           <>
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-lg font-bold text-slate-900">
@@ -252,8 +450,28 @@ export const TaskDetailModal: React.FC = () => {
 
             <form onSubmit={handleSaveEdit} className="p-6 overflow-y-auto space-y-4 text-xs flex-1">
               {editError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-                  {editError}
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
+                  <p>{editError}</p>
+                  {editSuggestedTime && (
+                    <div className="pt-2 flex items-center justify-between border-t border-red-200/60">
+                      <span className="text-[11px] text-red-800 font-semibold">
+                        {language === 'id'
+                          ? `Terapkan saran (${editSuggestedTime})?`
+                          : `Apply suggested time (${editSuggestedTime})?`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditStartHour(editSuggestedTime);
+                          setEditSuggestedTime(null);
+                          setEditError(null);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px] transition-colors"
+                      >
+                        {language === 'id' ? `Gunakan ${editSuggestedTime}` : `Use ${editSuggestedTime}`}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -288,15 +506,7 @@ export const TaskDetailModal: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setEditCategory(cat.name);
-                          if (cat.focusType) {
-                            const mapped =
-                              cat.focusType === 'Deep Focus'
-                                ? 'High'
-                                : cat.focusType === 'Light'
-                                ? 'Low'
-                                : cat.focusType;
-                            setEditFocusType(mapped);
-                          }
+                          setEditFocusType(resolveCategoryFocusType(cat));
                         }}
                         className={`inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium border transition-all ${
                           isSelected
@@ -310,9 +520,25 @@ export const TaskDetailModal: React.FC = () => {
                     );
                   })}
                 </div>
+                {editCategory && (() => {
+                  const chosenCat = categories.find((c) => c.name === editCategory);
+                  if (!chosenCat) return null;
+                  const isOutside = resolveCategoryScheduleWindow(chosenCat) === 'outside_active_hours';
+                  return (
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {isOutside
+                        ? language === 'id'
+                          ? 'Zona waktu kategori: Di Luar Jam Aktif (tidak dihitung lembur).'
+                          : 'Category time zone: Outside Active Hours (no overtime).'
+                        : language === 'id'
+                        ? 'Zona waktu kategori: Di Dalam Jam Aktif.'
+                        : 'Category time zone: Inside Active Hours.'}
+                    </p>
+                  );
+                })()}
               </div>
 
-              {/* Duration Presets */}
+              {/* Duration Presets + Custom */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block font-semibold text-slate-700">
@@ -374,7 +600,7 @@ export const TaskDetailModal: React.FC = () => {
                       className="w-32 h-9 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                     />
                     <span className="text-xs text-slate-500 font-medium">
-                      {language === 'id' ? 'Menit' : 'Minutes'}
+                      {language === 'id' ? 'Menit (1 - 720)' : 'Minutes (1 - 720)'}
                     </span>
                   </div>
                 )}
@@ -408,8 +634,8 @@ export const TaskDetailModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* Date & Start Hour (1 field per row on mobile, 2 cols on sm+) */}
-              {!editIsBacklog ? (
+              {/* Date & Start Hour + Pick Best Time */}
+              {!editIsBacklog && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div className="min-w-0">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -417,26 +643,80 @@ export const TaskDetailModal: React.FC = () => {
                     </label>
                     <DatePickerField
                       value={editDate}
-                      onChange={(val) => setEditDate(val)}
+                      onChange={(val) => {
+                        setEditDate(val);
+                        setEditError(null);
+                      }}
                       language={language}
                       size="lg"
                     />
                   </div>
                   <div className="min-w-0">
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 shrink-0">
+                        {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const catObj = categories.find((c) => c.name === editCategory);
+                          const parsedCustom = isCustomDuration ? parseInt(customDurationInput, 10) : NaN;
+                          const effectiveDur =
+                            isCustomDuration && !Number.isNaN(parsedCustom) && parsedCustom >= 1 && parsedCustom <= 720
+                              ? parsedCustom
+                              : editDuration || 30;
+                          const rec = suggestOptimalScheduleSlot(
+                            effectiveDur,
+                            editFocusType,
+                            editDate || formatCurrentDate(new Date(), 'en'),
+                            editNeedRest ? editRestDuration : 0,
+                            resolveCategoryScheduleWindow(catObj),
+                            task.id,
+                            editDependsOnTaskId || undefined
+                          );
+                          if (!rec.found || !rec.startTime) {
+                            setEditError(
+                              language === 'id'
+                                ? 'Tidak ditemukan slot bebas di luar Jam Tenang dan jadwal yang ada.'
+                                : 'No open slot fits outside Quiet Hours and existing tasks.'
+                            );
+                            return;
+                          }
+                          if (rec.shiftedDays > 0 || !editDate) {
+                            setEditDate(rec.dateISO);
+                          }
+                          setEditStartHour(rec.startTime);
+                          setEditError(null);
+                          setEditSuggestedTime(null);
+                          if (rec.shiftedDays > 0) {
+                            showToast(
+                              language === 'id'
+                                ? `Slot hari itu penuh/terlewat. Disarankan ${rec.dateISO} pukul ${rec.startTime}.`
+                                : `No open slot left on that day. Suggested ${rec.dateISO} at ${rec.startTime}.`,
+                              'info'
+                            );
+                          }
+                        }}
+                        className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline shrink-0"
+                      >
+                        {language === 'id' ? 'Pilih Jam Terbaik' : 'Pick Best Time'}
+                      </button>
+                    </div>
                     <TimePicker24
                       value={editStartHour}
-                      onChange={(val) => setEditStartHour(val)}
+                      onChange={(val) => {
+                        setEditStartHour(val);
+                        setEditError(null);
+                        setEditSuggestedTime(null);
+                      }}
                       language={language}
                       size="lg"
                     />
                   </div>
                 </div>
-              ) : null}
+              )}
 
-              {/* Backlog Task Checkbox matching Image 3 */}
+              {/* Backlog Task Checkbox */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>
@@ -456,7 +736,7 @@ export const TaskDetailModal: React.FC = () => {
                 </label>
               </div>
 
-              {/* Rest Buffer matching Image 3 */}
+              {/* Rest Buffer */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>
@@ -464,20 +744,28 @@ export const TaskDetailModal: React.FC = () => {
                       {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Break After Task'}
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      {language === 'id' ? 'Sisipkan jeda istirahat setelah tugas untuk memulihkan energi' : 'Add a rest break after this task to help you recharge'}
+                      {language === 'id'
+                        ? `Jeda ${editNeedRest ? editRestDuration : 0} menit setelah tugas untuk memulihkan energi`
+                        : `${editNeedRest ? editRestDuration : 0}-min break after this task to recharge`}
                     </span>
                   </div>
                   <input
                     type="checkbox"
                     checked={editNeedRest}
-                    onChange={(e) => setEditNeedRest(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setEditNeedRest(checked);
+                      if (checked && editRestDuration === 0) {
+                        setEditRestDuration(configuredRestMinutes || 10);
+                      }
+                    }}
                     className="w-4 h-4 rounded text-teal-600 border-slate-300 focus:ring-teal-500 cursor-pointer"
                   />
                 </label>
 
                 {editNeedRest && (
-                  <div className="pt-2 border-t border-slate-200/80 animate-fade-in">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar">
+                  <div className="pt-2 border-t border-slate-200/80 space-y-2 animate-fade-in">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar whitespace-nowrap">
                       {REST_BUFFER_PRESETS.filter((r) => r > 0).map((r) => (
                         <button
                           key={r}
@@ -496,12 +784,79 @@ export const TaskDetailModal: React.FC = () => {
                           {r}m
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCustomRest(true);
+                          if (!customRestInput && editRestDuration) {
+                            setCustomRestInput(String(editRestDuration));
+                          }
+                        }}
+                        className={`shrink-0 px-2.5 py-1 rounded-lg font-semibold border text-xs transition-all ${
+                          isCustomRest
+                            ? 'border-teal-600 bg-teal-600 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {language === 'id' ? 'Kustom' : 'Custom'}
+                      </button>
                     </div>
+                    {isCustomRest && (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          max="180"
+                          value={customRestInput}
+                          onChange={(e) => {
+                            setCustomRestInput(e.target.value);
+                            const parsed = parseInt(e.target.value, 10);
+                            if (!isNaN(parsed) && parsed >= 0) setEditRestDuration(parsed);
+                          }}
+                          className="w-28 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 tabular-nums"
+                        />
+                        <span className="text-[11px] text-slate-500">{language === 'id' ? 'Menit' : 'Minutes'}</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* Recurrence matching Image 3 */}
+              {/* Linked Task Sequence */}
+              {!editIsBacklog && (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div>
+                    <span className="font-semibold text-slate-800 block">
+                      {language === 'id' ? 'Bagian dari Rangkaian Tugas (Opsional)' : 'Linked Task Sequence (Optional)'}
+                    </span>
+                    <span className="text-[11px] text-slate-500 block">
+                      {language === 'id'
+                        ? 'Menjaga urutan rangkaian saat penjadwalan otomatis berjalan.'
+                        : 'Preserves task step order during automatic rescheduling.'}
+                    </span>
+                  </div>
+                  <select
+                    value={editDependsOnTaskId}
+                    onChange={(e) => {
+                      setEditDependsOnTaskId(e.target.value);
+                      setEditError(null);
+                    }}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  >
+                    <option value="">
+                      {language === 'id' ? 'Tugas mandiri (tidak terkait)' : 'Standalone task (not linked)'}
+                    </option>
+                    {linkableTasks.map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {language === 'id' ? 'Lanjutan dari: ' : 'Continues after: '}
+                        {candidate.title} ({candidate.startHourDisplay || '-'} • {formatToDisplayDate(candidate.dateDisplay) || '-'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Recurrence */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <label className="flex items-center justify-between cursor-pointer">
                   <div>
@@ -509,7 +864,9 @@ export const TaskDetailModal: React.FC = () => {
                       {language === 'id' ? 'Tugas Berulang' : 'Recurring Task'}
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      {language === 'id' ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisinya ulang' : 'Repeats automatically on schedule so you do not have to re-enter it'}
+                      {language === 'id'
+                        ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisinya ulang'
+                        : 'Repeats automatically on schedule'}
                     </span>
                   </div>
                   <input
@@ -522,17 +879,18 @@ export const TaskDetailModal: React.FC = () => {
 
                 {editIsRecurring && (
                   <div className="pt-2 border-t border-slate-200/80 space-y-2 animate-fade-in">
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar whitespace-nowrap">
                       {[
                         { key: 'daily' as RecurrencePattern, label: language === 'id' ? 'Setiap Hari' : 'Daily' },
                         { key: 'weekdays' as RecurrencePattern, label: language === 'id' ? 'Hari Kerja' : 'Weekdays' },
                         { key: 'weekly' as RecurrencePattern, label: language === 'id' ? 'Mingguan' : 'Weekly' },
+                        { key: 'custom' as RecurrencePattern, label: language === 'id' ? 'Pilih Hari' : 'Custom Days' },
                       ].map((p) => (
                         <button
                           key={p.key}
                           type="button"
                           onClick={() => setEditRecurrencePattern(p.key)}
-                          className={`py-1.5 px-2 rounded-lg font-semibold border text-[11px] text-center transition-all ${
+                          className={`shrink-0 py-1.5 px-2.5 rounded-lg font-semibold border text-[11px] text-center transition-all ${
                             editRecurrencePattern === p.key
                               ? 'border-purple-600 bg-purple-600 text-white'
                               : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -542,16 +900,64 @@ export const TaskDetailModal: React.FC = () => {
                         </button>
                       ))}
                     </div>
+                    {editRecurrencePattern === 'custom' && (
+                      <div className="flex items-center gap-1.5 pt-1">
+                        {(weekStartDay === 'sunday'
+                          ? [
+                              { day: 0, id: 'Min', en: 'S' },
+                              { day: 1, id: 'Sen', en: 'M' },
+                              { day: 2, id: 'Sel', en: 'T' },
+                              { day: 3, id: 'Rab', en: 'W' },
+                              { day: 4, id: 'Kam', en: 'T' },
+                              { day: 5, id: 'Jum', en: 'F' },
+                              { day: 6, id: 'Sab', en: 'S' },
+                            ]
+                          : [
+                              { day: 1, id: 'Sen', en: 'M' },
+                              { day: 2, id: 'Sel', en: 'T' },
+                              { day: 3, id: 'Rab', en: 'W' },
+                              { day: 4, id: 'Kam', en: 'T' },
+                              { day: 5, id: 'Jum', en: 'F' },
+                              { day: 6, id: 'Sab', en: 'S' },
+                              { day: 0, id: 'Min', en: 'S' },
+                            ]
+                        ).map((d) => {
+                          const active = editRecurrenceDays.includes(d.day);
+                          return (
+                            <button
+                              key={d.day}
+                              type="button"
+                              onClick={() => {
+                                if (active) {
+                                  if (editRecurrenceDays.length > 1) {
+                                    setEditRecurrenceDays(editRecurrenceDays.filter((x) => x !== d.day));
+                                  }
+                                } else {
+                                  setEditRecurrenceDays([...editRecurrenceDays, d.day].sort());
+                                }
+                              }}
+                              className={`w-8 h-8 rounded-lg text-xs font-bold border flex items-center justify-center transition-all ${
+                                active
+                                  ? 'border-purple-600 bg-purple-100 text-purple-800'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              {language === 'id' ? d.id : d.en}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             </form>
 
-            {/* Footer with Hapus Tugas + Batal + Simpan Perubahan */}
+            {/* Footer */}
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
               <button
                 type="button"
-                onClick={() => setIsConfirmDeleteOpen(true)}
+                onClick={handleDeleteRequest}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors"
               >
                 <TrashIcon size="xs" />
@@ -561,15 +967,19 @@ export const TaskDetailModal: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsEditing(false)}
-                  className="py-2 px-3.5 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-100 transition-colors"
+                  onClick={() => {
+                    setIsEditing(false);
+                    setEditError(null);
+                    setEditSuggestedTime(null);
+                  }}
+                  className="py-2 px-3.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-100 transition-colors"
                 >
                   {language === 'id' ? 'Batal' : 'Cancel'}
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveEdit}
-                  className="py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-sm transition-all text-center"
+                  className="py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all text-center"
                 >
                   {language === 'id' ? 'Simpan' : 'Save'}
                 </button>
@@ -577,11 +987,11 @@ export const TaskDetailModal: React.FC = () => {
             </div>
           </>
         ) : (
-          /* State 3: Task Detail View (Gambar 1) */
+          /* State 3: Unified Task Sheet View */
           <>
             {/* Header */}
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                   {language === 'id' ? 'Detail Tugas' : 'Task Detail'}
                 </span>
@@ -613,7 +1023,7 @@ export const TaskDetailModal: React.FC = () => {
             </div>
 
             {/* Content */}
-            <div className="p-6 space-y-5 overflow-y-auto flex-1">
+            <div className="p-6 space-y-4 overflow-y-auto flex-1">
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <span
@@ -629,9 +1039,7 @@ export const TaskDetailModal: React.FC = () => {
                       ? 'text-sky-700 bg-sky-50 border border-sky-200'
                       : 'text-emerald-700 bg-emerald-50 border border-emerald-200'
                   }`}>
-                    {task.focusType === 'Deep Focus'
-                      ? (language === 'id' ? 'Tinggi' : 'High')
-                      : task.focusType === 'High'
+                    {task.focusType === 'Deep Focus' || task.focusType === 'High'
                       ? (language === 'id' ? 'Tinggi' : 'High')
                       : task.focusType === 'Medium'
                       ? (language === 'id' ? 'Sedang' : 'Medium')
@@ -640,6 +1048,222 @@ export const TaskDetailModal: React.FC = () => {
                 </div>
                 <h2 className="text-xl font-bold text-slate-900 leading-snug">{task.title}</h2>
                 {task.notes && <p className="text-xs text-slate-500 mt-1">{task.notes}</p>}
+              </div>
+
+              {/* Quick Actions & Plan vs. Actual Execution Panel */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800">
+                    {language === 'id' ? 'Status & Aksi Cepat' : 'Status & Quick Actions'}
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                      task.status === 'completed'
+                        ? executionEval.outcome === 'early'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : executionEval.outcome === 'late'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-teal-50 text-teal-700 border-teal-200'
+                        : task.status === 'inProgress'
+                        ? 'bg-teal-50 text-teal-700 border-teal-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {task.status === 'completed' ? (
+                      executionEval.outcome === 'early'
+                        ? language === 'id'
+                          ? `Lebih Cepat -${executionEval.savedMinutes}m`
+                          : `Early -${executionEval.savedMinutes}m`
+                        : executionEval.outcome === 'late'
+                        ? language === 'id'
+                          ? `Terlambat +${executionEval.delayMinutes}m`
+                          : `Late +${executionEval.delayMinutes}m`
+                        : language === 'id'
+                        ? 'Tepat Waktu'
+                        : 'On Time'
+                    ) : task.status === 'inProgress' ? (
+                      <>
+                        <span>{language === 'id' ? 'Berjalan' : 'Running'}</span>
+                        <span>•</span>
+                        <ActiveTaskElapsedText startedAt={task.startedAt} />
+                      </>
+                    ) : (
+                      <span>{language === 'id' ? 'Belum Dimulai' : 'Planned'}</span>
+                    )}
+                  </span>
+                </div>
+
+                {task.status !== 'completed' ? (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {task.status === 'inProgress' ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => toggleTaskComplete(task.id)}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                          >
+                            {language === 'id' ? 'Selesai Sekarang' : 'Finish Now'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => pauseTask(task.id)}
+                            className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors"
+                          >
+                            {language === 'id' ? 'Jeda Fokus' : 'Pause Focus'}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => startTask(task.id)}
+                            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                          >
+                            {language === 'id' ? 'Mulai Fokus' : 'Start Focus'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleTaskComplete(task.id)}
+                            className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
+                          >
+                            {language === 'id' ? 'Tandai Selesai' : 'Mark Complete'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    {/* 1-Click Quick Shift Strip (+15m / Tomorrow) without opening Edit form */}
+                    {!task.isBacklog && (
+                      <div className="flex items-center gap-2 pt-2 border-t border-slate-200/80 overflow-x-auto scrollbar-none no-scrollbar whitespace-nowrap">
+                        <span className="text-[11px] font-semibold text-slate-500 shrink-0">
+                          {language === 'id' ? 'Geser cepat:' : 'Quick shift:'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => quickShiftTask(task.id, 'plus15m')}
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-blue-300 hover:text-blue-700 text-[11px] font-bold text-slate-700 transition-colors"
+                        >
+                          {language === 'id' ? '+15 menit' : '+15 min'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => quickShiftTask(task.id, 'tomorrow')}
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-blue-300 hover:text-blue-700 text-[11px] font-bold text-slate-700 transition-colors"
+                        >
+                          {language === 'id' ? 'Pindah ke Besok' : 'Move to Tomorrow'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 tabular-nums">
+                      <span>
+                        {language === 'id'
+                          ? `Rencana: ${executionEval.plannedDurationMinutes} mnt`
+                          : `Planned: ${executionEval.plannedDurationMinutes}m`}
+                      </span>
+                      <span className="font-bold text-slate-800">
+                        {language === 'id'
+                          ? `Aktual: ${executionEval.actualDurationMinutes ?? executionEval.plannedDurationMinutes} mnt`
+                          : `Actual: ${executionEval.actualDurationMinutes ?? executionEval.plannedDurationMinutes}m`}
+                      </span>
+                    </div>
+
+                    {!isEditingActual ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActualDurationInput(
+                              String(task.actualDurationMinutes ?? task.durationMinutes ?? 30)
+                            );
+                            setIsEditingActual(true);
+                          }}
+                          className="text-[11px] font-bold text-blue-600 hover:underline"
+                        >
+                          {language === 'id'
+                            ? 'Sesuaikan durasi aktual (jika lupa klik Mulai)'
+                            : 'Adjust actual duration (if you forgot Start)'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleTaskComplete(task.id)}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-700"
+                        >
+                          {language === 'id' ? 'Buka Kembali' : 'Reopen'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 pt-1">
+                        {/* Quick delta chips + custom input */}
+                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none no-scrollbar whitespace-nowrap">
+                          {[
+                            { label: language === 'id' ? 'Sesuai Rencana' : 'As Planned', val: executionEval.plannedDurationMinutes },
+                            { label: '-15m', val: Math.max(5, executionEval.plannedDurationMinutes - 15) },
+                            { label: '+15m', val: executionEval.plannedDurationMinutes + 15 },
+                          ].map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                updateTaskActualDuration(task.id, preset.val);
+                                setActualDurationInput(String(preset.val));
+                                setIsEditingActual(false);
+                              }}
+                              className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-blue-300 hover:text-blue-700 text-[11px] font-bold text-slate-700 tabular-nums transition-colors"
+                            >
+                              {preset.label} ({preset.val}m)
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={720}
+                            autoFocus
+                            value={actualDurationInput}
+                            onChange={(e) => setActualDurationInput(e.target.value)}
+                            className="w-24 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900 tabular-nums"
+                          />
+                          <span className="text-[11px] text-slate-500">
+                            {language === 'id' ? 'mnt' : 'min'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const parsed = parseInt(actualDurationInput, 10);
+                              if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 720) {
+                                updateTaskActualDuration(task.id, parsed);
+                                setIsEditingActual(false);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold"
+                          >
+                            {language === 'id' ? 'Simpan' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingActual(false)}
+                            className="px-2 py-1 rounded-lg text-slate-500 hover:bg-slate-200 text-[11px] font-semibold"
+                          >
+                            {language === 'id' ? 'Batal' : 'Cancel'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {executionEval.wasRescheduled && (
+                  <p className="text-[11px] text-blue-700 pt-1 border-t border-slate-200/80">
+                    {language === 'id'
+                      ? `Penyesuaian jadwal tercatat (${executionEval.rescheduleCount}x). Rencana awal: ${executionEval.plannedStart || '-'}.`
+                      : `Schedule adjusted (${executionEval.rescheduleCount}x). Original plan: ${executionEval.plannedStart || '-'}.`}
+                  </p>
+                )}
               </div>
 
               {/* Metadata Grid */}
@@ -703,159 +1327,7 @@ export const TaskDetailModal: React.FC = () => {
                 )}
               </div>
 
-              {/* Plan vs. Actual Execution & Quick Controls */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-800">
-                    {language === 'id' ? 'Status & Realisasi Pengerjaan' : 'Execution & Realization'}
-                  </span>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                      task.status === 'completed'
-                        ? executionEval.outcome === 'early'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : executionEval.outcome === 'late'
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : 'bg-teal-50 text-teal-700 border-teal-200'
-                        : task.status === 'inProgress'
-                        ? 'bg-teal-50 text-teal-700 border-teal-200'
-                        : 'bg-slate-100 text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    {task.status === 'completed'
-                      ? executionEval.outcome === 'early'
-                        ? language === 'id'
-                          ? `Lebih Cepat -${executionEval.savedMinutes}m`
-                          : `Early -${executionEval.savedMinutes}m`
-                        : executionEval.outcome === 'late'
-                        ? language === 'id'
-                          ? `Terlambat +${executionEval.delayMinutes}m`
-                          : `Late +${executionEval.delayMinutes}m`
-                        : language === 'id'
-                        ? 'Tepat Waktu'
-                        : 'On Time'
-                      : task.status === 'inProgress'
-                      ? language === 'id'
-                        ? 'Sedang Berjalan'
-                        : 'In Progress'
-                      : language === 'id'
-                      ? 'Belum Dimulai'
-                      : 'Planned'}
-                  </span>
-                </div>
-
-                {task.status !== 'completed' ? (
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {task.status !== 'inProgress' && (
-                      <button
-                        type="button"
-                        onClick={() => startTask(task.id)}
-                        className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-colors"
-                      >
-                        {language === 'id' ? 'Mulai Fokus' : 'Start Focus'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => toggleTaskComplete(task.id)}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
-                    >
-                      {task.status === 'inProgress'
-                        ? language === 'id'
-                          ? 'Selesai Sekarang'
-                          : 'Finish Now'
-                        : language === 'id'
-                        ? 'Tandai Selesai'
-                        : 'Mark Complete'}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 tabular-nums">
-                      <span>
-                        {language === 'id'
-                          ? `Rencana: ${executionEval.plannedDurationMinutes} mnt`
-                          : `Planned: ${executionEval.plannedDurationMinutes}m`}
-                      </span>
-                      <span className="font-bold text-slate-800">
-                        {language === 'id'
-                          ? `Aktual: ${executionEval.actualDurationMinutes ?? executionEval.plannedDurationMinutes} mnt`
-                          : `Actual: ${executionEval.actualDurationMinutes ?? executionEval.plannedDurationMinutes}m`}
-                      </span>
-                    </div>
-
-                    {!isEditingActual ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActualDurationInput(
-                              String(task.actualDurationMinutes ?? task.durationMinutes ?? 30)
-                            );
-                            setIsEditingActual(true);
-                          }}
-                          className="text-[11px] font-bold text-blue-600 hover:underline"
-                        >
-                          {language === 'id'
-                            ? 'Sesuaikan durasi aktual (jika lupa klik Mulai)'
-                            : 'Adjust actual duration (if you forgot Start)'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleTaskComplete(task.id)}
-                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-700"
-                        >
-                          {language === 'id' ? 'Buka Kembali' : 'Reopen'}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 pt-1">
-                        <input
-                          type="number"
-                          min={1}
-                          max={720}
-                          value={actualDurationInput}
-                          onChange={(e) => setActualDurationInput(e.target.value)}
-                          className="w-24 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900 tabular-nums"
-                        />
-                        <span className="text-[11px] text-slate-500">
-                          {language === 'id' ? 'mnt' : 'min'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const parsed = parseInt(actualDurationInput, 10);
-                            if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 720) {
-                              updateTaskActualDuration(task.id, parsed);
-                              setIsEditingActual(false);
-                            }
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold"
-                        >
-                          {language === 'id' ? 'Simpan' : 'Save'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsEditingActual(false)}
-                          className="px-2 py-1 rounded-lg text-slate-500 hover:bg-slate-200 text-[11px] font-semibold"
-                        >
-                          {language === 'id' ? 'Batal' : 'Cancel'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {executionEval.wasRescheduled && (
-                  <p className="text-[11px] text-blue-700 pt-1 border-t border-slate-200/80">
-                    {language === 'id'
-                      ? `Penyesuaian jadwal tercatat (${executionEval.rescheduleCount}x). Rencana awal: ${executionEval.plannedStart || '-'}.`
-                      : `Schedule adjusted (${executionEval.rescheduleCount}x). Original plan: ${executionEval.plannedStart || '-'}.`}
-                  </p>
-                )}
-              </div>
-
-              {/* Linked Task Sequence Info (if task belongs to a linked chain) */}
+              {/* Linked Task Sequence Info */}
               {linkedChainMembers.length > 0 && (
                 <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
@@ -870,12 +1342,16 @@ export const TaskDetailModal: React.FC = () => {
                     {linkedChainMembers.map((member, idx) => {
                       const isCurrent = member.id === task.id;
                       return (
-                        <div
+                        <button
                           key={member.id}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] ${
+                          type="button"
+                          onClick={() => {
+                            if (!isCurrent) setSelectedTaskForDetail(member);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-colors ${
                             isCurrent
-                              ? 'bg-blue-600 text-white font-bold'
-                              : 'bg-white text-slate-700 border border-slate-200'
+                              ? 'bg-blue-600 text-white font-bold cursor-default'
+                              : 'bg-white text-slate-700 border border-slate-200 hover:border-blue-300'
                           }`}
                         >
                           <span className="truncate">
@@ -884,7 +1360,7 @@ export const TaskDetailModal: React.FC = () => {
                           <span className={`shrink-0 tabular-nums ${isCurrent ? 'text-blue-100' : 'text-slate-500'}`}>
                             {member.startHourDisplay || '-'} ({member.durationMinutes}m)
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -895,20 +1371,13 @@ export const TaskDetailModal: React.FC = () => {
                   </p>
                 </div>
               )}
-
-              {/* Natural schedule explanation */}
-              <div className="p-3 rounded-xl bg-slate-50 text-xs text-slate-600 border border-slate-200 leading-relaxed">
-                {language === 'id'
-                  ? 'Jadwal tugas ini fleksibel dan dapat Anda sesuaikan kapan saja.'
-                  : 'This task schedule is flexible and can be adjusted anytime you need.'}
-              </div>
             </div>
 
-            {/* Actions: Hapus Tugas & Ubah Tugas */}
+            {/* Footer: 1-Click Delete (with Undo) & In-Place Edit */}
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
               <button
                 type="button"
-                onClick={() => setIsConfirmDeleteOpen(true)}
+                onClick={handleDeleteRequest}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors"
               >
                 <TrashIcon size="xs" />
@@ -917,10 +1386,7 @@ export const TaskDetailModal: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  openAddTaskModal(task, normalizeToISODate(task.dateDisplay));
-                  setSelectedTaskForDetail(null);
-                }}
+                onClick={handleOpenInPlaceEdit}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold shadow-sm transition-all"
               >
                 <PencilIcon size="xs" />

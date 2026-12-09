@@ -19,6 +19,8 @@ import {
 import { SideNavBar, SideNavItem } from '../../components/organism/NavBar.js';
 import { CommandPalette } from '../../components/organism/CommandPalette.js';
 import { ContextPreservationDialog } from '../../components/organism/ContextPreservationDialog.js';
+import { ActiveFocusBar } from '../../components/organism/ActiveFocusBar.js';
+import { GlobalToastHost } from '../../components/organism/GlobalToastHost.js';
 import { NotificationCenterModal } from './NotificationCenterModal.js';
 import { calculateCapacityMinutes } from '../../lib/date-utils.js';
 import { FoCientWordmark } from '../../components/brand/FoCientWordmark.js';
@@ -49,6 +51,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
     toggleSidebar,
     allocatedMinutes,
     dailyCapacityMetrics,
+    tasks,
     refreshTasksFromDb,
     devicePreview,
     openNotificationPanel,
@@ -175,6 +178,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
 
   // Pure responsive design for commercial release
   const isForcedMobile = false;
+  const hasActiveFocusTask = tasks.some((t) => !t.isBacklog && t.status === 'inProgress');
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row relative font-sans antialiased text-slate-900 overflow-x-clip">
@@ -347,7 +351,9 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         <button
           type="button"
           onClick={() => openAddTaskModal()}
-          className={`fixed right-4 bottom-[84px] z-40 w-14 h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex md:hidden items-center justify-center shadow-lg shadow-blue-600/25 transition-all focus-visible:outline-2 focus-visible:outline-blue-400 ${
+          className={`fixed right-4 ${
+            hasActiveFocusTask ? 'bottom-[152px]' : 'bottom-[84px]'
+          } z-40 w-14 h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex md:hidden items-center justify-center shadow-lg shadow-blue-600/25 transition-all focus-visible:outline-2 focus-visible:outline-blue-400 ${
             isMobileKeyboardActive ? 'opacity-0 pointer-events-none translate-y-4' : 'opacity-100 translate-y-0'
           }`}
           aria-label={language === 'id' ? 'Tambah Tugas' : 'Add Task'}
@@ -496,7 +502,9 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         </Link>
       </nav>
 
-      {/* Global Command Palette, Notification Center & Context Preservation Dialog */}
+      {/* Global Active Focus Bar, Toast Host, Command Palette, Notification Center & Context Preservation Dialog */}
+      <ActiveFocusBar />
+      <GlobalToastHost />
       <CommandPalette />
       <ContextPreservationDialog />
       <NotificationCenterModal />

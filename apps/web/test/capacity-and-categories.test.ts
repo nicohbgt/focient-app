@@ -19,6 +19,10 @@ import {
   computeWeeklyExecutionInsights,
   evaluateTaskExecution,
 } from '../src/lib/execution-analytics.js';
+import {
+  formatElapsedClock,
+  getElapsedMinutes,
+} from '../src/components/organism/ActiveFocusBar.js';
 import type { MobileTask, WorkspaceCategory } from '../src/state/focient-types.js';
 
 const baseCategories: WorkspaceCategory[] = [
@@ -483,6 +487,9 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
       '../src/screens/tasks/TaskListScreen.tsx',
       '../src/screens/tasks/AddTaskModal.tsx',
       '../src/screens/tasks/TaskDetailModal.tsx',
+      '../src/app/(app)/tasks/[id]/page.tsx',
+      '../src/components/organism/ActiveFocusBar.tsx',
+      '../src/components/organism/GlobalToastHost.tsx',
       '../src/screens/settings/SettingsScreen.tsx',
       '../src/screens/settings/sections/CategoriesSection.tsx',
       '../src/screens/settings/sections/RhythmCapacitySection.tsx',
@@ -868,5 +875,41 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
     );
     assert.equal(followUpRec.found, true);
     assert.equal(followUpRec.startTime, '11:30');
+  });
+
+  it('streamlines Start/End focus lifecycle (ActiveFocusBar, pauseTask, single active focus, post-completion Adjust Duration toast) and unifies TaskDetailModal into a single Task Sheet', () => {
+    const baseMs = new Date('2026-12-09T10:00:00.000Z').getTime();
+    assert.equal(formatElapsedClock('2026-12-09T10:00:00.000Z', baseMs + 125_000), '02:05');
+    assert.equal(formatElapsedClock('2026-12-09T10:00:00.000Z', baseMs + 3_725_000), '1:02:05');
+    assert.equal(formatElapsedClock(undefined, baseMs), '00:00');
+    assert.equal(Math.round(getElapsedMinutes('2026-12-09T10:00:00.000Z', baseMs + 900_000)), 15);
+
+    const readRel = (rel: string) => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+    const storeSource = readRel('../src/state/focient-store.tsx');
+    const shellSource = readRel('../src/screens/components/MainAppShell.tsx');
+    const detailModalSource = readRel('../src/screens/tasks/TaskDetailModal.tsx');
+    const detailPageSource = readRel('../src/app/(app)/tasks/[id]/page.tsx');
+    const dashSource = readRel('../src/screens/dashboard/DashboardScreen.tsx');
+    const planSource = readRel('../src/screens/plan/TodayPlanScreen.tsx');
+    const tasksSource = readRel('../src/screens/tasks/TaskListScreen.tsx');
+
+    // Paket 1: Single active focus, pauseTask, ActiveFocusBar + GlobalToastHost, live timer pills across all 4 surfaces
+    assert.ok(storeSource.includes('const pauseTask = useCallback('), 'Store must expose pauseTask');
+    assert.ok(storeSource.includes('otherActiveTasks'), 'startTask must auto-pause any other inProgress task (Single Active Focus)');
+    assert.ok(storeSource.includes('Sesuaikan Durasi'), 'Post-completion toast must include 1-click Adjust Duration action');
+    assert.ok(shellSource.includes('<ActiveFocusBar />'), 'MainAppShell must mount global ActiveFocusBar');
+    assert.ok(shellSource.includes('<GlobalToastHost />'), 'MainAppShell must mount GlobalToastHost');
+    assert.ok(dashSource.includes('ActiveTaskElapsedText'), 'Dashboard must show live elapsed timer on running task pills');
+    assert.ok(planSource.includes('ActiveTaskElapsedText'), 'TodayPlan must show live elapsed timer on running task pills');
+    assert.ok(tasksSource.includes('ActiveTaskElapsedText'), 'TaskList must show live elapsed timer on running task pills');
+
+    // Paket 3: Unified single Task Sheet (in-place edit, quick shift +15m/tomorrow, 1-click undoable delete)
+    assert.ok(storeSource.includes('const quickShiftTask = useCallback('), 'Store must expose quickShiftTask (+15m / tomorrow)');
+    assert.ok(detailModalSource.includes('handleOpenInPlaceEdit'), 'TaskDetailModal must edit in-place without double modal hop');
+    assert.equal(detailModalSource.includes('openAddTaskModal(task'), false, 'TaskDetailModal must no longer hop to AddTaskModal for editing');
+    assert.ok(detailModalSource.includes("quickShiftTask(task.id, 'plus15m')"), 'TaskDetailModal must offer 1-click +15m quick shift');
+    assert.ok(detailModalSource.includes("quickShiftTask(task.id, 'tomorrow')"), 'TaskDetailModal must offer 1-click Move to Tomorrow shift');
+    assert.ok(detailModalSource.includes('needsDeleteConfirm'), 'TaskDetailModal must delete standalone tasks in 1 click with Undo Toast');
+    assert.ok(detailPageSource.includes('pauseTask(task.id)'), 'Standalone /tasks/[id] page must align with unified focus & edit controls');
   });
 });

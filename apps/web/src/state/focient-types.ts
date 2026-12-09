@@ -277,6 +277,8 @@ export interface FocientContextType {
   updateTask: (task: MobileTask) => void;
   removeTask: (id: string) => void;
   startTask: (id: string) => void;
+  pauseTask: (id: string) => void;
+  quickShiftTask: (id: string, mode: 'plus15m' | 'tomorrow') => boolean;
   updateTaskActualDuration: (id: string, actualMinutes: number) => void;
   toggleTaskComplete: (id: string, options?: { actualDurationMinutes?: number }) => void;
   selectedCalendarDay: number;
@@ -284,6 +286,9 @@ export interface FocientContextType {
   selectedDateTitle: string;
   selectedTaskForDetail: MobileTask | null;
   setSelectedTaskForDetail: (task: MobileTask | null) => void;
+  detailModalFocusActualDuration: boolean;
+  openTaskDetailForDurationEdit: (task: MobileTask) => void;
+  clearDetailModalFocusActualDuration: () => void;
 
   // Planning & Rebalancer
   weeklyWorkloads: DailyWorkloadItem[];
@@ -344,8 +349,21 @@ export interface FocientContextType {
   closeAddTaskModal: () => void;
 
   // Toast
-  toast: { message: string; type: 'success' | 'warning' | 'error' | 'info'; undoAction?: () => void } | null;
-  showToast: (message: string, type?: 'success' | 'warning' | 'error' | 'info', undoAction?: () => void) => void;
+  toast: {
+    message: string;
+    type: 'success' | 'warning' | 'error' | 'info';
+    undoAction?: () => void;
+    secondaryAction?: { label: string; onClick: () => void };
+  } | null;
+  showToast: (
+    message: string,
+    type?: 'success' | 'warning' | 'error' | 'info',
+    undoAction?: () => void,
+    options?: {
+      secondaryAction?: { label: string; onClick: () => void };
+      durationMs?: number;
+    }
+  ) => void;
   hideToast: () => void;
 
   // Navigation & Low-Friction Interaction

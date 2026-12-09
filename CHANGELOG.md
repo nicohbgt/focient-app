@@ -4,6 +4,19 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-09 (UX Flow Streamlining: Active Focus Bar & Unified Task Sheet)] — Penyederhanaan Alur Start/End Tugas & Single Task Sheet
+- **Siklus Fokus `Start -> Active Focus Bar -> End` (Paket 1 — `ActiveFocusBar.tsx`, `GlobalToastHost.tsx`, `MainAppShell.tsx`, `focient-store.tsx`):**
+  - Menambahkan **Active Focus Bar** global yang tampil melayang di seluruh halaman saat ada tugas `inProgress` dengan timer berjalan *real-time* (`MM:SS / durasi rencana`), progress bar halus, serta tombol 1-klik **`Jeda` (`pauseTask`)** dan **`Selesai`**.
+  - Menerapkan aturan **1 Fokus Aktif** pada `startTask()` (otomatis menjeda tugas lain yang sedang berjalan agar pelacakan durasi aktual tetap akurat).
+  - Memasang **`GlobalToastHost`** di `MainAppShell` sehingga seluruh notifikasi Toast (termasuk tombol **`Urungkan` / Undo 6 detik** dan tombol **`Sesuaikan Durasi`** pasca-selesai) tampil jelas tanpa memblokir pengguna.
+  - Menyeragamkan kontrol kartu di seluruh layar (`DashboardScreen` Top 3 & Linimasa, `TodayPlanScreen`, `TaskListScreen`) dengan checkbox selesai cepat di kiri + tombol live `MM:SS • Selesai` di kanan.
+- **Unified Single Task Sheet untuk Read, Edit & Delete (Paket 3 — `TaskDetailModal.tsx`, `tasks/[id]/page.tsx`, `focient-store.tsx`):**
+  - Menghapus *double modal hop*: klik **Ubah Tugas** di `TaskDetailModal` kini langsung beralih ke form edit *in-place* berfitur penuh (kategori + zona waktu, durasi kustom, intensitas, *Pilih Jam Terbaik*, jeda istirahat, *Rangkaian Tugas*, dan pengulangan).
+  - Menambahkan tombol geser cepat 1-klik (**`+15 menit`** dan **`Pindah ke Besok`** via `quickShiftTask`) yang aman terhadap Jam Tenang & bentrok jadwal, pilihan preset cepat koreksi durasi aktual (`Sesuai Rencana / -15m / +15m`), serta **Hapus 1-klik + Toast Urungkan** untuk tugas mandiri (tetap menjaga konfirmasi untuk tugas berulang atau induk rangkaian).
+  - Menyelaraskan halaman mandiri `/tasks/[id]` agar memiliki kapabilitas fokus, geser cepat, rangkaian tugas, dan edit lengkap yang setara dengan *Task Sheet*.
+
+---
+
 ## [2026-12-09 (Capacity Unification, Execution Insights, Badge Focus & Linked Tasks)] — Penyatuan Kapasitas Kerja, Evaluasi Realisasi vs Rencana, Fokus Badge & Rangkaian Tugas Berkaitan
 - **Penyatuan Perumusan Beban Kerja & Kapasitas Realistis (`capacity-calculator.ts`, `DashboardScreen.tsx`, `TodayPlanScreen.tsx`, `InsightsScreen.tsx`, `NavBar.tsx`, `/api/workload`):** Menjadikan `calculateDailyCapacityMetrics()` & `getUnifiedCapacityVisuals()` sebagai *Single Source of Truth* tunggal lintas Dasbor, Sidebar, Rencana Hari Ini, Refleksi, dan API. Persentase kapasitas kini konsisten 100% (menghitung total durasi fokus *Jam Aktif* harian termasuk tugas selesai/berjalan/terjadwal **tanpa** menambahkan `restMinutes` ke persentase kapasitas), serta menampilkan `effectiveRestMinutes` secara realistis dan terpisah (tidak menghitung jeda setelah tugas terakhir).
 - **Pelacakan Realisasi vs Rencana & Umpan Balik Refleksi (`schema.prisma`, `execution-analytics.ts`, `focient-store.tsx`, `InsightsScreen.tsx`, `DashboardScreen.tsx`, `TaskDetailModal.tsx`):** Menambahkan kolom rencana awal (`plannedDateDisplay`, `plannedStartHourDisplay`, `plannedDurationMinutes`), pelacakan eksekusi (`startedAt`, `actualDurationMinutes`, `rescheduleCount`, `lastRescheduledAt`), tombol **Mulai** / **Selesai**, serta koreksi cepat durasi aktual pada detail tugas. Halaman Refleksi kini menampilkan **Tingkat Penyelesaian (`Completion Rate`)**, **Waktu Dihemat nyata** (menghapus rumus dummy `completed * 15`), ringkasan **Sesuai Rencana / Lebih Cepat / Tepat Waktu / Terlambat / Penyesuaian Jadwal**, **Akurasi Estimasi**, dan kartu **Umpan Balik tanpa rasa bersalah**.
