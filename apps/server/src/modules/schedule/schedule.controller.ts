@@ -43,25 +43,38 @@ scheduleRouter.get('/export.ics', handleIcsExport);
 scheduleRouter.get('/today-plan', handleTodayPlan);
 
 // GET /api/schedule/weekly or /api/today-plan/weekly
-scheduleRouter.get('/weekly', async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+scheduleRouter.get('/weekly', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    res.json(scheduleService.getWeeklyPreview());
+    const preview = await scheduleService.getWeeklyPreview(req.user!.id);
+    res.json(preview);
   } catch (error) {
     next(error);
   }
 });
 
 // POST /api/schedule/rebalance or /api/today-plan/rebalance
-scheduleRouter.post('/rebalance', async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+scheduleRouter.post('/rebalance', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
+    const preview = await scheduleService.getWeeklyPreview(req.user!.id);
+    const shifts = Array.isArray(req.body?.shifts) ? req.body.shifts : [];
+    if (shifts.length > 0) {
+      const applied = await scheduleService.batchApplyReschedule(req.user!.id, shifts);
+      res.json(applied);
+      return;
+    }
+
+    const overloaded = preview.distribution.find((d) => d.percentage > 90);
+    const lightest = [...preview.distribution].sort((a, b) => a.percentage - b.percentage)[0];
     res.json({
       success: true,
-      message:
-        'Jadwal berhasil diseimbangkan tanpa rasa bersalah. Beban hari Rabu berkurang menjadi 65% (Optimal).',
-      rebalancedDay: 'Wednesday',
-      newPercentage: 65,
-      targetDay: 'Thursday',
-      targetPercentage: 75,
+      message: overloaded
+        ? `Rekomendasi penyeimbangan tersedia untuk ${overloaded.fullDayName} (${overloaded.percentage}%).`
+        : 'Beban kerja pekan ini sudah berada dalam batas kapasitas.',
+      rebalancedDay: overloaded?.fullDayName ?? lightest?.fullDayName ?? null,
+      newPercentage: overloaded?.percentage ?? lightest?.percentage ?? 0,
+      targetDay: lightest?.fullDayName ?? null,
+      targetPercentage: lightest?.percentage ?? 0,
+      suggestionsCount: preview.rebalanceSuggestions.length,
     });
   } catch (error) {
     next(error);
@@ -72,12 +85,12 @@ scheduleRouter.post('/rebalance', async (_req: AuthenticatedRequest, res: Respon
 scheduleRouter.post('/backlog/schedule', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
     const { taskId, scheduledTime } = req.body;
-    res.json({
-      success: true,
-      taskId,
-      scheduledTime: scheduledTime ?? 'Today, 15:00',
-      message: 'Tugas antrean berhasil dijadwalkan ke jadwal aktif.',
-    });
+    if (!taskId || typeof taskId !== 'string') {
+      res.status(400).json({ error: 'taskId wajib diisi.' });
+      return;
+    }
+    const result = await scheduleService.scheduleBacklogTask(req.user!.id, taskId, scheduledTime);
+    res.json(result);
   } catch (error) {
     next(error);
   }

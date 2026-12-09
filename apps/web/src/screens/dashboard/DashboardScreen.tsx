@@ -231,9 +231,14 @@ export const DashboardScreen: React.FC = () => {
     workHourStart: activeWorkStart,
     workHourEnd: activeWorkEnd,
   });
-  const highCount = todayTasks.filter((t) => t.priority === 'top3' || t.energyLevel === 'high').length;
-  const mediumCount = todayTasks.filter((t) => t.priority === 'normal' || t.energyLevel === 'medium').length;
-  const lowCount = todayTasks.filter((t) => t.priority === 'low' || t.energyLevel === 'low').length;
+  // Exclusive intensity partition so every task belongs to exactly one bucket (zero double-counting)
+  const highCount = todayTasks.filter(
+    (t) => t.focusType === 'High' || t.focusType === 'Deep Focus'
+  ).length;
+  const lowCount = todayTasks.filter(
+    (t) => t.focusType === 'Low' || t.focusType === 'Light'
+  ).length;
+  const mediumCount = Math.max(0, todayTasks.length - highCount - lowCount);
 
   // Currently running or paused focus task (visible prominently on Dashboard regardless of date or Top 3 rank)
   const activeFocusTask = tasks.find((t) => !t.isBacklog && t.status === 'inProgress');

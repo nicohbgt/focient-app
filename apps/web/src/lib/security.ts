@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { NextResponse } from 'next/server';
 
 interface RateLimitBucket {
@@ -114,6 +115,45 @@ export function sanitizeInternalPath(value: unknown, fallback = '/dashboard'): s
   return isSafeInternalPath(value) ? value.trim() : fallback;
 }
 
+function isPrivateIpv4(ip: string): boolean {
+  const parts = ip.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true; // link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+  if (a === 192 && b === 168) return true; // RFC1918
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmark
+  if (a >= 224) return true; // multicast / reserved
+  return false;
+}
+
+function isPrivateIpv6(ip: string): boolean {
+  const lower = ip.toLowerCase();
+  if (lower === '::' || lower === '::1' || lower === '0:0:0:0:0:0:0:1' || lower === '0:0:0:0:0:0:0:0') {
+    return true;
+  }
+  // IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1)
+  if (lower.startsWith('::ffff:')) {
+    const mapped = lower.slice('::ffff:'.length);
+    if (net.isIPv4(mapped)) {
+      return isPrivateIpv4(mapped);
+    }
+    // Hex-encoded IPv4-mapped form like ::ffff:a9fe:a9fe -> block conservatively
+    return true;
+  }
+  // Unique Local Addresses fc00::/7 (fc.. / fd..)
+  if (/^f[cd][0-9a-f]{2}:/.test(lower)) return true;
+  // Link-Local fe80::/10 (fe80..febf)
+  if (/^fe[89ab][0-9a-f]:/.test(lower)) return true;
+  // Multicast ff00::/8
+  if (/^ff[0-9a-f]{2}:/.test(lower)) return true;
+  return false;
+}
+
 /**
  * Validates that a Web Push subscription endpoint is a public HTTPS URL (mitigates SSRF).
  */
@@ -122,21 +162,36 @@ export function isSafePushEndpoint(endpoint: unknown): endpoint is string {
   try {
     const parsed = new URL(endpoint);
     if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) return false;
+    const rawHost = parsed.hostname.toLowerCase().trim();
+    const host =
+      rawHost.startsWith('[') && rawHost.endsWith(']')
+        ? rawHost.slice(1, -1)
+        : rawHost;
+
+    if (!host) return false;
     if (
       host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '::1' ||
-      host === '0.0.0.0' ||
-      host.startsWith('10.') ||
-      host.startsWith('192.168.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-      host.startsWith('169.254.') ||
+      host.endsWith('.localhost') ||
       host.endsWith('.local') ||
       host.endsWith('.internal')
     ) {
       return false;
     }
+
+    const ipVersion = net.isIP(host);
+    if (ipVersion === 4) {
+      return !isPrivateIpv4(host);
+    }
+    if (ipVersion === 6) {
+      return !isPrivateIpv6(host);
+    }
+
+    // Reject numeric-only obfuscated IPv4 hostnames (e.g. decimal/hex/octal IPs)
+    if (/^(0x[0-9a-f]+|\d+)$/i.test(host)) {
+      return false;
+    }
+
     return true;
   } catch {
     return false;
@@ -211,6 +266,11 @@ export function validateOriginForMutation(request: Request): { valid: boolean; r
   const method = request.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
     return { valid: true };
+  }
+
+  const secFetchSite = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    return { valid: false, reason: 'Cross-site mutation rejected by Sec-Fetch-Site policy' };
   }
 
   const origin = request.headers.get('origin');

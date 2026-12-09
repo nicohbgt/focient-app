@@ -32,6 +32,11 @@ import {
   parseTime24ToMinutes,
 } from '../../../../lib/date-utils';
 import { evaluateTaskExecution } from '../../../../lib/execution-analytics';
+import {
+  findScheduleConflictUsingRecurrence,
+  getLinkablePredecessorTasks,
+  resolveLinkedFieldsForSubmit,
+} from '../../../../lib/task-form-utils';
 
 const TASK_DURATION_PRESETS = [10, 15, 30, 45, 50, 60] as const;
 const REST_BUFFER_PRESETS = [5, 10, 15, 30, 45] as const;
@@ -96,6 +101,7 @@ export default function TaskDetailPage({
   const [editDependsOnTaskId, setEditDependsOnTaskId] = useState('');
   const [editIsRecurring, setEditIsRecurring] = useState(false);
   const [editRecurrencePattern, setEditRecurrencePattern] = useState<RecurrencePattern>('daily');
+  const [editRecurrenceDays, setEditRecurrenceDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [editError, setEditError] = useState<string | null>(null);
 
   const configuredRest = restMinutesPerTask || user?.restTimePerTask || 10;
@@ -122,6 +128,7 @@ export default function TaskDetailPage({
     setEditDependsOnTaskId(task.dependsOnTaskId || '');
     setEditIsRecurring(task.isRecurring || false);
     setEditRecurrencePattern(task.recurrencePattern || 'daily');
+    setEditRecurrenceDays(task.recurrenceDays || [1, 2, 3, 4, 5]);
     setActualDurationInput(String(task.actualDurationMinutes ?? task.durationMinutes ?? 30));
   }, [task?.id, configuredRest]);
 
@@ -160,9 +167,7 @@ export default function TaskDetailPage({
         .filter((t) => t.linkedGroupId === task.linkedGroupId)
         .sort((a, b) => (a.linkedOrder ?? 1) - (b.linkedOrder ?? 1))
     : [];
-  const linkableTasks = tasks.filter(
-    (t) => !t.isBacklog && t.status !== 'completed' && t.id !== task.id && t.dependsOnTaskId !== task.id
-  );
+  const linkableTasks = getLinkablePredecessorTasks(tasks, task.id);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,14 +202,31 @@ export default function TaskDetailPage({
         );
         return;
       }
+      const conflict = findScheduleConflictUsingRecurrence(tasks, {
+        dateDisplay: editDate || task.dateDisplay,
+        startHourDisplay: normalized,
+        durationMinutes: effectiveDur,
+        excludeTaskId: task.id,
+      });
+      if (conflict) {
+        setEditError(
+          language === 'id'
+            ? `Jadwal bentrok dengan "${conflict.title}" (${conflict.startHourDisplay}). Silakan pilih waktu lain.`
+            : `Schedule conflict with "${conflict.title}" (${conflict.startHourDisplay}). Please pick another time.`
+        );
+        return;
+      }
       normStart = normalized;
     }
 
     const catObj = categories.find((c) => c.name === editCategory) || categories[0];
-    const pred = editDependsOnTaskId ? tasks.find((t) => t.id === editDependsOnTaskId) : undefined;
-    const hasChild = tasks.some((t) => t.dependsOnTaskId === task.id);
+    const resolvedLinkedFields = resolveLinkedFieldsForSubmit(tasks, {
+      dependsOnTaskId: editDependsOnTaskId,
+      isBacklog: task.isBacklog,
+      currentTask: task,
+    });
 
-    updateTask({
+    const saved = updateTask({
       ...task,
       title: editTitle.trim(),
       categoryName: editCategory || task.categoryName,
@@ -218,12 +240,11 @@ export default function TaskDetailPage({
       restMinutes: editNeedRest ? editRestDuration : 0,
       isRecurring: editIsRecurring,
       recurrencePattern: editIsRecurring ? editRecurrencePattern : undefined,
-      dependsOnTaskId: pred?.id,
-      linkedGroupId: pred ? pred.linkedGroupId || `grp-${pred.id}` : hasChild ? task.linkedGroupId : undefined,
-      linkedGroupTitle: pred ? pred.linkedGroupTitle || pred.title : hasChild ? task.linkedGroupTitle : undefined,
-      linkedOrder: pred ? (pred.linkedOrder || 1) + 1 : hasChild ? task.linkedOrder : undefined,
+      recurrenceDays: editIsRecurring && editRecurrencePattern === 'custom' ? editRecurrenceDays : undefined,
+      ...resolvedLinkedFields,
     });
 
+    if (!saved) return;
     setIsEditing(false);
     setEditError(null);
   };
@@ -503,25 +524,66 @@ export default function TaskDetailPage({
                 />
               </label>
               {editIsRecurring && (
-                <div className="flex items-center gap-1.5 pt-1">
-                  {(['daily', 'weekdays', 'weekly'] as RecurrencePattern[]).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setEditRecurrencePattern(p)}
-                      className={`px-2.5 py-1 rounded-lg border font-semibold ${
-                        editRecurrencePattern === p
-                          ? 'border-purple-600 bg-purple-600 text-white'
-                          : 'border-slate-200 bg-white text-slate-700'
-                      }`}
-                    >
-                      {p === 'daily'
-                        ? language === 'id' ? 'Harian' : 'Daily'
-                        : p === 'weekdays'
-                        ? language === 'id' ? 'Hari Kerja' : 'Weekdays'
-                        : language === 'id' ? 'Mingguan' : 'Weekly'}
-                    </button>
-                  ))}
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['daily', 'weekdays', 'weekly', 'custom'] as RecurrencePattern[]).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setEditRecurrencePattern(p)}
+                        className={`px-2.5 py-1 rounded-lg border font-semibold ${
+                          editRecurrencePattern === p
+                            ? 'border-purple-600 bg-purple-600 text-white'
+                            : 'border-slate-200 bg-white text-slate-700'
+                        }`}
+                      >
+                        {p === 'daily'
+                          ? language === 'id' ? 'Harian' : 'Daily'
+                          : p === 'weekdays'
+                          ? language === 'id' ? 'Hari Kerja' : 'Weekdays'
+                          : p === 'weekly'
+                          ? language === 'id' ? 'Mingguan' : 'Weekly'
+                          : language === 'id' ? 'Hari Pilihan' : 'Custom'}
+                      </button>
+                    ))}
+                  </div>
+                  {editRecurrencePattern === 'custom' && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { d: 1, label: language === 'id' ? 'Sen' : 'Mon' },
+                        { d: 2, label: language === 'id' ? 'Sel' : 'Tue' },
+                        { d: 3, label: language === 'id' ? 'Rab' : 'Wed' },
+                        { d: 4, label: language === 'id' ? 'Kam' : 'Thu' },
+                        { d: 5, label: language === 'id' ? 'Jum' : 'Fri' },
+                        { d: 6, label: language === 'id' ? 'Sab' : 'Sat' },
+                        { d: 0, label: language === 'id' ? 'Min' : 'Sun' },
+                      ].map((item) => {
+                        const active = editRecurrenceDays.includes(item.d);
+                        return (
+                          <button
+                            key={item.d}
+                            type="button"
+                            onClick={() =>
+                              setEditRecurrenceDays((prev) =>
+                                prev.includes(item.d)
+                                  ? prev.length > 1
+                                    ? prev.filter((x) => x !== item.d)
+                                    : prev
+                                  : [...prev, item.d]
+                              )
+                            }
+                            className={`px-2 py-1 rounded-lg border text-[11px] font-bold ${
+                              active
+                                ? 'border-purple-600 bg-purple-50 text-purple-700'
+                                : 'border-slate-200 bg-white text-slate-600'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -746,7 +808,7 @@ export default function TaskDetailPage({
               </div>
             )}
 
-            {linkedChainMembers.length > 0 && (
+            {linkedChainMembers.length > 1 && (
               <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2 text-xs">
                 <span className="font-bold text-blue-900 block">
                   {language === 'id' ? 'Rangkaian Tugas Berkaitan' : 'Linked Task Sequence'} ({linkedChainMembers.length})

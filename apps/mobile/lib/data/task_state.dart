@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/capacity_calculator.dart';
 
 enum TaskStatusEnum { todo, inProgress, needsAdjustment, completed }
 enum TaskPriorityEnum { top3, normal, low }
@@ -23,8 +24,24 @@ class MobileTask {
   final bool isBacklog;
   final bool needRestAfter;
   final bool isRecurring;
-  final String recurrencePattern; // 'daily', 'weekdays', 'weekly'
-  final List<int> recurrenceDays; // 1 = Mon, ..., 7 = Sun (or 0..6)
+  final String recurrencePattern; // 'daily', 'weekdays', 'weekly', 'custom'
+  final List<int> recurrenceDays; // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  // Execution & Plan-vs-Actual tracking (parity with Prisma & Web)
+  final String? plannedDateDisplay;
+  final String? plannedStartHourDisplay;
+  final int? plannedDurationMinutes;
+  final DateTime? startedAt;
+  final DateTime? completedAt;
+  final int? actualDurationMinutes;
+  final int accumulatedFocusSeconds;
+  final bool isFocusPaused;
+  final int rescheduleCount;
+  final DateTime? lastRescheduledAt;
+  // Linked task sequence metadata
+  final String? linkedGroupId;
+  final String? linkedGroupTitle;
+  final String? dependsOnTaskId;
+  final int? linkedOrder;
 
   MobileTask({
     required this.id,
@@ -37,16 +54,30 @@ class MobileTask {
     this.scheduledStart,
     this.categoryName = 'Strategic',
     this.categoryColor = const Color(0xFF7C3AED),
-    this.restMinutes = 20,
+    this.restMinutes = 10,
     String? dateDisplay,
-    this.startHourDisplay = '10:00',
-    this.focusType = 'Deep Focus',
+    this.startHourDisplay = '09:00',
+    this.focusType = 'Medium',
     this.isBacklog = false,
     this.needRestAfter = true,
     this.isRecurring = false,
     this.recurrencePattern = 'daily',
     this.recurrenceDays = const [1, 2, 3, 4, 5],
-  }) : dateDisplay = dateDisplay ?? DateTime.now().toIso8601String().split('T')[0];
+    this.plannedDateDisplay,
+    this.plannedStartHourDisplay,
+    this.plannedDurationMinutes,
+    this.startedAt,
+    this.completedAt,
+    this.actualDurationMinutes,
+    this.accumulatedFocusSeconds = 0,
+    this.isFocusPaused = false,
+    this.rescheduleCount = 0,
+    this.lastRescheduledAt,
+    this.linkedGroupId,
+    this.linkedGroupTitle,
+    this.dependsOnTaskId,
+    this.linkedOrder,
+  }) : dateDisplay = dateDisplay ?? DailyCapacityCalculator.formatLocalIsoDate(DateTime.now());
 
   bool get isCompleted => status == TaskStatusEnum.completed;
 
@@ -69,6 +100,25 @@ class MobileTask {
     bool? isRecurring,
     String? recurrencePattern,
     List<int>? recurrenceDays,
+    String? plannedDateDisplay,
+    String? plannedStartHourDisplay,
+    int? plannedDurationMinutes,
+    DateTime? startedAt,
+    bool clearStartedAt = false,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
+    int? actualDurationMinutes,
+    bool clearActualDurationMinutes = false,
+    int? accumulatedFocusSeconds,
+    bool? isFocusPaused,
+    int? rescheduleCount,
+    DateTime? lastRescheduledAt,
+    String? linkedGroupId,
+    String? linkedGroupTitle,
+    String? dependsOnTaskId,
+    int? linkedOrder,
+    bool clearLinkedGroup = false,
+    bool clearDependsOnTaskId = false,
   }) {
     return MobileTask(
       id: id,
@@ -90,6 +140,22 @@ class MobileTask {
       isRecurring: isRecurring ?? this.isRecurring,
       recurrencePattern: recurrencePattern ?? this.recurrencePattern,
       recurrenceDays: recurrenceDays ?? this.recurrenceDays,
+      plannedDateDisplay: plannedDateDisplay ?? this.plannedDateDisplay,
+      plannedStartHourDisplay: plannedStartHourDisplay ?? this.plannedStartHourDisplay,
+      plannedDurationMinutes: plannedDurationMinutes ?? this.plannedDurationMinutes,
+      startedAt: clearStartedAt ? null : (startedAt ?? this.startedAt),
+      completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+      actualDurationMinutes: clearActualDurationMinutes
+          ? null
+          : (actualDurationMinutes ?? this.actualDurationMinutes),
+      accumulatedFocusSeconds: accumulatedFocusSeconds ?? this.accumulatedFocusSeconds,
+      isFocusPaused: isFocusPaused ?? this.isFocusPaused,
+      rescheduleCount: rescheduleCount ?? this.rescheduleCount,
+      lastRescheduledAt: lastRescheduledAt ?? this.lastRescheduledAt,
+      linkedGroupId: clearLinkedGroup ? null : (linkedGroupId ?? this.linkedGroupId),
+      linkedGroupTitle: clearLinkedGroup ? null : (linkedGroupTitle ?? this.linkedGroupTitle),
+      dependsOnTaskId: clearDependsOnTaskId ? null : (dependsOnTaskId ?? this.dependsOnTaskId),
+      linkedOrder: clearLinkedGroup ? null : (linkedOrder ?? this.linkedOrder),
     );
   }
 }
@@ -107,15 +173,18 @@ class TaskState extends ChangeNotifier {
   List<MobileTask> get top3Tasks =>
       _tasks.where((t) => !t.isCompleted && t.priority == TaskPriorityEnum.top3).take(3).toList();
 
-  int get allocatedMinutes =>
-      _tasks.where((t) => !t.isCompleted).fold(0, (sum, t) => sum + t.durationMinutes);
+  DailyCapacityMetrics get capacityMetrics => DailyCapacityCalculator.calculate(
+        dayTasks: _tasks,
+        fallbackCapacityMinutes: _dailyCapacityMinutes,
+      );
+
+  int get allocatedMinutes => capacityMetrics.activeCategoryMinutes;
 
   int get dailyCapacityMinutes => _dailyCapacityMinutes;
 
-  int get capacityPercentage =>
-      ((allocatedMinutes / _dailyCapacityMinutes.clamp(1, 1440)) * 100).round();
+  int get capacityPercentage => capacityMetrics.effectivePercentage;
 
-  bool get isOverloaded => capacityPercentage > 90;
+  bool get isOverloaded => capacityMetrics.isOverCapacity || capacityPercentage > 95;
 
   void addTask(MobileTask task) {
     _tasks.add(task);
@@ -132,6 +201,9 @@ class TaskState extends ChangeNotifier {
     if (index != -1) {
       _tasks[index] = _tasks[index].copyWith(
         status: isCompleted ? TaskStatusEnum.completed : TaskStatusEnum.todo,
+        completedAt: isCompleted ? DateTime.now() : null,
+        clearCompletedAt: !isCompleted,
+        isFocusPaused: false,
       );
       if (repository != null) {
         try {

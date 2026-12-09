@@ -18,7 +18,7 @@
     "db:push": "dotenv -e ../../.env -e .env -- prisma db push",
     "db:reset": "dotenv -e ../../.env -e .env -- prisma migrate reset --force",
     "db:studio": "dotenv -e ../../.env -e .env -- prisma studio",
-    "db:seed": "node --loader ts-node/esm seeds/seed.ts"
+    "db:seed": "tsx seeds/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.12.0"

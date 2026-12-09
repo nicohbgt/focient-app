@@ -232,6 +232,16 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
   const workloadPercent =
     typeof effectivePercentage === 'number' ? Math.max(0, effectivePercentage) : computedPercent;
   const isOvertime = workloadPercent > 100 || overtimeMinutes > 0;
+  const capacityDotColor =
+    workloadPercent === 0
+      ? '#94A3B8'
+      : isOvertime
+      ? '#B45309'
+      : workloadPercent > 80
+      ? '#D97706'
+      : workloadPercent >= 50
+      ? '#3B82F6'
+      : '#14B8A6';
 
   return (
     <aside
@@ -369,16 +379,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                     width: '7px',
                     height: '7px',
                     borderRadius: '50%',
-                    backgroundColor:
-                      workloadPercent === 0
-                        ? '#94A3B8'
-                        : workloadPercent > 100
-                        ? '#B45309'
-                        : workloadPercent > 80
-                        ? '#D97706'
-                        : workloadPercent >= 50
-                        ? '#3B82F6'
-                        : '#14B8A6',
+                    backgroundColor: capacityDotColor,
                   }}
                 />
                 <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--color-text-muted, #64748B)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -401,16 +402,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                 style={{
                   width: `${Math.min(100, workloadPercent)}%`,
                   height: '100%',
-                  backgroundColor:
-                    workloadPercent === 0
-                      ? '#94A3B8'
-                      : isOvertime
-                      ? '#B45309'
-                      : workloadPercent > 80
-                      ? '#D97706'
-                      : workloadPercent >= 50
-                      ? '#3B82F6'
-                      : '#14B8A6',
+                  backgroundColor: capacityDotColor,
                   borderRadius: '3px',
                   transition: 'width 250ms ease',
                 }}
@@ -448,7 +440,7 @@ export const SideNavBar: React.FC<SideNavBarProps> = ({
                 width: '7px',
                 height: '7px',
                 borderRadius: '50%',
-                backgroundColor: workloadPercent > 90 ? '#D97706' : workloadPercent > 75 ? '#3B82F6' : '#14B8A6',
+                backgroundColor: capacityDotColor,
               }}
             />
             <span className="focient-tnum" style={{ fontSize: '10px', fontWeight: 700, color: 'var(--color-text-main, #0F172A)' }}>

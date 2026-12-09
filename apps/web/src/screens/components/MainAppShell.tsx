@@ -337,7 +337,15 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         {/* -------------------------------------------------------------
             4. MAIN VIEWPORT CONTENT (Fluid & Responsive)
             ------------------------------------------------------------- */}
-        <main className={`flex-1 min-w-0 p-3 sm:p-5 md:p-6 lg:p-8 max-w-7xl w-full mx-auto ${isForcedMobile ? 'pb-24' : 'pb-24 md:pb-8'}`}>
+        <main
+          className={`flex-1 min-w-0 p-3 sm:p-5 md:p-6 lg:p-8 max-w-7xl w-full mx-auto ${
+            hasActiveFocusTask
+              ? 'pb-40 md:pb-24'
+              : isForcedMobile
+                ? 'pb-24'
+                : 'pb-24 md:pb-8'
+          }`}
+        >
           {children}
         </main>
       </div>
@@ -351,6 +359,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
         <button
           type="button"
           onClick={() => openAddTaskModal()}
+          style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
           className={`fixed right-4 ${
             hasActiveFocusTask ? 'bottom-[152px]' : 'bottom-[84px]'
           } z-40 w-14 h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex md:hidden items-center justify-center shadow-lg shadow-blue-600/25 transition-all focus-visible:outline-2 focus-visible:outline-blue-400 ${

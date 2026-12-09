@@ -28,24 +28,30 @@ class FocientDailyCapacityMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final total = max(1, totalCapacityMinutes);
+    final percentage = ((allocatedMinutes / total) * 100).round();
     final ratio = (allocatedMinutes / total).clamp(0.0, 1.0);
-    final percentage = (ratio * 100).round();
 
     Color fillColor;
     String statusLabel;
 
-    if (percentage < 50) {
+    if (allocatedMinutes <= 0) {
+      fillColor = isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8);
+      statusLabel = 'Kosong';
+    } else if (percentage < 50) {
       fillColor = isDark ? FocientColorDarkTokens.secondaryTrackBase : FocientColorTokens.secondaryTrackBase;
       statusLabel = 'Ringan';
-    } else if (percentage <= 75) {
+    } else if (percentage <= 80) {
       fillColor = isDark ? FocientColorDarkTokens.secondaryActionBase : FocientColorTokens.secondaryActionBase;
       statusLabel = 'Optimal';
-    } else if (percentage <= 90) {
+    } else if (percentage <= 95) {
       fillColor = isDark ? FocientColorDarkTokens.warningActionBase : FocientColorTokens.warningActionBase;
       statusLabel = 'Mendekati Kapasitas';
-    } else {
+    } else if (percentage <= 100) {
       fillColor = isDark ? FocientColorDarkTokens.warningActionBase : FocientColorTokens.warningActionBase;
       statusLabel = 'Kapasitas Penuh';
+    } else {
+      fillColor = isDark ? FocientColorDarkTokens.warningActionBase : FocientColorTokens.warningActionBase;
+      statusLabel = 'Melebihi Kapasitas';
       WidgetsBinding.instance.addPostFrameCallback((_) {
         onOverloadDetected?.call(allocatedMinutes, totalCapacityMinutes);
       });

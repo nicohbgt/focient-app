@@ -35,10 +35,10 @@ export interface FcmDeliveryStatus {
  * - Guilt-free, empathetic tone (zero accusatory language)
  */
 export class NotificationService {
-  private static dbConnectionFailed = false;
+  private static dbRetryAfterMs = 0;
 
   private isDbAvailable(): boolean {
-    return !!process.env.DATABASE_URL && !NotificationService.dbConnectionFailed;
+    return !!process.env.DATABASE_URL && Date.now() >= NotificationService.dbRetryAfterMs;
   }
 
   private handleDbError(err: unknown) {
@@ -49,7 +49,7 @@ export class NotificationService {
       errorMsg.includes('ECONNREFUSED') ||
       errorMsg.includes('timed out')
     ) {
-      NotificationService.dbConnectionFailed = true;
+      NotificationService.dbRetryAfterMs = Date.now() + 30_000;
     }
   }
 
@@ -198,6 +198,7 @@ export class NotificationService {
           pushNotifications: pref.pushNotifications,
           quietHoursStart: pref.quietHoursStart,
           quietHoursEnd: pref.quietHoursEnd,
+          quietHourEnabled: pref.quietHourEnabled,
           createdAt: pref.createdAt.toISOString(),
           updatedAt: pref.updatedAt.toISOString(),
         };
@@ -218,6 +219,7 @@ export class NotificationService {
       pushNotifications: true,
       quietHoursStart: null,
       quietHoursEnd: null,
+      quietHourEnabled: true,
     };
     this.memoryPreferences.set(userId, defaults);
     return defaults;
@@ -252,6 +254,7 @@ export class NotificationService {
           pushNotifications: updated.pushNotifications,
           quietHoursStart: updated.quietHoursStart,
           quietHoursEnd: updated.quietHoursEnd,
+          quietHourEnabled: updated.quietHourEnabled,
           createdAt: updated.createdAt.toISOString(),
           updatedAt: updated.updatedAt.toISOString(),
         };
@@ -313,7 +316,10 @@ export class NotificationService {
     }
 
     // 3. Check Quiet Hours
-    if (this.isInQuietHours(preferences.quietHoursStart, preferences.quietHoursEnd)) {
+    if (
+      preferences.quietHourEnabled !== false &&
+      this.isInQuietHours(preferences.quietHoursStart, preferences.quietHoursEnd)
+    ) {
       logger.info(`Current time falls within quiet hours (${preferences.quietHoursStart} - ${preferences.quietHoursEnd}). Suppressing non-critical push.`);
       return { success: true, deliveredCount: 0, deliveredAt: new Date().toISOString() };
     }

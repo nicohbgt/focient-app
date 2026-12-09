@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma, ensureDatabaseSchema, type User } from '@focient/database';
-import { validateOriginForMutation } from '../../../../lib/security';
+import { clampString, validateOriginForMutation } from '../../../../lib/security';
+import { isValidTime24 } from '../../../../lib/date-utils';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -63,32 +64,75 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const {
-      job,
-      roleArchetype = job || 'General',
-      occupancy = job || roleArchetype || 'General',
-      workHoursLimit = 8.0,
-      startWorkTime = '09:00',
-      endWorkTime = '17:00',
-      selectedCategories = [
-        'Deep Focus & Core Work',
-        'Team Communication & Sync',
-        'Administrative & Daily Planning',
-        'Personal Errands & Recovery',
-      ],
-      workingRhythm = 'Early Bird',
-      schedulingStyle = 'Structured',
-      restTimePerTask = 10,
-      restTimeMinutesPerTask = restTimePerTask ?? 10,
-      quietHourStart = '',
-      quietHourEnd = '',
-      quietHourEnabled = true,
-    } = body;
+    const rawJob = clampString(body?.job, 64);
+    const roleArchetype = clampString(body?.roleArchetype, 64) || rawJob || 'General';
+    const occupancy = clampString(body?.occupancy, 64) || rawJob || roleArchetype || 'General';
 
-    const dailyCapacityMinutes = Math.round(Number(workHoursLimit) * 60);
+    const parsedWorkHours = Number(body?.workHoursLimit ?? 8.0);
+    const workHoursLimit = Number.isFinite(parsedWorkHours)
+      ? Math.min(16, Math.max(1, parsedWorkHours))
+      : 8.0;
+
+    const startWorkTime =
+      typeof body?.startWorkTime === 'string' && isValidTime24(body.startWorkTime.trim())
+        ? body.startWorkTime.trim()
+        : '09:00';
+    const endWorkTime =
+      typeof body?.endWorkTime === 'string' && isValidTime24(body.endWorkTime.trim())
+        ? body.endWorkTime.trim()
+        : '17:00';
+
+    const rawCategories = Array.isArray(body?.selectedCategories)
+      ? body.selectedCategories.slice(0, 20)
+      : [
+          'Deep Focus & Core Work',
+          'Team Communication & Sync',
+          'Administrative & Daily Planning',
+          'Personal Errands & Recovery',
+        ];
+    const selectedCategories = rawCategories as SelectedCategoryInput[];
+
+    const allowedRhythms = new Set(['Early Bird', 'Steady Pacer', 'Night Owl']);
+    const workingRhythm =
+      typeof body?.workingRhythm === 'string' && allowedRhythms.has(body.workingRhythm)
+        ? body.workingRhythm
+        : 'Early Bird';
+
+    const allowedStyles = new Set(['Structured', 'Flexible']);
+    const schedulingStyle =
+      typeof body?.schedulingStyle === 'string' && allowedStyles.has(body.schedulingStyle)
+        ? body.schedulingStyle
+        : 'Structured';
+
+    const rawRest = body?.restTimeMinutesPerTask ?? body?.restTimePerTask ?? 10;
+    const restTimeMinutesPerTask = Number.isFinite(Number(rawRest))
+      ? Math.min(60, Math.max(0, Math.round(Number(rawRest))))
+      : 10;
+
+    const quietHourStart =
+      typeof body?.quietHourStart === 'string' && isValidTime24(body.quietHourStart.trim())
+        ? body.quietHourStart.trim()
+        : '';
+    const quietHourEnd =
+      typeof body?.quietHourEnd === 'string' && isValidTime24(body.quietHourEnd.trim())
+        ? body.quietHourEnd.trim()
+        : '';
+    const quietHourEnabled =
+      typeof body?.quietHourEnabled === 'boolean' ? body.quietHourEnabled : true;
+
+    const dailyCapacityMinutes = Math.round(workHoursLimit * 60);
 
     // 1. Update user profile in PostgreSQL database
     let updatedDbUser: User | null = null;
+    let persistedDbCategories: Array<{
+      id: string;
+      name: string;
+      colorHex: string;
+      focusType: string;
+      scheduleWindow: CategoryScheduleWindowValue;
+      isDefault: boolean;
+    }> | null = null;
+
     if (isDbAvailable()) {
       try {
         await ensureDatabaseSchema();
@@ -100,21 +144,21 @@ export async function POST(request: Request) {
               occupancy,
               workingRhythm,
               schedulingStyle,
-              workHoursLimit: Number(workHoursLimit),
+              workHoursLimit,
               startWorkTime,
               endWorkTime,
               workHourStart: startWorkTime,
               workHourEnd: endWorkTime,
               dailyCapacityMinutes,
-              restTimePerTask: Number(restTimeMinutesPerTask),
+              restTimePerTask: restTimeMinutesPerTask,
               isOnboardingCompleted: true,
             },
           }),
           10000
         );
 
-        // 2. Persist initial user categories scoped strictly to user.id in batch (avoids N+1 queries)
-        if (Array.isArray(selectedCategories) && selectedCategories.length > 0) {
+        // 2. Persist initial user categories scoped strictly to user.id in batch
+        if (selectedCategories.length > 0) {
           const existingCats = await withDbTimeout(
             prisma.category.findMany({
               where: { userId: user.id },
@@ -123,18 +167,20 @@ export async function POST(request: Request) {
             10000
           );
           const existingNames = new Set(existingCats.map((c) => c.name));
-          const toInsert = (selectedCategories as SelectedCategoryInput[])
+          const toInsert = selectedCategories
             .map((item) => {
-              const catName = typeof item === 'string' ? item : item.name;
+              const catName = clampString(typeof item === 'string' ? item : item?.name, 64) || '';
               const scheduleWindow =
                 typeof item === 'object' &&
                 (item.scheduleWindow === 'active_hours' || item.scheduleWindow === 'outside_active_hours')
                   ? item.scheduleWindow
                   : resolveCategoryScheduleWindowByName(catName);
+              const rawHex = resolveCategoryColorHex(item, catName);
+              const colorToken = /^#[0-9a-fA-F]{6}$/.test(rawHex) ? rawHex : '#059669';
               return {
                 userId: user.id,
                 name: catName,
-                colorToken: resolveCategoryColorHex(item, catName),
+                colorToken,
                 scheduleWindow,
                 isDefault:
                   typeof item === 'object' && item.isDefault !== undefined ? item.isDefault : true,
@@ -150,7 +196,47 @@ export async function POST(request: Request) {
           }
         }
 
-        // 3. Upsert user capacity for today
+        const allDbCats = await withDbTimeout(
+          prisma.category.findMany({
+            where: { userId: user.id },
+            orderBy: { createdAt: 'asc' },
+          }),
+          10000
+        );
+        persistedDbCategories = allDbCats.map((c) => ({
+          id: c.id,
+          name: c.name,
+          colorHex: c.colorToken,
+          focusType: resolveCategoryFocusTypeByName(c.name),
+          scheduleWindow:
+            c.scheduleWindow === 'outside_active_hours' ? 'outside_active_hours' : 'active_hours',
+          isDefault: c.isDefault,
+        }));
+
+        // 3. Persist Quiet Hours in NotificationPreference
+        await withDbTimeout(
+          prisma.notificationPreference.upsert({
+            where: { userId: user.id },
+            update: {
+              ...(quietHourStart ? { quietHoursStart: quietHourStart } : {}),
+              ...(quietHourEnd ? { quietHoursEnd: quietHourEnd } : {}),
+              quietHourEnabled,
+            },
+            create: {
+              userId: user.id,
+              focusReminders: true,
+              capacityAlerts: true,
+              rippleSuggestions: true,
+              dailySummary: true,
+              quietHoursStart: quietHourStart || '22:00',
+              quietHoursEnd: quietHourEnd || '07:00',
+              quietHourEnabled,
+            },
+          }),
+          10000
+        );
+
+        // 4. Upsert user capacity for today
         const today = new Date().toISOString().split('T')[0];
         await withDbTimeout(
           prisma.workloadDaily.upsert({
@@ -174,6 +260,16 @@ export async function POST(request: Request) {
         );
       } catch (dbErr) {
         handleDbError(dbErr);
+        if (process.env.NODE_ENV === 'production') {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'ServiceUnavailable',
+              message: 'Gagal menyimpan konfigurasi onboarding ke database. Silakan coba lagi.',
+            },
+            { status: 503 }
+          );
+        }
       }
     }
 
@@ -221,7 +317,7 @@ export async function POST(request: Request) {
       saveCategoriesToLocalDb(user.id, catObjects);
     }
 
-    const savedCategories = getCategoriesFromLocalDb(user.id);
+    const savedCategories = persistedDbCategories ?? getCategoriesFromLocalDb(user.id);
     const sessionUserMeta = user as Partial<User>;
 
     const updatedUser = {

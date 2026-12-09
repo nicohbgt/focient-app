@@ -1,11 +1,11 @@
 import { prisma, type PrismaClient } from '@focient/database';
 
 export const STANDARD_CATEGORIES = [
-  { name: 'Pekerjaan Inti', colorToken: 'blue', isDefault: true },
-  { name: 'Fokus Inti', colorToken: 'purple', isDefault: true },
-  { name: 'Pengembangan', colorToken: 'teal', isDefault: true },
-  { name: 'Refleksi', colorToken: 'green', isDefault: true },
-  { name: 'Manajemen Pribadi', colorToken: 'amber', isDefault: true },
+  { name: 'Pekerjaan Inti', colorToken: 'blue', scheduleWindow: 'active_hours' as const, isDefault: true },
+  { name: 'Fokus Inti', colorToken: 'purple', scheduleWindow: 'active_hours' as const, isDefault: true },
+  { name: 'Pengembangan', colorToken: 'teal', scheduleWindow: 'active_hours' as const, isDefault: true },
+  { name: 'Refleksi', colorToken: 'green', scheduleWindow: 'active_hours' as const, isDefault: true },
+  { name: 'Manajemen Pribadi', colorToken: 'amber', scheduleWindow: 'outside_active_hours' as const, isDefault: true },
 ] as const;
 
 export interface CategoryDto {
@@ -13,6 +13,7 @@ export interface CategoryDto {
   userId: string;
   name: string;
   colorToken: string;
+  scheduleWindow: 'active_hours' | 'outside_active_hours';
   isDefault: boolean;
   createdAt: string;
 }
@@ -32,6 +33,7 @@ export class CategoryService {
           userId,
           name: std.name,
           colorToken: std.colorToken,
+          scheduleWindow: std.scheduleWindow,
           isDefault: std.isDefault,
         })),
       });
@@ -47,6 +49,7 @@ export class CategoryService {
       userId: c.userId,
       name: c.name,
       colorToken: c.colorToken,
+      scheduleWindow: c.scheduleWindow === 'outside_active_hours' ? 'outside_active_hours' : 'active_hours',
       isDefault: c.isDefault,
       createdAt: c.createdAt.toISOString(),
     }));
@@ -54,13 +57,14 @@ export class CategoryService {
 
   async createCategory(
     userId: string,
-    input: { name: string; colorToken?: string; isDefault?: boolean }
+    input: { name: string; colorToken?: string; scheduleWindow?: 'active_hours' | 'outside_active_hours'; isDefault?: boolean }
   ): Promise<CategoryDto> {
     const category = await this.db.category.create({
       data: {
         userId,
         name: input.name,
         colorToken: input.colorToken ?? 'blue',
+        scheduleWindow: input.scheduleWindow === 'outside_active_hours' ? 'outside_active_hours' : 'active_hours',
         isDefault: input.isDefault ?? false,
       },
     });
@@ -70,6 +74,7 @@ export class CategoryService {
       userId: category.userId,
       name: category.name,
       colorToken: category.colorToken,
+      scheduleWindow: category.scheduleWindow === 'outside_active_hours' ? 'outside_active_hours' : 'active_hours',
       isDefault: category.isDefault,
       createdAt: category.createdAt.toISOString(),
     };

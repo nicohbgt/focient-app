@@ -42,8 +42,8 @@ export class AuthService {
       throw new ConflictError('Email sudah terdaftar. Silakan login ke akun Anda.');
     }
 
-    // 2. Generate secure 6-digit OTP and persist hashed record
-    const code = crypto.randomInt(100000, 999999).toString();
+    // 2. Generate secure 6-digit OTP and persist hashed record (upper bound exclusive: 100000..999999)
+    const code = crypto.randomInt(100000, 1000000).toString();
     const expiresInSeconds = 600; // 10 minutes
 
     await otpRepository.saveOtp(email, 'REGISTRATION', code, expiresInSeconds);
@@ -279,12 +279,10 @@ export class AuthService {
     });
 
     if (!user) {
-      const salt = await bcrypt.genSalt(10);
-      const passwordHash = await bcrypt.hash(`oauth_google_${Date.now()}`, salt);
       user = await prisma.user.create({
         data: {
           email,
-          passwordHash,
+          passwordHash: 'GOOGLE_OAUTH_ACCOUNT',
           name,
           roleArchetype: 'Knowledge Worker',
           workHoursLimit: 8.0,
@@ -397,11 +395,11 @@ export class AuthService {
    */
   async createGuestSession(): Promise<AuthResponseDto> {
     const timestamp = Date.now();
-    const randomSuffix = Math.random().toString(36).substring(2, 8);
+    const randomSuffix = crypto.randomBytes(6).toString('hex');
     const guestEmail = `guest_${timestamp}_${randomSuffix}@demo.focient.local`;
 
     const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(`guest_pwd_${randomSuffix}`, salt);
+    const passwordHash = await bcrypt.hash(`guest_pwd_${crypto.randomBytes(12).toString('hex')}`, salt);
 
     const user = await prisma.user.create({
       data: {

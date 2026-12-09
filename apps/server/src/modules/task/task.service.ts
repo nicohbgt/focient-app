@@ -51,6 +51,9 @@ export interface CreateTaskInput {
   linkedGroupTitle?: string | null;
   dependsOnTaskId?: string | null;
   linkedOrder?: number | null;
+  isRecurring?: boolean;
+  recurrencePattern?: string | null;
+  recurrenceDays?: string | number[] | null;
 }
 
 export interface UpdateTaskInput extends Partial<CreateTaskInput> {
@@ -109,6 +112,9 @@ export interface FormattableTask {
   categoryColor?: string | null;
   dateDisplay?: string | null;
   startHourDisplay?: string | null;
+  isRecurring?: boolean | null;
+  recurrencePattern?: string | null;
+  recurrenceDays?: string | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -162,18 +168,29 @@ export function formatTask(task: FormattableTask): TaskResponseDto {
     categoryColor: task.categoryColor ?? '#7C3AED',
     dateDisplay:
       task.dateDisplay ??
-      (task.targetDate ? task.targetDate.toISOString().split('T')[0] : 'October, 3rd 2026'),
+      (task.targetDate ? task.targetDate.toISOString().split('T')[0] : ''),
     startHourDisplay:
-      task.startHourDisplay ?? (start ? start.toISOString().substring(11, 16) : '11:40'),
+      task.startHourDisplay ?? (start ? start.toISOString().substring(11, 16) : ''),
+    isRecurring: task.isRecurring ?? false,
+    recurrencePattern: task.recurrencePattern ?? null,
+    recurrenceDays: task.recurrenceDays ?? null,
     createdAt: task.createdAt ? task.createdAt.toISOString() : new Date().toISOString(),
     updatedAt: task.updatedAt ? task.updatedAt.toISOString() : new Date().toISOString(),
   };
 }
 
+function serializeRecurrenceDays(days: string | number[] | null | undefined): string | null {
+  if (days === null || days === undefined) return null;
+  if (typeof days === 'string') return days;
+  return JSON.stringify(days);
+}
+
 type TaskDbClient = Pick<
   PrismaClient,
   'task' | 'user' | 'scheduleBlock' | 'workloadDaily' | 'activityLog'
->;
+> & {
+  category?: Pick<PrismaClient['category'], 'findFirst'>;
+};
 
 export class TaskService {
   constructor(private readonly db: TaskDbClient = prisma) {}
@@ -228,7 +245,58 @@ export class TaskService {
     return formatTask(task);
   }
 
+  private async validateTaskReferences(
+    userId: string,
+    opts: { categoryId?: string | null; dependsOnTaskId?: string | null; currentTaskId?: string }
+  ): Promise<void> {
+    if (opts.categoryId && this.db.category && typeof this.db.category.findFirst === 'function') {
+      const cat = await this.db.category.findFirst({
+        where: { id: opts.categoryId, userId },
+        select: { id: true },
+      });
+      if (!cat) {
+        throw new ValidationError('Kategori tidak ditemukan atau bukan milik akun ini.');
+      }
+    }
+
+    if (opts.dependsOnTaskId) {
+      if (opts.currentTaskId && opts.dependsOnTaskId === opts.currentTaskId) {
+        throw new ValidationError('Tugas tidak dapat bergantung pada dirinya sendiri.');
+      }
+      if (typeof this.db.task.findFirst === 'function') {
+        let cursorId: string | null = opts.dependsOnTaskId;
+        const visited = new Set<string>(opts.currentTaskId ? [opts.currentTaskId] : []);
+        let hops = 0;
+
+        while (cursorId && hops < 20) {
+          if (visited.has(cursorId)) {
+            throw new ValidationError('Dependensi melingkar terdeteksi pada rantai tugas.');
+          }
+          visited.add(cursorId);
+          const parent: { id: string; dependsOnTaskId?: string | null } | null =
+            await this.db.task.findFirst({
+              where: { id: cursorId, userId },
+              select: { id: true, dependsOnTaskId: true },
+            });
+          if (!parent) {
+            if (hops === 0) {
+              throw new ValidationError('Tugas prasyarat tidak ditemukan atau bukan milik akun ini.');
+            }
+            break;
+          }
+          cursorId = parent.dependsOnTaskId ?? null;
+          hops++;
+        }
+      }
+    }
+  }
+
   async createTask(userId: string, data: CreateTaskInput) {
+    await this.validateTaskReferences(userId, {
+      categoryId: data.categoryId,
+      dependsOnTaskId: data.dependsOnTaskId,
+    });
+
     const user = await this.db.user.findUnique({ where: { id: userId } });
     const capacityMinutes = user?.dailyCapacityMinutes ?? 480;
     const workHourStart = user?.startWorkTime ?? user?.workHourStart ?? '09:00';
@@ -351,6 +419,13 @@ export class TaskService {
         linkedGroupTitle: data.linkedGroupTitle ?? null,
         dependsOnTaskId: data.dependsOnTaskId ?? null,
         linkedOrder: data.linkedOrder ?? null,
+        ...(data.isRecurring !== undefined ? { isRecurring: data.isRecurring } : {}),
+        ...(data.recurrencePattern !== undefined
+          ? { recurrencePattern: data.recurrencePattern }
+          : {}),
+        ...(data.recurrenceDays !== undefined
+          ? { recurrenceDays: serializeRecurrenceDays(data.recurrenceDays) }
+          : {}),
       },
     });
 
@@ -503,6 +578,12 @@ export class TaskService {
       throw new NotFoundError('Tugas tidak ditemukan');
     }
 
+    await this.validateTaskReferences(userId, {
+      categoryId: data.categoryId,
+      dependsOnTaskId: data.dependsOnTaskId,
+      currentTaskId: taskId,
+    });
+
     const isTargetingTop3 =
       data.priority === 'TOP_3' ||
       (data.priority === undefined && existing.priority === TaskPriority.TOP_3);
@@ -519,11 +600,16 @@ export class TaskService {
 
     const isNowCompleted =
       data.status === TaskStatus.COMPLETED && existing.status !== TaskStatus.COMPLETED;
-    const completedAtDate = isNowCompleted
-      ? new Date()
-      : data.status && data.status !== TaskStatus.COMPLETED
-      ? null
-      : undefined;
+    const completedAtDate =
+      data.completedAt !== undefined
+        ? data.completedAt
+          ? new Date(data.completedAt)
+          : null
+        : isNowCompleted
+        ? new Date()
+        : data.status && data.status !== TaskStatus.COMPLETED
+        ? null
+        : undefined;
 
     const scheduleShifted =
       (data.startHourDisplay !== undefined && data.startHourDisplay !== existing.startHourDisplay) ||
@@ -577,15 +663,25 @@ export class TaskService {
         ...(nextRescheduleCount !== undefined ? { rescheduleCount: nextRescheduleCount } : {}),
         ...(scheduleShifted || data.lastRescheduledAt !== undefined
           ? {
-              lastRescheduledAt: data.lastRescheduledAt
-                ? new Date(data.lastRescheduledAt)
-                : new Date(),
+              lastRescheduledAt:
+                data.lastRescheduledAt !== undefined
+                  ? data.lastRescheduledAt
+                    ? new Date(data.lastRescheduledAt)
+                    : null
+                  : new Date(),
             }
           : {}),
         ...(data.linkedGroupId !== undefined ? { linkedGroupId: data.linkedGroupId } : {}),
         ...(data.linkedGroupTitle !== undefined ? { linkedGroupTitle: data.linkedGroupTitle } : {}),
         ...(data.dependsOnTaskId !== undefined ? { dependsOnTaskId: data.dependsOnTaskId } : {}),
         ...(data.linkedOrder !== undefined ? { linkedOrder: data.linkedOrder } : {}),
+        ...(data.isRecurring !== undefined ? { isRecurring: data.isRecurring } : {}),
+        ...(data.recurrencePattern !== undefined
+          ? { recurrencePattern: data.recurrencePattern }
+          : {}),
+        ...(data.recurrenceDays !== undefined
+          ? { recurrenceDays: serializeRecurrenceDays(data.recurrenceDays) }
+          : {}),
         completedAt: completedAtDate,
       },
     });
@@ -616,6 +712,12 @@ export class TaskService {
       throw new NotFoundError('Tugas tidak ditemukan');
     }
 
+    if (typeof this.db.task.updateMany === 'function') {
+      await this.db.task.updateMany({
+        where: { userId, dependsOnTaskId: taskId },
+        data: { dependsOnTaskId: null },
+      });
+    }
     await this.db.scheduleBlock.deleteMany({ where: { taskId, userId } });
     await this.db.task.deleteMany({ where: { id: taskId, userId } });
     return {

@@ -9,9 +9,9 @@ import { XIcon } from '../icons/index.js';
  * Supports guilt-free completion feedback, 1-click Adjust Duration, and 6-second Undo.
  */
 export const GlobalToastHost: React.FC = () => {
-  const { toast, hideToast, language, tasks } = useFocient();
+  const { toast, hideToast, language, tasks, isMobileKeyboardActive } = useFocient();
 
-  if (!toast) return null;
+  if (!toast || isMobileKeyboardActive) return null;
 
   const hasActiveFocusBar = tasks.some((t) => !t.isBacklog && t.status === 'inProgress');
 
@@ -37,10 +37,10 @@ export const GlobalToastHost: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed left-3 right-3 md:left-auto md:right-6 z-50 md:max-w-md transition-all animate-fade-in ${
+      className={`fixed left-3 right-3 top-[64px] md:top-auto md:left-auto md:right-6 z-[60] md:max-w-md transition-all animate-fade-in ${
         hasActiveFocusBar
-          ? 'bottom-[154px] md:bottom-[92px]'
-          : 'bottom-[82px] md:bottom-5'
+          ? 'md:bottom-[92px]'
+          : 'md:bottom-5'
       }`}
     >
       <div

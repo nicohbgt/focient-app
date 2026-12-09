@@ -5,6 +5,8 @@ import {
   formatMinutesToTime24,
   calculateWorkCapacityMinutes,
   classifyCapacityStatus,
+  calculateEngineDailyCapacityMetrics,
+  calculateEngineFlexibleGapMinutes,
   workloadEngine,
   top3PrioritiesEngine,
   MAX_TOP_3_TASKS,
@@ -89,5 +91,71 @@ describe('@focient/engine Shared Domain Algorithms', () => {
     assert.ok(swapped);
     assert.equal(swapped.candidate.priority, 'TOP_3');
     assert.equal(swapped.demoted.priority, 'REGULAR');
+  });
+
+  it('computes unified 3-zone daily capacity metrics excluding outside-active tasks from overtime', () => {
+    const categories = [
+      { name: 'Focus', scheduleWindow: 'active_hours' as const },
+      { name: 'Personal', scheduleWindow: 'outside_active_hours' as const },
+    ];
+    const tasks = [
+      {
+        status: 'COMPLETED',
+        categoryName: 'Focus',
+        durationMinutes: 120,
+        restMinutes: 15,
+        needRestAfter: true,
+        startHourDisplay: '09:00',
+        isBacklog: false,
+      },
+      {
+        status: 'TODO',
+        categoryName: 'Focus',
+        durationMinutes: 180,
+        restMinutes: 10,
+        needRestAfter: true,
+        startHourDisplay: '13:00',
+        isBacklog: false,
+      },
+      {
+        status: 'TODO',
+        categoryName: 'Personal',
+        durationMinutes: 120,
+        restMinutes: 0,
+        needRestAfter: false,
+        startHourDisplay: '19:00',
+        isBacklog: false,
+      },
+    ];
+
+    const metrics = calculateEngineDailyCapacityMetrics(tasks, categories, {
+      workHourStart: '09:00',
+      workHourEnd: '17:00',
+      quietHourStart: '22:00',
+      quietHourEnd: '06:30',
+      quietHourEnabled: true,
+    });
+
+    assert.equal(metrics.capacityMinutes, 480);
+    assert.equal(metrics.activeCategoryMinutes, 300);
+    assert.equal(metrics.completedActiveCategoryMinutes, 120);
+    assert.equal(metrics.remainingActiveCategoryMinutes, 180);
+    assert.equal(metrics.outsideCategoryMinutes, 120);
+    assert.equal(metrics.overtimeMinutes, 0);
+    assert.equal(metrics.effectivePercentage, 63);
+    assert.equal(metrics.statusTier, 'OPTIMAL');
+    assert.equal(metrics.isOverCapacity, false);
+
+    // Gap between 06:30..09:00 (150m) + 17:00..22:00 (300m) = 450m
+    assert.equal(
+      calculateEngineFlexibleGapMinutes({
+        workHourStart: '09:00',
+        workHourEnd: '17:00',
+        quietHourStart: '22:00',
+        quietHourEnd: '06:30',
+        quietHourEnabled: true,
+      }),
+      450
+    );
   });
 });

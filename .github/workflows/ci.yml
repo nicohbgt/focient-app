@@ -71,9 +71,7 @@ jobs:
         run: npx prisma migrate deploy --schema=packages/database/schema.prisma
 
       - name: Verify Design Tokens (100% Inter & WCAG AAA)
-        run: |
-          npm run generate:tokens
-          npm run test:tokens
+        run: npm run test:tokens
 
       - name: Lint & Code Quality Gate
         run: npm run lint
@@ -83,6 +81,10 @@ jobs:
 
       - name: Build Monorepo Workspaces
         run: npm run build
+
+      - name: Test Shared Domain Engine (@focient/engine)
+        timeout-minutes: 3
+        run: npm run test:engine
 
       - name: Test Server & PostgreSQL-Backed API Integration
         timeout-minutes: 5

@@ -23,6 +23,11 @@ import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
 import { InfoTooltip } from '../../components/primitive/InfoTooltip';
 import { getLocalizedFocusLabel } from '../../lib/energy-scheduler';
+import {
+  findScheduleConflictUsingRecurrence,
+  getLinkablePredecessorTasks,
+  resolveLinkedFieldsForSubmit,
+} from '../../lib/task-form-utils';
 
 export const AddTaskModal: React.FC = () => {
   const {
@@ -74,21 +79,13 @@ export const AddTaskModal: React.FC = () => {
   const [dependsOnTaskId, setDependsOnTaskId] = useState<string>('');
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [suggestedTime, setSuggestedTime] = useState<string | null>(null);
+  const [suggestedSlot, setSuggestedSlot] = useState<{
+    time: string;
+    dateISO: string;
+    shiftedDays: number;
+  } | null>(null);
 
-  const linkableTasks = tasks
-    .filter((t) => {
-      if (t.isBacklog || t.status === 'completed') return false;
-      if (taskToEdit && t.id === taskToEdit.id) return false;
-      if (taskToEdit && t.dependsOnTaskId === taskToEdit.id) return false;
-      return true;
-    })
-    .sort((a, b) => {
-      const dA = normalizeToISODate(a.dateDisplay || '');
-      const dB = normalizeToISODate(b.dateDisplay || '');
-      if (dA !== dB) return dA.localeCompare(dB);
-      return (parseTime24ToMinutes(a.startHourDisplay) ?? 9999) - (parseTime24ToMinutes(b.startHourDisplay) ?? 9999);
-    });
+  const linkableTasks = getLinkablePredecessorTasks(tasks, taskToEdit?.id);
 
   // Only initialize form inputs when the modal opens or target task/date changes
   // (never reset while user is editing if background context refreshes categories/settings)
@@ -149,7 +146,7 @@ export const AddTaskModal: React.FC = () => {
     }
     setIsConfirmDeleteOpen(false);
     setError(null);
-    setSuggestedTime(null);
+    setSuggestedSlot(null);
   }, [isAddTaskModalOpen, taskToEdit?.id, initialTaskDate]);
 
   if (!isAddTaskModalOpen) return null;
@@ -203,57 +200,43 @@ export const AddTaskModal: React.FC = () => {
       }
       normalizedStartHour = normTime;
 
-      // Prevention System: Prevent scheduling tasks at overlapping time slots on the same date
-      const taskStartMin = parseTime24ToMinutes(normalizedStartHour);
-      if (taskStartMin !== null) {
-        const taskEndMin = taskStartMin + effectiveDuration;
-        const targetISODate = normalizeToISODate(dateDisplay);
+      // Prevention System: Prevent scheduling tasks at overlapping time slots (recurring-aware)
+      const conflictingTask = findScheduleConflictUsingRecurrence(tasks, {
+        dateDisplay,
+        startHourDisplay: normalizedStartHour,
+        durationMinutes: effectiveDuration,
+        excludeTaskId: taskToEdit?.id,
+      });
 
-        const conflictingTask = tasks.find((t) => {
-          if (t.isBacklog || t.status === 'completed') return false;
-          if (taskToEdit && t.id === taskToEdit.id) return false;
-          if (!t.startHourDisplay || !t.dateDisplay) return false;
+      if (conflictingTask) {
+        const selectedCatForSlot = categories.find((c) => c.name === selectedCategory);
+        const rec = suggestOptimalScheduleSlot(
+          effectiveDuration,
+          focusType,
+          dateDisplay,
+          needRestAfter ? restDuration : 0,
+          resolveCategoryScheduleWindow(selectedCatForSlot),
+          taskToEdit?.id,
+          dependsOnTaskId || undefined
+        );
 
-          const existingISODate = normalizeToISODate(t.dateDisplay);
-          if (existingISODate !== targetISODate) return false;
-
-          const existingStartMin = parseTime24ToMinutes(t.startHourDisplay);
-          if (existingStartMin === null) return false;
-          const existingEndMin = existingStartMin + (t.durationMinutes || 30);
-
-          return taskStartMin < existingEndMin && taskEndMin > existingStartMin;
-        });
-
-        if (conflictingTask) {
-          const selectedCatForSlot = categories.find((c) => c.name === selectedCategory);
-          const rec = suggestOptimalScheduleSlot(
-            effectiveDuration,
-            focusType,
-            dateDisplay,
-            needRestAfter ? restDuration : 0,
-            resolveCategoryScheduleWindow(selectedCatForSlot),
-            taskToEdit?.id,
-            dependsOnTaskId || undefined
+        if (rec.found && rec.startTime) {
+          setSuggestedSlot({ time: rec.startTime, dateISO: rec.dateISO, shiftedDays: rec.shiftedDays });
+          const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
+          setError(
+            language === 'id'
+              ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Saran slot kosong: ${rec.startTime}${dateNote}.`
+              : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Suggested open slot: ${rec.startTime}${dateNote}.`
           );
-
-          if (rec.found && rec.startTime) {
-            setSuggestedTime(rec.startTime);
-            const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
-            setError(
-              language === 'id'
-                ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Saran slot kosong: ${rec.startTime}${dateNote}.`
-                : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Suggested open slot: ${rec.startTime}${dateNote}.`
-            );
-          } else {
-            setSuggestedTime(null);
-            setError(
-              language === 'id'
-                ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Silakan pilih tanggal atau durasi lain.`
-                : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Please choose another date or duration.`
-            );
-          }
-          return;
+        } else {
+          setSuggestedSlot(null);
+          setError(
+            language === 'id'
+              ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Silakan pilih tanggal atau durasi lain.`
+              : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Please choose another date or duration.`
+          );
         }
+        return;
       }
     }
 
@@ -277,7 +260,7 @@ export const AddTaskModal: React.FC = () => {
         dependsOnTaskId || undefined
       );
       if (rec.found && rec.startTime) {
-        setSuggestedTime(rec.startTime);
+        setSuggestedSlot({ time: rec.startTime, dateISO: rec.dateISO, shiftedDays: rec.shiftedDays });
         const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
         setError(
           language === 'id'
@@ -285,7 +268,7 @@ export const AddTaskModal: React.FC = () => {
             : `Time ${normalizedStartHour} overlaps Quiet Hours (${quietHourStart} - ${quietHourEnd}). Suggested slot: ${rec.startTime}${dateNote}.`
         );
       } else {
-        setSuggestedTime(null);
+        setSuggestedSlot(null);
         setError(
           language === 'id'
             ? `Jam ${normalizedStartHour} masuk Jam Tenang (${quietHourStart} - ${quietHourEnd}). Tidak ada slot kosong tersisa pada tanggal ini.`
@@ -296,31 +279,14 @@ export const AddTaskModal: React.FC = () => {
     }
 
     const resolvedFocusType = focusType || (selectedCatObj ? resolveCategoryFocusType(selectedCatObj) : 'Medium');
-    const selectedPredecessor = !isBacklog && dependsOnTaskId
-      ? tasks.find((t) => t.id === dependsOnTaskId)
-      : undefined;
-    const resolvedLinkedFields = selectedPredecessor
-      ? {
-          dependsOnTaskId: selectedPredecessor.id,
-          linkedGroupId: selectedPredecessor.linkedGroupId || `grp-${selectedPredecessor.id}`,
-          linkedGroupTitle: selectedPredecessor.linkedGroupTitle || selectedPredecessor.title,
-          linkedOrder: (selectedPredecessor.linkedOrder || 1) + 1,
-        }
-      : {
-          dependsOnTaskId: undefined,
-          linkedGroupId: taskToEdit?.linkedGroupId && !dependsOnTaskId && tasks.some((t) => t.dependsOnTaskId === taskToEdit.id)
-            ? taskToEdit.linkedGroupId
-            : undefined,
-          linkedGroupTitle: taskToEdit?.linkedGroupTitle && !dependsOnTaskId && tasks.some((t) => t.dependsOnTaskId === taskToEdit.id)
-            ? taskToEdit.linkedGroupTitle
-            : undefined,
-          linkedOrder: taskToEdit?.linkedOrder && !dependsOnTaskId && tasks.some((t) => t.dependsOnTaskId === taskToEdit.id)
-            ? taskToEdit.linkedOrder
-            : undefined,
-        };
+    const resolvedLinkedFields = resolveLinkedFieldsForSubmit(tasks, {
+      dependsOnTaskId,
+      isBacklog,
+      currentTask: taskToEdit,
+    });
 
     if (taskToEdit) {
-      updateTask({
+      const saved = updateTask({
         ...taskToEdit,
         title: title.trim(),
         categoryName: selectedCategory,
@@ -338,6 +304,7 @@ export const AddTaskModal: React.FC = () => {
         recurrenceDays: isRecurring && recurrencePattern === 'custom' ? recurrenceDays : undefined,
         ...resolvedLinkedFields,
       });
+      if (!saved) return;
     } else {
       const added = addTask({
         title: title.trim(),
@@ -437,21 +404,26 @@ export const AddTaskModal: React.FC = () => {
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
               <p>{error}</p>
-              {suggestedTime && (
+              {suggestedSlot && (
                 <div className="pt-2 flex items-center justify-between border-t border-red-200/60">
                   <span className="text-[11px] text-red-800 font-semibold">
-                    {language === 'id' ? `Terapkan saran (${suggestedTime})?` : `Apply suggested time (${suggestedTime})?`}
+                    {language === 'id'
+                      ? `Terapkan saran (${suggestedSlot.time}${suggestedSlot.shiftedDays > 0 ? ` · ${suggestedSlot.dateISO}` : ''})?`
+                      : `Apply suggested time (${suggestedSlot.time}${suggestedSlot.shiftedDays > 0 ? ` · ${suggestedSlot.dateISO}` : ''})?`}
                   </span>
                   <button
                     type="button"
                     onClick={() => {
-                      setStartHourDisplay(suggestedTime);
-                      setSuggestedTime(null);
+                      setStartHourDisplay(suggestedSlot.time);
+                      if (suggestedSlot.shiftedDays > 0 && suggestedSlot.dateISO) {
+                        setDateDisplay(suggestedSlot.dateISO);
+                      }
+                      setSuggestedSlot(null);
                       setError(null);
                     }}
                     className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px] transition-colors shadow-xs"
                   >
-                    {language === 'id' ? `Gunakan ${suggestedTime}` : `Use ${suggestedTime}`}
+                    {language === 'id' ? `Gunakan ${suggestedSlot.time}` : `Use ${suggestedSlot.time}`}
                   </button>
                 </div>
               )}
@@ -728,7 +700,7 @@ export const AddTaskModal: React.FC = () => {
                       }
                       setStartHourDisplay(rec.startTime);
                       setError(null);
-                      setSuggestedTime(null);
+                      setSuggestedSlot(null);
                       if (rec.shiftedDays > 0) {
                         showToast(
                           language === 'id'
@@ -754,7 +726,7 @@ export const AddTaskModal: React.FC = () => {
                   onChange={(val) => {
                     setStartHourDisplay(val);
                     setError(null);
-                    setSuggestedTime(null);
+                    setSuggestedSlot(null);
                   }}
                   language={language}
                   size="lg"

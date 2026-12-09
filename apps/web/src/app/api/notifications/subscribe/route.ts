@@ -5,7 +5,7 @@ import {
   getUserPushSubscriptions,
   removePushSubscription,
 } from '../../../../lib/web-push';
-import { isSafePushEndpoint } from '../../../../lib/security';
+import { isSafePushEndpoint, validateOriginForMutation } from '../../../../lib/security';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +45,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json(
@@ -104,6 +111,13 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const token = extractTokenFromRequest(request);
     if (!token) {
       return NextResponse.json(

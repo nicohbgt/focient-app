@@ -160,13 +160,13 @@ export const TIME_24H_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
  * - priority: TOP_3 | REGULAR (default REGULAR)
  * - energyLevel: LOW | MEDIUM | HIGH (default MEDIUM)
  */
-export const CreateTaskSchema = z.object({
+const TaskCoreSchema = z.object({
   title: z
     .string()
     .trim()
     .min(1, MSG.taskTitle)
     .max(120, MSG.taskTitle),
-  notes: z.string().max(1000).optional(),
+  notes: z.string().max(1000).nullable().optional(),
   durationMinutes: z
     .number()
     .int(MSG.taskDuration)
@@ -177,8 +177,8 @@ export const CreateTaskSchema = z.object({
     .uuid(MSG.taskCategory)
     .optional(),
   category: z.string().max(50).optional(),
-  priority: TaskPriorityEnum.optional().default('REGULAR'),
-  energyLevel: EnergyLevelEnum.optional().default('MEDIUM'),
+  priority: TaskPriorityEnum.optional(),
+  energyLevel: EnergyLevelEnum.optional(),
   deadline: z.string().datetime({ offset: true }).optional(),
   startTime: z
     .string()
@@ -204,9 +204,21 @@ export const CreateTaskSchema = z.object({
   linkedGroupTitle: z.string().max(160).nullable().optional(),
   dependsOnTaskId: z.string().max(80).nullable().optional(),
   linkedOrder: z.number().int().min(1).max(100).nullable().optional(),
+  isRecurring: z.boolean().optional(),
+  recurrencePattern: z.enum(['daily', 'weekdays', 'weekly', 'custom']).nullable().optional(),
+  recurrenceDays: z.union([z.array(z.number().int().min(0).max(6)), z.string().max(60)]).nullable().optional(),
 });
 
-export const UpdateTaskSchema = CreateTaskSchema.partial().extend({
+export const CreateTaskSchema = TaskCoreSchema.extend({
+  priority: TaskPriorityEnum.optional().default('REGULAR'),
+  energyLevel: EnergyLevelEnum.optional().default('MEDIUM'),
+});
+
+/**
+ * Partial task update schema strictly omits .default() on priority/energyLevel so partial PATCH
+ * requests never silently demote TOP_3 tasks to REGULAR or reset energyLevel to MEDIUM.
+ */
+export const UpdateTaskSchema = TaskCoreSchema.partial().extend({
   status: TaskStatusEnum.optional(),
   startedAt: z.string().datetime({ offset: true }).nullable().optional(),
   completedAt: z.string().datetime({ offset: true }).nullable().optional(),
@@ -288,9 +300,12 @@ export const CompleteOnboardingSchema = OnboardingSetupSchema;
 // ==========================================
 // Category Schemas (D2: categories)
 // ==========================================
+export const CategoryScheduleWindowEnum = z.enum(['active_hours', 'outside_active_hours']);
+
 export const CreateCategorySchema = z.object({
   name: z.string().trim().min(1, 'Nama kategori wajib diisi').max(50),
   colorToken: z.string().max(20).optional().default('blue'),
+  scheduleWindow: CategoryScheduleWindowEnum.optional().default('active_hours'),
   isDefault: z.boolean().optional().default(false),
 });
 
@@ -465,6 +480,7 @@ export const UpdateNotificationPreferencesSchema = z.object({
   dailySummary: z.boolean().optional(),
   emailNotifications: z.boolean().optional(),
   pushNotifications: z.boolean().optional(),
+  quietHourEnabled: z.boolean().optional(),
   quietHoursStart: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Format jam harus HH:mm').nullable().optional(),
   quietHoursEnd: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Format jam harus HH:mm').nullable().optional(),
 });

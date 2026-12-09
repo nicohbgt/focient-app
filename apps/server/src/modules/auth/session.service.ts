@@ -46,10 +46,10 @@ export interface StoredSession {
 export class SessionService {
   // Resilient fallback storage for test environments without live PostgreSQL
   private fallbackSessions = new Map<string, StoredSession>();
-  private static dbConnectionFailed = false;
+  private static dbRetryAfterMs = 0;
 
   private get isDbAvailable(): boolean {
-    return Boolean(process.env.DATABASE_URL) && !SessionService.dbConnectionFailed;
+    return Boolean(process.env.DATABASE_URL) && Date.now() >= SessionService.dbRetryAfterMs;
   }
 
   private handleDbError(err: unknown) {
@@ -60,7 +60,7 @@ export class SessionService {
       errorMsg.includes('ECONNREFUSED') ||
       errorMsg.includes('timed out')
     ) {
-      SessionService.dbConnectionFailed = true;
+      SessionService.dbRetryAfterMs = Date.now() + 30_000;
     }
   }
 
@@ -259,13 +259,19 @@ export class SessionService {
   }
 
   async revokeSessionByToken(token: string): Promise<void> {
+    if (!token || typeof token !== 'string') return;
+    let verifiedPayload: { sessionId?: string } | null = null;
     try {
-      const payload = jwt.decode(token) as { sessionId?: string } | null;
-      if (payload?.sessionId) {
-        await this.revokeSession(payload.sessionId);
-      }
+      verifiedPayload = jwt.verify(token, getJwtSecret(), { ignoreExpiration: true }) as { sessionId?: string };
     } catch {
-      // Silent error on invalid token decode during logout
+      try {
+        verifiedPayload = jwt.verify(token, getJwtRefreshSecret(), { ignoreExpiration: true }) as { sessionId?: string };
+      } catch {
+        return;
+      }
+    }
+    if (verifiedPayload?.sessionId) {
+      await this.revokeSession(verifiedPayload.sessionId);
     }
   }
 
@@ -302,8 +308,12 @@ export class SessionService {
         }
       } catch (err) {
         this.handleDbError(err);
-        // Fallback
+        if (process.env.NODE_ENV === 'production') {
+          return true;
+        }
       }
+    } else if (process.env.NODE_ENV === 'production' && Boolean(process.env.DATABASE_URL)) {
+      return true;
     }
     const fb = this.fallbackSessions.get(sessionId);
     if (!fb) return false;

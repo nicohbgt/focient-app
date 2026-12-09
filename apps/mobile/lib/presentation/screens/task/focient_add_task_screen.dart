@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:focient_ui_tokens/focient_ui_tokens.dart';
-import '../../../data/focient_repository.dart';
+import '../../../core/capacity_calculator.dart';
 import '../../../data/task_state.dart';
 import '../../riverpod_providers.dart';
 import '../../organism/focient_notification_sheet.dart';
@@ -80,9 +80,10 @@ class _FocientAddTaskScreenState extends ConsumerState<FocientAddTaskScreen> {
   void initState() {
     super.initState();
     final task = widget.taskToEdit;
+    final todayIso = DailyCapacityCalculator.formatLocalIsoDate(DateTime.now());
     _nameController = TextEditingController(text: task?.title ?? '');
-    _dateController = TextEditingController(text: task?.dateDisplay ?? 'October, 3rd 2026');
-    _startHourController = TextEditingController(text: task?.startHourDisplay ?? '11:40');
+    _dateController = TextEditingController(text: task?.dateDisplay ?? todayIso);
+    _startHourController = TextEditingController(text: task?.startHourDisplay ?? '09:00');
     _customDurationController = TextEditingController();
     _customRestController = TextEditingController();
 
@@ -143,31 +144,54 @@ class _FocientAddTaskScreenState extends ConsumerState<FocientAddTaskScreen> {
         ? TaskPriorityEnum.top3
         : TaskPriorityEnum.normal;
 
-    final savedTask = MobileTask(
-      id: widget.taskToEdit?.id ?? 'task-${DateTime.now().millisecondsSinceEpoch}',
-      title: title,
-      durationMinutes: _selectedDurationMinutes,
-      priority: priority,
-      energyLevel: energyLevel,
-      status: widget.taskToEdit?.status ?? TaskStatusEnum.todo,
-      categoryName: _selectedCategory,
-      categoryColor: categoryColor,
-      restMinutes: _needRestAfter ? _selectedRestMinutes : 0,
-      dateDisplay: _dateController.text.trim().isEmpty ? 'October, 3rd 2026' : _dateController.text.trim(),
-      startHourDisplay: _startHourController.text.trim().isEmpty ? '11:40' : _startHourController.text.trim(),
-      focusType: _selectedFocusType,
-      isBacklog: _isBacklog,
-      needRestAfter: _needRestAfter,
-      isRecurring: _isRecurring,
-      recurrencePattern: _recurrencePattern,
-    );
+    final todayIso = DailyCapacityCalculator.formatLocalIsoDate(DateTime.now());
+    final resolvedDate = _dateController.text.trim().isEmpty ? todayIso : _dateController.text.trim();
+    final resolvedStart = _startHourController.text.trim().isEmpty ? '09:00' : _startHourController.text.trim();
 
+    final savedTask = isEdit
+        ? widget.taskToEdit!.copyWith(
+            title: title,
+            durationMinutes: _selectedDurationMinutes,
+            priority: priority,
+            energyLevel: energyLevel,
+            categoryName: _selectedCategory,
+            categoryColor: categoryColor,
+            restMinutes: _needRestAfter ? _selectedRestMinutes : 0,
+            dateDisplay: resolvedDate,
+            startHourDisplay: resolvedStart,
+            focusType: _selectedFocusType,
+            isBacklog: _isBacklog,
+            needRestAfter: _needRestAfter,
+            isRecurring: _isRecurring,
+            recurrencePattern: _recurrencePattern,
+          )
+        : MobileTask(
+            id: 'task-${DateTime.now().millisecondsSinceEpoch}',
+            title: title,
+            durationMinutes: _selectedDurationMinutes,
+            priority: priority,
+            energyLevel: energyLevel,
+            status: TaskStatusEnum.todo,
+            categoryName: _selectedCategory,
+            categoryColor: categoryColor,
+            restMinutes: _needRestAfter ? _selectedRestMinutes : 0,
+            dateDisplay: resolvedDate,
+            startHourDisplay: resolvedStart,
+            focusType: _selectedFocusType,
+            isBacklog: _isBacklog,
+            needRestAfter: _needRestAfter,
+            isRecurring: _isRecurring,
+            recurrencePattern: _recurrencePattern,
+            plannedDateDisplay: resolvedDate,
+            plannedStartHourDisplay: resolvedStart,
+            plannedDurationMinutes: _selectedDurationMinutes,
+          );
+
+    // Single authoritative persistence path via TaskListNotifier (prevents double API writes)
     if (isEdit) {
       ref.read(taskListProvider.notifier).updateTask(savedTask);
-      ref.read(focientRepositoryProvider).updateTask(savedTask);
     } else {
       ref.read(taskListProvider.notifier).addTask(savedTask);
-      ref.read(focientRepositoryProvider).createTask(savedTask);
     }
 
     ScaffoldMessenger.of(context).showSnackBar(

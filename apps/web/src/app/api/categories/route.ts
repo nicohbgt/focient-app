@@ -118,11 +118,9 @@ export async function POST(request: Request) {
         : resolveCategoryFocusTypeByName(safeName);
     const safeScheduleWindow = normalizeScheduleWindow(body?.scheduleWindow, safeName);
 
+    const localId = `cat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const catData = {
-      id:
-        typeof body?.id === 'string' && /^[a-zA-Z0-9_-]{3,64}$/.test(body.id)
-          ? body.id
-          : `cat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      id: localId,
       name: safeName,
       colorHex: safeColor,
       focusType: safeFocus,
@@ -130,17 +128,13 @@ export async function POST(request: Request) {
       isDefault: Boolean(body?.isDefault),
     };
 
-    // Save to local store
-    saveCategoriesToLocalDb(user.id, [catData]);
-
-    // Also attempt PostgreSQL write
+    // Attempt PostgreSQL write first so Prisma generates a globally unique UUID primary key
     if (isDbAvailable()) {
       try {
         await ensureDatabaseSchema();
         const created = await withDbTimeout(
           prisma.category.create({
             data: {
-              id: catData.id,
               userId: user.id,
               name: catData.name,
               colorToken: catData.colorHex,
@@ -150,16 +144,19 @@ export async function POST(request: Request) {
           }),
           10000
         );
+        saveCategoriesToLocalDb(user.id, [{ ...catData, id: created.id }]);
         return NextResponse.json(created, { status: 201 });
       } catch (dbErr) {
         if (process.env.NODE_ENV === 'production') {
           console.error('POST /api/categories DB error:', dbErr);
           return NextResponse.json({ error: 'Gagal menyimpan kategori ke database.' }, { status: 500 });
         }
+        saveCategoriesToLocalDb(user.id, [catData]);
         return NextResponse.json(catData, { status: 201 });
       }
     }
 
+    saveCategoriesToLocalDb(user.id, [catData]);
     return NextResponse.json(catData, { status: 201 });
   } catch (error) {
     console.error('POST /api/categories error:', error);

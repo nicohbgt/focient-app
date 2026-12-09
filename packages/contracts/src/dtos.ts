@@ -110,11 +110,14 @@ export interface RevokeSessionDto {
 // ==========================================
 // 2. Category DTOs (D2: categories)
 // ==========================================
+export type CategoryScheduleWindow = 'active_hours' | 'outside_active_hours';
+
 export interface CategoryDto {
   id: string;
   userId?: string;
   name: string;
   colorToken: string;
+  scheduleWindow?: CategoryScheduleWindow;
   isDefault: boolean;
   color?: string; // backwards compatibility alias
   isActive?: boolean;
@@ -124,6 +127,7 @@ export interface CategoryDto {
 export interface CreateCategoryDto {
   name: string;
   colorToken?: string;
+  scheduleWindow?: CategoryScheduleWindow;
   isDefault?: boolean;
 }
 
@@ -161,6 +165,9 @@ export interface CreateTaskDto {
   linkedGroupTitle?: string;
   dependsOnTaskId?: string;
   linkedOrder?: number;
+  isRecurring?: boolean;
+  recurrencePattern?: 'daily' | 'weekdays' | 'weekly' | 'custom';
+  recurrenceDays?: number[] | string;
 }
 
 export interface UpdateTaskDto {
@@ -197,6 +204,9 @@ export interface UpdateTaskDto {
   linkedGroupTitle?: string | null;
   dependsOnTaskId?: string | null;
   linkedOrder?: number | null;
+  isRecurring?: boolean;
+  recurrencePattern?: 'daily' | 'weekdays' | 'weekly' | 'custom' | null;
+  recurrenceDays?: number[] | string | null;
 }
 
 export interface MarkTaskCompleteDto {
@@ -236,6 +246,9 @@ export interface TaskResponseDto {
   linkedGroupTitle?: string | null;
   dependsOnTaskId?: string | null;
   linkedOrder?: number | null;
+  isRecurring?: boolean;
+  recurrencePattern?: string | null;
+  recurrenceDays?: number[] | string | null;
   focusType?: string;
   restMinutes?: number;
   needRestAfter?: boolean;

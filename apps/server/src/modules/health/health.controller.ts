@@ -13,20 +13,23 @@ healthRouter.get('/health', (req: Request, res: Response) => {
 });
 
 // Readiness probe (verifies database connectivity)
-healthRouter.get('/ready', async (req: Request, res: Response) => {
+healthRouter.get('/ready', async (_req: Request, res: Response) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     res.json({
       status: 'READY',
       database: 'CONNECTED',
       timestamp: new Date().toISOString(),
-      memoryUsage: process.memoryUsage(),
     });
   } catch (error) {
     res.status(503).json({
       status: 'NOT_READY',
       database: 'DISCONNECTED',
-      error: error instanceof Error ? error.message : 'Database ping failed',
+      error: process.env.NODE_ENV === 'production'
+        ? 'Database ping failed'
+        : error instanceof Error
+        ? error.message
+        : 'Database ping failed',
     });
   }
 });

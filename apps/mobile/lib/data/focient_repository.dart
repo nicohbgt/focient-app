@@ -6,6 +6,7 @@ import 'dto_mappers.dart';
 import 'focient_local_storage.dart';
 import 'planning_state.dart';
 import 'task_state.dart';
+import 'workspace_category.dart';
 
 /// Single source of truth repository orchestrating data between
 /// FoCient Flutter UI (Riverpod State) and FoCient Backend Engine (REST API)
@@ -271,20 +272,20 @@ class FocientRepository {
         }
       }
 
-      // Parse Metrics
+      // Parse Metrics (start from zero rather than fabricated mockup numbers)
       PlanningMetrics metrics = const PlanningMetrics(
-        activeHoursAllocated: 5.5,
-        bufferMinutesAllocated: 45,
-        onScheduledTaskCount: 54,
+        activeHoursAllocated: 0.0,
+        bufferMinutesAllocated: 0,
+        onScheduledTaskCount: 0,
       );
       if (response['metrics'] is Map) {
         final m = response['metrics'] as Map;
         metrics = PlanningMetrics(
-          activeHoursAllocated: (m['activeHoursAllocated'] as num?)?.toDouble() ?? 5.5,
+          activeHoursAllocated: (m['activeHoursAllocated'] as num?)?.toDouble() ?? 0.0,
           bufferMinutesAllocated: (m['bufferMinutesAllocated'] as num?)?.toInt() ??
               (m['bufferHoursAllocated'] as num?)?.toInt() ??
-              45,
-          onScheduledTaskCount: (m['onScheduledTaskCount'] as num?)?.toInt() ?? 54,
+              0,
+          onScheduledTaskCount: (m['onScheduledTaskCount'] as num?)?.toInt() ?? 0,
         );
       }
 
@@ -419,6 +420,113 @@ class FocientRepository {
       return null;
     } catch (e) {
       debugPrint('[FocientRepository] getWeeklyInsights error: $e');
+      lastError = e.toString();
+      return null;
+    }
+  }
+
+  /// Fetches user categories from /categories
+  Future<List<WorkspaceCategory>> getCategories() async {
+    try {
+      lastError = null;
+      final res = await client.get('/categories');
+      final List<dynamic> items = res is List
+          ? res
+          : (res is Map && res['categories'] is List
+              ? res['categories'] as List<dynamic>
+              : const []);
+      return items
+          .whereType<Map<String, dynamic>>()
+          .map(WorkspaceCategory.fromJson)
+          .toList();
+    } catch (e) {
+      debugPrint('[FocientRepository] getCategories error: $e');
+      lastError = e.toString();
+      return [];
+    }
+  }
+
+  /// Creates a workspace category via POST /categories
+  Future<WorkspaceCategory?> createCategory(WorkspaceCategory category) async {
+    try {
+      lastError = null;
+      final res = await client.withRetry(() => client.post('/categories', {
+            'name': category.name,
+            'colorToken': category.colorHex,
+            'scheduleWindow': category.scheduleWindow.apiValue,
+            'isDefault': category.isDefault,
+          }));
+      if (res is Map<String, dynamic>) {
+        return WorkspaceCategory.fromJson(res);
+      }
+      return category;
+    } catch (e) {
+      debugPrint('[FocientRepository] createCategory error: $e');
+      lastError = e.toString();
+      return null;
+    }
+  }
+
+  /// Deletes a workspace category via DELETE /categories/:id
+  Future<bool> deleteCategory(String categoryId) async {
+    try {
+      lastError = null;
+      await client.withRetry(() => client.delete('/categories/$categoryId'));
+      return true;
+    } catch (e) {
+      debugPrint('[FocientRepository] deleteCategory error: $e');
+      lastError = e.toString();
+      return false;
+    }
+  }
+
+  /// Fetches notification preferences (including quiet hours) via GET /notifications/preferences
+  Future<Map<String, dynamic>?> getNotificationPreferences() async {
+    try {
+      lastError = null;
+      final res = await client.get('/notifications/preferences');
+      if (res is Map<String, dynamic>) return res;
+      return null;
+    } catch (e) {
+      debugPrint('[FocientRepository] getNotificationPreferences error: $e');
+      lastError = e.toString();
+      return null;
+    }
+  }
+
+  /// Updates notification preferences via PUT /notifications/preferences
+  Future<Map<String, dynamic>?> updateNotificationPreferences(
+    Map<String, dynamic> payload,
+  ) async {
+    try {
+      lastError = null;
+      final res = await client.withRetry(
+        () => client.put('/notifications/preferences', payload),
+      );
+      if (res is Map<String, dynamic>) return res;
+      return null;
+    } catch (e) {
+      debugPrint('[FocientRepository] updateNotificationPreferences error: $e');
+      lastError = e.toString();
+      return null;
+    }
+  }
+
+  /// Refreshes access token via POST /auth/refresh
+  Future<Map<String, dynamic>?> refreshAccessToken(String refreshToken) async {
+    try {
+      lastError = null;
+      final res = await client.post('/auth/refresh', {'refreshToken': refreshToken});
+      if (res is Map<String, dynamic>) {
+        final newToken = res['token'] as String?;
+        if (newToken != null && newToken.isNotEmpty) {
+          client.setAuthToken(newToken);
+        }
+        return res;
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[FocientRepository] refreshAccessToken error: $e');
       lastError = e.toString();
       return null;
     }

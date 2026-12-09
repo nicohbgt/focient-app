@@ -41,16 +41,16 @@
       "text": { "bold": { "$type": "color", "$value": "#EDE9FE" } }
     },
     "neutral": {
-      "bg": { "canvas": { "$type": "color", "$value": "#090D16" } },
+      "bg": { "canvas": { "$type": "color", "$value": "#0B1120" } },
       "surface": {
-        "card": { "$type": "color", "$value": "#0F172A" },
-        "muted": { "$type": "color", "$value": "#1E293B" }
+        "card": { "$type": "color", "$value": "#131C2E" },
+        "muted": { "$type": "color", "$value": "#1E2B44" }
       },
-      "border": { "subtle": { "$type": "color", "$value": "#334155" } },
+      "border": { "subtle": { "$type": "color", "$value": "#26344C" } },
       "text": {
-        "subtle": { "$type": "color", "$value": "#64748B" },
-        "muted": { "$type": "color", "$value": "#94A3B8" },
-        "bold": { "$type": "color", "$value": "#F8FAFC" }
+        "subtle": { "$type": "color", "$value": "#94A3B8" },
+        "muted": { "$type": "color", "$value": "#A8B8CE" },
+        "bold": { "$type": "color", "$value": "#EEF2F7" }
       }
     },
     "success": {

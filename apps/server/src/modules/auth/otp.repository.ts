@@ -29,10 +29,10 @@ export interface StoredOtpRecord {
 export class OtpRepository {
   // Resilient fallback storage for standalone tests or environments without PostgreSQL
   private fallbackStore = new Map<string, StoredOtpRecord>();
-  private static dbConnectionFailed = false;
+  private static dbRetryAfterMs = 0;
 
   private get isDbAvailable(): boolean {
-    return Boolean(process.env.DATABASE_URL) && !OtpRepository.dbConnectionFailed;
+    return Boolean(process.env.DATABASE_URL) && Date.now() >= OtpRepository.dbRetryAfterMs;
   }
 
   private handleDbError(err: unknown) {
@@ -43,7 +43,7 @@ export class OtpRepository {
       errorMsg.includes('ECONNREFUSED') ||
       errorMsg.includes('timed out')
     ) {
-      OtpRepository.dbConnectionFailed = true;
+      OtpRepository.dbRetryAfterMs = Date.now() + 30_000;
     }
   }
 

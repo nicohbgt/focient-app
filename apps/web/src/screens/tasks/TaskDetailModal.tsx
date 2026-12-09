@@ -30,6 +30,11 @@ import {
   parseTime24ToMinutes,
 } from '../../lib/date-utils';
 import { evaluateTaskExecution } from '../../lib/execution-analytics';
+import {
+  findScheduleConflictUsingRecurrence,
+  getLinkablePredecessorTasks,
+  resolveLinkedFieldsForSubmit,
+} from '../../lib/task-form-utils';
 
 const TASK_DURATION_PRESETS = [10, 15, 30, 45, 50, 60] as const;
 const REST_BUFFER_PRESETS = [0, 5, 10, 15, 30, 45] as const;
@@ -86,7 +91,11 @@ export const TaskDetailModal: React.FC = () => {
   const [editRecurrenceDays, setEditRecurrenceDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [editDependsOnTaskId, setEditDependsOnTaskId] = useState<string>('');
   const [editError, setEditError] = useState<string | null>(null);
-  const [editSuggestedTime, setEditSuggestedTime] = useState<string | null>(null);
+  const [editSuggestedSlot, setEditSuggestedSlot] = useState<{
+    time: string;
+    dateISO: string;
+    shiftedDays: number;
+  } | null>(null);
 
   const configuredRestMinutes = restMinutesPerTask || user?.restTimePerTask || 10;
 
@@ -133,22 +142,30 @@ export const TaskDetailModal: React.FC = () => {
     setEditRecurrenceDays(source.recurrenceDays || [1, 2, 3, 4, 5]);
     setEditDependsOnTaskId(source.dependsOnTaskId || '');
     setEditError(null);
-    setEditSuggestedTime(null);
+    setEditSuggestedSlot(null);
   };
 
-  // Initialize when target task changes
+  // Initialize when target task changes (kept separate from focus-actual flag so clearing flag never closes inline editor)
   useEffect(() => {
     if (selectedTaskForDetail) {
       hydrateEditForm(selectedTaskForDetail);
       setIsConfirmDeleteOpen(false);
       setIsEditing(false);
+      setIsEditingActual(false);
       setActualDurationInput(
         String(selectedTaskForDetail.actualDurationMinutes || selectedTaskForDetail.durationMinutes || 30)
       );
-      setIsEditingActual(detailModalFocusActualDuration);
-      if (detailModalFocusActualDuration) {
-        clearDetailModalFocusActualDuration();
-      }
+    }
+  }, [selectedTaskForDetail?.id]);
+
+  // Open inline Actual Duration editor cleanly when requested via toast action
+  useEffect(() => {
+    if (selectedTaskForDetail && detailModalFocusActualDuration) {
+      setIsEditingActual(true);
+      setActualDurationInput(
+        String(selectedTaskForDetail.actualDurationMinutes || selectedTaskForDetail.durationMinutes || 30)
+      );
+      clearDetailModalFocusActualDuration();
     }
   }, [selectedTaskForDetail?.id, detailModalFocusActualDuration, clearDetailModalFocusActualDuration]);
 
@@ -164,19 +181,7 @@ export const TaskDetailModal: React.FC = () => {
   const dependentChildren = tasks.filter((t) => t.dependsOnTaskId === task.id);
   const needsDeleteConfirm = Boolean(task.isRecurring) || dependentChildren.length > 0;
 
-  const linkableTasks = tasks
-    .filter((t) => {
-      if (t.isBacklog || t.status === 'completed') return false;
-      if (t.id === task.id) return false;
-      if (t.dependsOnTaskId === task.id) return false;
-      return true;
-    })
-    .sort((a, b) => {
-      const dA = normalizeToISODate(a.dateDisplay || '');
-      const dB = normalizeToISODate(b.dateDisplay || '');
-      if (dA !== dB) return dA.localeCompare(dB);
-      return (parseTime24ToMinutes(a.startHourDisplay) ?? 9999) - (parseTime24ToMinutes(b.startHourDisplay) ?? 9999);
-    });
+  const linkableTasks = getLinkablePredecessorTasks(tasks, task.id);
 
   const handleClose = () => {
     setIsConfirmDeleteOpen(false);
@@ -253,48 +258,41 @@ export const TaskDetailModal: React.FC = () => {
       }
       normalizedStartHour = normTime;
 
-      // Schedule collision check
-      const taskStartMin = parseTime24ToMinutes(normalizedStartHour);
-      if (taskStartMin !== null) {
-        const taskEndMin = taskStartMin + effectiveDuration;
-        const targetISODate = normalizeToISODate(editDate);
-        const conflictingTask = tasks.find((t) => {
-          if (t.isBacklog || t.status === 'completed' || t.id === task.id) return false;
-          if (!t.startHourDisplay || !t.dateDisplay) return false;
-          if (normalizeToISODate(t.dateDisplay) !== targetISODate) return false;
-          const exStart = parseTime24ToMinutes(t.startHourDisplay);
-          if (exStart === null) return false;
-          return taskStartMin < exStart + (t.durationMinutes || 30) && taskEndMin > exStart;
-        });
+      // Schedule collision check (recurring-aware via shared helper)
+      const conflictingTask = findScheduleConflictUsingRecurrence(tasks, {
+        dateDisplay: editDate,
+        startHourDisplay: normalizedStartHour,
+        durationMinutes: effectiveDuration,
+        excludeTaskId: task.id,
+      });
 
-        if (conflictingTask) {
-          const rec = suggestOptimalScheduleSlot(
-            effectiveDuration,
-            editFocusType,
-            editDate,
-            editNeedRest ? editRestDuration : 0,
-            catWindow,
-            task.id,
-            editDependsOnTaskId || undefined
+      if (conflictingTask) {
+        const rec = suggestOptimalScheduleSlot(
+          effectiveDuration,
+          editFocusType,
+          editDate,
+          editNeedRest ? editRestDuration : 0,
+          catWindow,
+          task.id,
+          editDependsOnTaskId || undefined
+        );
+        if (rec.found && rec.startTime) {
+          setEditSuggestedSlot({ time: rec.startTime, dateISO: rec.dateISO, shiftedDays: rec.shiftedDays });
+          const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
+          setEditError(
+            language === 'id'
+              ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Saran slot kosong: ${rec.startTime}${dateNote}.`
+              : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Suggested open slot: ${rec.startTime}${dateNote}.`
           );
-          if (rec.found && rec.startTime) {
-            setEditSuggestedTime(rec.startTime);
-            const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
-            setEditError(
-              language === 'id'
-                ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Saran slot kosong: ${rec.startTime}${dateNote}.`
-                : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Suggested open slot: ${rec.startTime}${dateNote}.`
-            );
-          } else {
-            setEditSuggestedTime(null);
-            setEditError(
-              language === 'id'
-                ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Silakan pilih waktu lain.`
-                : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Please pick another slot.`
-            );
-          }
-          return;
+        } else {
+          setEditSuggestedSlot(null);
+          setEditError(
+            language === 'id'
+              ? `Jadwal bentrok dengan "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Silakan pilih waktu lain.`
+              : `Schedule conflict with "${conflictingTask.title}" (${conflictingTask.startHourDisplay}). Please pick another slot.`
+          );
         }
+        return;
       }
 
       // Quiet hours validation
@@ -318,7 +316,7 @@ export const TaskDetailModal: React.FC = () => {
           editDependsOnTaskId || undefined
         );
         if (rec.found && rec.startTime) {
-          setEditSuggestedTime(rec.startTime);
+          setEditSuggestedSlot({ time: rec.startTime, dateISO: rec.dateISO, shiftedDays: rec.shiftedDays });
           const dateNote = rec.shiftedDays > 0 ? ` (${rec.dateISO})` : '';
           setEditError(
             language === 'id'
@@ -326,7 +324,7 @@ export const TaskDetailModal: React.FC = () => {
               : `Time ${normalizedStartHour} overlaps Quiet Hours (${quietHourStart} - ${quietHourEnd}). Suggested slot: ${rec.startTime}${dateNote}.`
           );
         } else {
-          setEditSuggestedTime(null);
+          setEditSuggestedSlot(null);
           setEditError(
             language === 'id'
               ? `Jam ${normalizedStartHour} masuk Jam Tenang (${quietHourStart} - ${quietHourEnd}).`
@@ -337,23 +335,11 @@ export const TaskDetailModal: React.FC = () => {
       }
     }
 
-    const selectedPredecessor =
-      !editIsBacklog && editDependsOnTaskId
-        ? tasks.find((t) => t.id === editDependsOnTaskId)
-        : undefined;
-    const resolvedLinkedFields = selectedPredecessor
-      ? {
-          dependsOnTaskId: selectedPredecessor.id,
-          linkedGroupId: selectedPredecessor.linkedGroupId || `grp-${selectedPredecessor.id}`,
-          linkedGroupTitle: selectedPredecessor.linkedGroupTitle || selectedPredecessor.title,
-          linkedOrder: (selectedPredecessor.linkedOrder || 1) + 1,
-        }
-      : {
-          dependsOnTaskId: undefined,
-          linkedGroupId: dependentChildren.length > 0 ? task.linkedGroupId : undefined,
-          linkedGroupTitle: dependentChildren.length > 0 ? task.linkedGroupTitle : undefined,
-          linkedOrder: dependentChildren.length > 0 ? task.linkedOrder : undefined,
-        };
+    const resolvedLinkedFields = resolveLinkedFieldsForSubmit(tasks, {
+      dependsOnTaskId: editDependsOnTaskId,
+      isBacklog: editIsBacklog,
+      currentTask: task,
+    });
 
     const resolvedFocusType = editFocusType || (catObj ? resolveCategoryFocusType(catObj) : 'Medium');
 
@@ -381,11 +367,12 @@ export const TaskDetailModal: React.FC = () => {
       ...resolvedLinkedFields,
     };
 
-    updateTask(updatedTask);
+    const saved = updateTask(updatedTask);
+    if (!saved) return;
     setSelectedTaskForDetail(updatedTask);
     setIsEditing(false);
     setEditError(null);
-    setEditSuggestedTime(null);
+    setEditSuggestedSlot(null);
   };
 
   return (
@@ -454,23 +441,26 @@ export const TaskDetailModal: React.FC = () => {
               {editError && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
                   <p>{editError}</p>
-                  {editSuggestedTime && (
+                  {editSuggestedSlot && (
                     <div className="pt-2 flex items-center justify-between border-t border-red-200/60">
                       <span className="text-[11px] text-red-800 font-semibold">
                         {language === 'id'
-                          ? `Terapkan saran (${editSuggestedTime})?`
-                          : `Apply suggested time (${editSuggestedTime})?`}
+                          ? `Terapkan saran (${editSuggestedSlot.time}${editSuggestedSlot.shiftedDays > 0 ? ` · ${editSuggestedSlot.dateISO}` : ''})?`
+                          : `Apply suggested time (${editSuggestedSlot.time}${editSuggestedSlot.shiftedDays > 0 ? ` · ${editSuggestedSlot.dateISO}` : ''})?`}
                       </span>
                       <button
                         type="button"
                         onClick={() => {
-                          setEditStartHour(editSuggestedTime);
-                          setEditSuggestedTime(null);
+                          setEditStartHour(editSuggestedSlot.time);
+                          if (editSuggestedSlot.shiftedDays > 0 && editSuggestedSlot.dateISO) {
+                            setEditDate(editSuggestedSlot.dateISO);
+                          }
+                          setEditSuggestedSlot(null);
                           setEditError(null);
                         }}
                         className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px] transition-colors"
                       >
-                        {language === 'id' ? `Gunakan ${editSuggestedTime}` : `Use ${editSuggestedTime}`}
+                        {language === 'id' ? `Gunakan ${editSuggestedSlot.time}` : `Use ${editSuggestedSlot.time}`}
                       </button>
                     </div>
                   )}
@@ -689,7 +679,7 @@ export const TaskDetailModal: React.FC = () => {
                           }
                           setEditStartHour(rec.startTime);
                           setEditError(null);
-                          setEditSuggestedTime(null);
+                          setEditSuggestedSlot(null);
                           if (rec.shiftedDays > 0) {
                             showToast(
                               language === 'id'
@@ -709,7 +699,7 @@ export const TaskDetailModal: React.FC = () => {
                       onChange={(val) => {
                         setEditStartHour(val);
                         setEditError(null);
-                        setEditSuggestedTime(null);
+                        setEditSuggestedSlot(null);
                       }}
                       language={language}
                       size="lg"
@@ -972,7 +962,7 @@ export const TaskDetailModal: React.FC = () => {
                   onClick={() => {
                     setIsEditing(false);
                     setEditError(null);
-                    setEditSuggestedTime(null);
+                    setEditSuggestedSlot(null);
                   }}
                   className="py-2 px-3.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-100 transition-colors"
                 >
@@ -1365,8 +1355,8 @@ export const TaskDetailModal: React.FC = () => {
                 )}
               </div>
 
-              {/* Linked Task Sequence Info */}
-              {linkedChainMembers.length > 0 && (
+              {/* Linked Task Sequence Info (only show when 2+ tasks are actually linked) */}
+              {linkedChainMembers.length > 1 && (
                 <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-blue-900">

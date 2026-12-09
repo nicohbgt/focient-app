@@ -11,13 +11,13 @@ interface MemoryOtpRecord {
 // In-memory fallback for local dev/test when PostgreSQL is unavailable (stores ONLY HMAC-SHA256 hashes, never plaintext OTP)
 const memoryOtpStore = new Map<string, MemoryOtpRecord>();
 
-let dbConnectionFailed = false;
+let dbRetryAfterMs = 0;
 
 const OTP_COOLDOWN_MS = 30 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 
 function isDbAvailable(): boolean {
-  return !!process.env.DATABASE_URL && !dbConnectionFailed;
+  return !!process.env.DATABASE_URL && Date.now() >= dbRetryAfterMs;
 }
 
 function handleDbError(err: unknown) {
@@ -28,7 +28,7 @@ function handleDbError(err: unknown) {
     errorMsg.includes('ECONNREFUSED') ||
     errorMsg.includes('timed out')
   ) {
-    dbConnectionFailed = true;
+    dbRetryAfterMs = Date.now() + 30_000;
   }
 }
 
@@ -120,13 +120,15 @@ export async function saveOtp(
   const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
   const hashedCode = hashOtpCode(cleanEmail, code);
 
-  // Store hashed OTP in memory fallback (never plaintext)
-  memoryOtpStore.set(`${type}:${cleanEmail}`, {
-    hashedCode,
-    expiresAt: expiresAt.getTime(),
-    createdAt: Date.now(),
-    attempts: 0,
-  });
+  // Store hashed OTP in memory fallback only outside production (never plaintext)
+  if (process.env.NODE_ENV !== 'production') {
+    memoryOtpStore.set(`${type}:${cleanEmail}`, {
+      hashedCode,
+      expiresAt: expiresAt.getTime(),
+      createdAt: Date.now(),
+      attempts: 0,
+    });
+  }
 
   // Persist to PostgreSQL if available
   if (isDbAvailable()) {
@@ -154,17 +156,21 @@ export async function saveOtp(
       }
       console.warn('Prisma saveOtp fallback to in-memory store:', err);
     }
+  } else if (process.env.NODE_ENV === 'production') {
+    throw new Error('Layanan verifikasi sementara tidak tersedia. Silakan coba kembali.');
   }
 }
 
 /**
- * Verifies and consumes a 6-digit OTP code strictly (zero hardcoded magic codes).
+ * Verifies a 6-digit OTP code without consuming it yet (allows consuming after DB write succeeds).
  */
-export async function verifyAndConsumeOtp(
+export async function verifyOtpCode(
   email: string,
   candidateCode: string,
-  type: 'REGISTRATION' | 'PASSWORD_RESET' = 'REGISTRATION'
-): Promise<{ valid: boolean; reason?: string }> {
+  type: 'REGISTRATION' | 'PASSWORD_RESET' = 'REGISTRATION',
+  options?: { consume?: boolean }
+): Promise<{ valid: boolean; reason?: string; recordId?: string }> {
+  const shouldConsume = options?.consume ?? true;
   const cleanEmail = email.toLowerCase().trim();
   const trimmedCode = candidateCode.trim();
 
@@ -204,17 +210,16 @@ export async function verifyAndConsumeOtp(
           return { valid: false, reason: 'Kode OTP tidak cocok. Periksa kembali email Anda.' };
         }
 
-        // Consume OTP atomically (single-use guarantee)
-        await prisma.otp.update({
-          where: { id: record.id },
-          data: { usedAt: new Date() },
-        });
-
-        memoryOtpStore.delete(`${type}:${cleanEmail}`);
-        return { valid: true };
+        if (shouldConsume) {
+          await prisma.otp.update({
+            where: { id: record.id },
+            data: { usedAt: new Date() },
+          });
+          memoryOtpStore.delete(`${type}:${cleanEmail}`);
+        }
+        return { valid: true, recordId: record.id };
       }
 
-      // In production with DB available, never fall through to in-memory store if DB has no active OTP
       if (process.env.NODE_ENV === 'production') {
         return { valid: false, reason: 'Kode OTP tidak ditemukan atau telah kedaluwarsa.' };
       }
@@ -224,6 +229,8 @@ export async function verifyAndConsumeOtp(
         return { valid: false, reason: 'Gagal memverifikasi OTP. Silakan coba kembali.' };
       }
     }
+  } else if (process.env.NODE_ENV === 'production') {
+    return { valid: false, reason: 'Layanan verifikasi sementara tidak tersedia. Silakan coba kembali.' };
   }
 
   // 2. Non-production in-memory store fallback (strictly verified against HMAC hash, zero hardcoded bypasses)
@@ -251,6 +258,46 @@ export async function verifyAndConsumeOtp(
     return { valid: false, reason: 'Kode OTP tidak cocok. Periksa kembali email Anda.' };
   }
 
-  memoryOtpStore.delete(`${type}:${cleanEmail}`);
+  if (shouldConsume) {
+    memoryOtpStore.delete(`${type}:${cleanEmail}`);
+  }
   return { valid: true };
+}
+
+export async function consumeVerifiedOtp(
+  email: string,
+  type: 'REGISTRATION' | 'PASSWORD_RESET' = 'REGISTRATION',
+  recordId?: string
+): Promise<void> {
+  const cleanEmail = email.toLowerCase().trim();
+  memoryOtpStore.delete(`${type}:${cleanEmail}`);
+  if (isDbAvailable()) {
+    try {
+      if (recordId) {
+        await prisma.otp.update({
+          where: { id: recordId },
+          data: { usedAt: new Date() },
+        });
+      } else {
+        await prisma.otp.updateMany({
+          where: { email: cleanEmail, type, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+      }
+    } catch (err) {
+      handleDbError(err);
+    }
+  }
+}
+
+/**
+ * Verifies and consumes a 6-digit OTP code strictly (zero hardcoded magic codes).
+ */
+export async function verifyAndConsumeOtp(
+  email: string,
+  candidateCode: string,
+  type: 'REGISTRATION' | 'PASSWORD_RESET' = 'REGISTRATION'
+): Promise<{ valid: boolean; reason?: string }> {
+  const res = await verifyOtpCode(email, candidateCode, type, { consume: true });
+  return { valid: res.valid, reason: res.reason };
 }

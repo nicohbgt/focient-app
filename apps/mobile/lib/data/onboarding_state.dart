@@ -85,15 +85,14 @@ class OnboardingState {
   int get totalRestMinutes =>
       tasks.fold<int>(0, (sum, t) => sum + t.restMinutes);
 
-  /// Total allocated time (tasks + rest)
-  int get totalAllocatedMinutes => totalTaskMinutes + totalRestMinutes;
+  /// Total allocated focus time (rest buffers are tracked separately and do not inflate capacity %)
+  int get totalAllocatedMinutes => totalTaskMinutes;
 
-  /// Real-time calculated workload percentage
+  /// Real-time calculated workload percentage aligned with canonical 3-zone capacity formula
   int get workloadPercentage {
     final cap = activeCapacityMinutes;
     if (cap <= 0 || tasks.isEmpty) return 0;
-    final pct = ((totalAllocatedMinutes / cap) * 100).round();
-    return pct.clamp(0, 100);
+    return ((totalTaskMinutes / cap) * 100).round();
   }
 
   /// Real-time calculated workload status badge label

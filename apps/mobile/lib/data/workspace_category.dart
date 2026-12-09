@@ -6,6 +6,31 @@ enum FocusType {
   deepFocus,
 }
 
+enum CategoryScheduleWindow {
+  activeHours,
+  outsideActiveHours,
+}
+
+extension CategoryScheduleWindowExtension on CategoryScheduleWindow {
+  String get apiValue =>
+      this == CategoryScheduleWindow.outsideActiveHours ? 'outside_active_hours' : 'active_hours';
+
+  static CategoryScheduleWindow fromApi(String? raw, {String? fallbackName}) {
+    if (raw == 'outside_active_hours') return CategoryScheduleWindow.outsideActiveHours;
+    if (raw == 'active_hours') return CategoryScheduleWindow.activeHours;
+    final lower = (fallbackName ?? '').trim().toLowerCase();
+    if (lower.contains('personal') ||
+        lower.contains('pribadi') ||
+        lower.contains('family') ||
+        lower.contains('keluarga') ||
+        lower.contains('health') ||
+        lower.contains('hobby')) {
+      return CategoryScheduleWindow.outsideActiveHours;
+    }
+    return CategoryScheduleWindow.activeHours;
+  }
+}
+
 extension FocusTypeExtension on FocusType {
   String get label {
     switch (this) {
@@ -66,6 +91,7 @@ class WorkspaceCategory {
   final Color color;
   final String colorHex;
   final FocusType focusType;
+  final CategoryScheduleWindow scheduleWindow;
   final bool isDefault;
 
   const WorkspaceCategory({
@@ -74,6 +100,7 @@ class WorkspaceCategory {
     required this.colorHex,
     this.id = '',
     this.focusType = FocusType.medium,
+    this.scheduleWindow = CategoryScheduleWindow.activeHours,
     this.isDefault = true,
   });
 
@@ -83,6 +110,7 @@ class WorkspaceCategory {
     Color? color,
     String? colorHex,
     FocusType? focusType,
+    CategoryScheduleWindow? scheduleWindow,
     bool? isDefault,
   }) {
     return WorkspaceCategory(
@@ -91,6 +119,7 @@ class WorkspaceCategory {
       color: color ?? this.color,
       colorHex: colorHex ?? this.colorHex,
       focusType: focusType ?? this.focusType,
+      scheduleWindow: scheduleWindow ?? this.scheduleWindow,
       isDefault: isDefault ?? this.isDefault,
     );
   }
@@ -99,18 +128,25 @@ class WorkspaceCategory {
         'id': id,
         'name': name,
         'colorHex': colorHex,
+        'colorToken': colorHex,
         'focusType': focusType.label,
+        'scheduleWindow': scheduleWindow.apiValue,
         'isDefault': isDefault,
       };
 
   factory WorkspaceCategory.fromJson(Map<String, dynamic> json) {
-    final hex = json['colorHex'] as String? ?? '#2563EB';
+    final hex = (json['colorHex'] ?? json['colorToken']) as String? ?? '#2563EB';
+    final catName = json['name'] as String? ?? '';
     return WorkspaceCategory(
       id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
+      name: catName,
       colorHex: hex,
       color: colorFromHex(hex),
       focusType: FocusTypeExtension.fromString(json['focusType'] as String?),
+      scheduleWindow: CategoryScheduleWindowExtension.fromApi(
+        json['scheduleWindow'] as String?,
+        fallbackName: catName,
+      ),
       isDefault: json['isDefault'] as bool? ?? true,
     );
   }

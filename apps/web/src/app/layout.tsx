@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Analytics } from '@vercel/analytics/react';
+import '@focient/ui-tokens/theme-token.css';
 import './globals.css';
 import '../components/components.css';
 import { HorizontalScrollManager } from '../components/primitive/HorizontalScrollManager';

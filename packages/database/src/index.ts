@@ -55,9 +55,7 @@ export const prisma =
     log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
   });
 
-if (process.env.NODE_ENV !== 'production') {
-  globalThis.prismaGlobal = prisma;
-}
+globalThis.prismaGlobal = prisma;
 
 export interface SchemaColumnRequirement {
   table: string;
@@ -168,7 +166,14 @@ export const SCHEMA_COLUMN_REQUIREMENTS: readonly SchemaColumnRequirement[] = [
   },
 ] as const;
 
-export const SCHEMA_SELF_HEAL_STATEMENTS = SCHEMA_COLUMN_REQUIREMENTS.map((req) => req.ddl);
+export const SCHEMA_INDEX_STATEMENTS: readonly string[] = [
+  `CREATE INDEX IF NOT EXISTS "tasks_userId_linkedGroupId_idx" ON "tasks"("userId", "linkedGroupId")`,
+];
+
+export const SCHEMA_SELF_HEAL_STATEMENTS = [
+  ...SCHEMA_COLUMN_REQUIREMENTS.map((req) => req.ddl),
+  ...SCHEMA_INDEX_STATEMENTS,
+];
 
 const SCHEMA_RETRY_COOLDOWN_MS = 60_000;
 
@@ -198,7 +203,7 @@ export async function ensureDatabaseSchema(): Promise<void> {
       const existingRows = await prisma.$queryRawUnsafe<
         Array<{ table_name: string; column_name: string }>
       >(
-        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('users', 'notification_preferences', 'tasks', 'categories')`
+        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN ('users', 'notification_preferences', 'tasks', 'categories')`
       );
       const existingSet = new Set(
         existingRows.map((row) => `${row.table_name}.${row.column_name}`)
@@ -227,6 +232,13 @@ export async function ensureDatabaseSchema(): Promise<void> {
     }
 
     if (allSucceeded) {
+      for (const idxStmt of SCHEMA_INDEX_STATEMENTS) {
+        try {
+          await prisma.$executeRawUnsafe(idxStmt);
+        } catch (idxErr) {
+          console.warn('[database] Index self-heal skipped:', idxErr);
+        }
+      }
       globalThis.prismaSchemaReady = true;
       globalThis.prismaSchemaRetryAfter = undefined;
     } else {

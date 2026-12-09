@@ -1,9 +1,11 @@
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/capacity_calculator.dart';
 import '../data/auth_state.dart';
 import '../data/focient_local_storage.dart';
 import '../data/focient_repository.dart';
+import '../data/onboarding_state.dart';
 import '../data/planning_state.dart';
 import '../data/task_state.dart';
 import 'focient_copywriting.dart';
@@ -121,14 +123,170 @@ class TaskListNotifier extends StateNotifier<List<MobileTask>> {
     }
   }
 
-  Future<void> toggleComplete(String id) async {
+  int _computeElapsedSeconds(MobileTask task, DateTime now) {
+    final baseSec = task.accumulatedFocusSeconds < 0 ? 0 : task.accumulatedFocusSeconds;
+    if (task.isFocusPaused || task.startedAt == null) return baseSec;
+    final diff = now.difference(task.startedAt!).inSeconds;
+    return diff > 0 ? baseSec + diff : baseSec;
+  }
+
+  /// Starts or resumes a focus session with single-active-focus enforcement.
+  Future<void> startTask(String id) async {
+    final now = DateTime.now();
+    MobileTask? startedTask;
+    final pausedOthers = <MobileTask>[];
+
+    state = [
+      for (final task in state)
+        if (task.id == id && !task.isCompleted)
+          (() {
+            startedTask = task.copyWith(
+              status: TaskStatusEnum.inProgress,
+              startedAt: now,
+              isFocusPaused: false,
+            );
+            return startedTask!;
+          })()
+        else if (task.status == TaskStatusEnum.inProgress)
+          (() {
+            final elapsed = _computeElapsedSeconds(task, now);
+            final approxMins = elapsed >= 60 ? (elapsed / 60).round() : task.actualDurationMinutes;
+            final stopped = task.copyWith(
+              status: TaskStatusEnum.todo,
+              clearStartedAt: true,
+              isFocusPaused: false,
+              accumulatedFocusSeconds: elapsed,
+              actualDurationMinutes: approxMins,
+            );
+            pausedOthers.add(stopped);
+            return stopped;
+          })()
+        else
+          task
+    ];
+
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      await focientLocalStorage.saveTasks(state);
+    }
+    if (repository != null) {
+      for (final other in pausedOthers) {
+        try {
+          await repository!.updateTask(other);
+        } catch (e) {
+          debugPrint('[TaskListNotifier] auto-pause other focus task error: $e');
+        }
+      }
+      if (startedTask != null) {
+        try {
+          await repository!.updateTask(startedTask!);
+        } catch (e) {
+          debugPrint('[TaskListNotifier] startTask error: $e');
+        }
+      }
+    }
+  }
+
+  /// Pauses the active focus session while preserving accumulated elapsed seconds.
+  Future<void> pauseTask(String id) async {
+    final now = DateTime.now();
+    MobileTask? pausedTask;
+
+    state = [
+      for (final task in state)
+        if (task.id == id && task.status == TaskStatusEnum.inProgress && !task.isFocusPaused)
+          (() {
+            final elapsed = _computeElapsedSeconds(task, now);
+            final approxMins = elapsed >= 60 ? (elapsed / 60).round() : task.actualDurationMinutes;
+            pausedTask = task.copyWith(
+              status: TaskStatusEnum.inProgress,
+              clearStartedAt: true,
+              isFocusPaused: true,
+              accumulatedFocusSeconds: elapsed,
+              actualDurationMinutes: approxMins,
+            );
+            return pausedTask!;
+          })()
+        else
+          task
+    ];
+
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      await focientLocalStorage.saveTasks(state);
+    }
+    if (repository != null && pausedTask != null) {
+      try {
+        await repository!.updateTask(pausedTask!);
+      } catch (e) {
+        debugPrint('[TaskListNotifier] pauseTask error: $e');
+      }
+    }
+  }
+
+  Future<void> resumeTask(String id) => startTask(id);
+
+  /// Stops an active/paused focus session and keeps elapsed progress saved on the task.
+  Future<void> stopFocusSession(String id) async {
+    final now = DateTime.now();
+    MobileTask? stoppedTask;
+
+    state = [
+      for (final task in state)
+        if (task.id == id && task.status == TaskStatusEnum.inProgress)
+          (() {
+            final elapsed = _computeElapsedSeconds(task, now);
+            final approxMins = elapsed >= 60 ? (elapsed / 60).round() : task.actualDurationMinutes;
+            stoppedTask = task.copyWith(
+              status: TaskStatusEnum.todo,
+              clearStartedAt: true,
+              isFocusPaused: false,
+              accumulatedFocusSeconds: elapsed,
+              actualDurationMinutes: approxMins,
+            );
+            return stoppedTask!;
+          })()
+        else
+          task
+    ];
+
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      await focientLocalStorage.saveTasks(state);
+    }
+    if (repository != null && stoppedTask != null) {
+      try {
+        await repository!.updateTask(stoppedTask!);
+      } catch (e) {
+        debugPrint('[TaskListNotifier] stopFocusSession error: $e');
+      }
+    }
+  }
+
+  Future<void> toggleComplete(String id, {int? actualDurationMinutes}) async {
+    final now = DateTime.now();
     MobileTask? updated;
     state = [
       for (final task in state)
         if (task.id == id)
           (() {
             final nextStatus = task.isCompleted ? TaskStatusEnum.todo : TaskStatusEnum.completed;
-            updated = task.copyWith(status: nextStatus);
+            int? resolvedActual = actualDurationMinutes;
+            if (nextStatus == TaskStatusEnum.completed && resolvedActual == null) {
+              final elapsed = _computeElapsedSeconds(task, now);
+              if (elapsed > 0 || task.startedAt != null) {
+                resolvedActual = (elapsed / 60).round().clamp(1, 1440);
+              } else if (task.actualDurationMinutes != null && task.actualDurationMinutes! > 0) {
+                resolvedActual = task.actualDurationMinutes;
+              }
+            }
+            updated = task.copyWith(
+              status: nextStatus,
+              completedAt: nextStatus == TaskStatusEnum.completed ? now : null,
+              clearCompletedAt: nextStatus != TaskStatusEnum.completed,
+              clearStartedAt: true,
+              isFocusPaused: false,
+              accumulatedFocusSeconds: 0,
+              actualDurationMinutes: nextStatus == TaskStatusEnum.completed ? resolvedActual : null,
+              clearActualDurationMinutes: nextStatus != TaskStatusEnum.completed,
+            );
             return updated!;
           })()
         else
@@ -154,19 +312,20 @@ class TaskListNotifier extends StateNotifier<List<MobileTask>> {
   }
 
   void seedSampleTasks() {
+    final todayIso = DailyCapacityCalculator.formatLocalIsoDate(DateTime.now());
     state = [
       MobileTask(
         id: 't-1',
         title: 'Create the Annual OKR',
-        durationMinutes: 25,
+        durationMinutes: 45,
         priority: TaskPriorityEnum.top3,
         energyLevel: EnergyLevelEnum.high,
         status: TaskStatusEnum.todo,
         categoryName: 'Strategic',
         categoryColor: const Color(0xFF7C3AED),
-        restMinutes: 20,
-        dateDisplay: 'October, 10th',
-        startHourDisplay: '10:00',
+        restMinutes: 10,
+        dateDisplay: todayIso,
+        startHourDisplay: '09:30',
         focusType: 'Deep Focus',
       ),
       MobileTask(
@@ -178,27 +337,13 @@ class TaskListNotifier extends StateNotifier<List<MobileTask>> {
         status: TaskStatusEnum.todo,
         categoryName: 'Execution',
         categoryColor: const Color(0xFF0284C7),
-        restMinutes: 15,
-        dateDisplay: 'October, 5th',
+        restMinutes: 10,
+        dateDisplay: todayIso,
         startHourDisplay: '11:00',
         focusType: 'Deep Focus',
       ),
       MobileTask(
         id: 't-3',
-        title: 'Finalize Security Audit',
-        durationMinutes: 33,
-        priority: TaskPriorityEnum.top3,
-        energyLevel: EnergyLevelEnum.high,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Execution',
-        categoryColor: const Color(0xFF0284C7),
-        restMinutes: 15,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '13:00',
-        focusType: 'Deep Focus',
-      ),
-      MobileTask(
-        id: 't-4',
         title: 'Meeting Client Sync',
         durationMinutes: 30,
         priority: TaskPriorityEnum.normal,
@@ -207,182 +352,24 @@ class TaskListNotifier extends StateNotifier<List<MobileTask>> {
         categoryName: 'Meeting',
         categoryColor: const Color(0xFFB45309),
         restMinutes: 10,
-        dateDisplay: 'October, 5th',
+        dateDisplay: todayIso,
         startHourDisplay: '14:00',
-        focusType: 'Light',
-      ),
-      MobileTask(
-        id: 't-5',
-        title: 'Implement Color Palette Token',
-        durationMinutes: 25,
-        priority: TaskPriorityEnum.normal,
-        energyLevel: EnergyLevelEnum.medium,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Execution',
-        categoryColor: const Color(0xFF0284C7),
-        restMinutes: 10,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '14:30',
         focusType: 'Medium',
       ),
       MobileTask(
-        id: 't-6',
-        title: 'Review PRs & Code Cleanliness',
-        durationMinutes: 25,
-        priority: TaskPriorityEnum.normal,
-        energyLevel: EnergyLevelEnum.medium,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Execution',
-        categoryColor: const Color(0xFF0284C7),
-        restMinutes: 10,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '15:30',
-        focusType: 'Medium',
-      ),
-      MobileTask(
-        id: 't-7',
-        title: 'Buffer Rest Check & Rhythm Sync',
-        durationMinutes: 25,
-        priority: TaskPriorityEnum.normal,
-        energyLevel: EnergyLevelEnum.medium,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Strategic',
-        categoryColor: const Color(0xFF7C3AED),
-        restMinutes: 10,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '16:00',
-        focusType: 'Light',
-      ),
-      MobileTask(
-        id: 't-8',
-        title: 'Update API Contract DTOs',
-        durationMinutes: 20,
-        priority: TaskPriorityEnum.normal,
-        energyLevel: EnergyLevelEnum.medium,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Execution',
-        categoryColor: const Color(0xFF0284C7),
-        restMinutes: 10,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '16:30',
-        focusType: 'Medium',
-      ),
-      MobileTask(
-        id: 't-9',
-        title: 'Message to best friend',
-        durationMinutes: 15,
-        priority: TaskPriorityEnum.low,
-        energyLevel: EnergyLevelEnum.low,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Personal',
-        categoryColor: const Color(0xFFD97706),
-        restMinutes: 5,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '14:30',
-        focusType: 'Light',
-      ),
-      MobileTask(
-        id: 't-10',
-        title: 'Clean email inbox & triage',
-        durationMinutes: 15,
-        priority: TaskPriorityEnum.low,
-        energyLevel: EnergyLevelEnum.low,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Operation',
-        categoryColor: const Color(0xFF0D9488),
-        restMinutes: 5,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '17:00',
-        focusType: 'Light',
-      ),
-      MobileTask(
-        id: 't-11',
-        title: 'Weekly Reflection & Journal',
-        durationMinutes: 15,
-        priority: TaskPriorityEnum.low,
-        energyLevel: EnergyLevelEnum.low,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Strategic',
-        categoryColor: const Color(0xFF7C3AED),
-        restMinutes: 5,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '17:20',
-        focusType: 'Light',
-      ),
-      MobileTask(
-        id: 't-12',
-        title: 'Check Documentation Updates',
-        durationMinutes: 15,
-        priority: TaskPriorityEnum.low,
-        energyLevel: EnergyLevelEnum.low,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Operation',
-        categoryColor: const Color(0xFF0D9488),
-        restMinutes: 5,
-        dateDisplay: 'October, 5th',
-        startHourDisplay: '17:40',
-        focusType: 'Light',
-      ),
-      // October 3rd, 2026 tasks matching mockups
-      MobileTask(
-        id: 't-oct3-1',
-        title: '30min Incline Walking Cardio',
+        id: 't-4',
+        title: 'Evening Walk & Recovery',
         durationMinutes: 30,
-        priority: TaskPriorityEnum.normal,
-        energyLevel: EnergyLevelEnum.medium,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Personal',
-        categoryColor: const Color(0xFF0D9488),
-        restMinutes: 10,
-        dateDisplay: 'October, 3rd 2026',
-        startHourDisplay: '08:30',
-        focusType: 'Medium',
-        needRestAfter: true,
-      ),
-      MobileTask(
-        id: 't-oct3-2',
-        title: '45min Leg Day - Strength',
-        durationMinutes: 45,
-        priority: TaskPriorityEnum.normal,
-        energyLevel: EnergyLevelEnum.high,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Personal',
-        categoryColor: const Color(0xFF0D9488),
-        restMinutes: 15,
-        dateDisplay: 'October, 3rd 2026',
-        startHourDisplay: '09:10',
-        focusType: 'Deep Focus',
-        needRestAfter: true,
-      ),
-      MobileTask(
-        id: 't-oct3-3',
-        title: 'Have a Brunch',
-        durationMinutes: 20,
         priority: TaskPriorityEnum.low,
         energyLevel: EnergyLevelEnum.low,
         status: TaskStatusEnum.todo,
         categoryName: 'Personal',
-        categoryColor: const Color(0xFF0D9488),
-        restMinutes: 10,
-        dateDisplay: 'October, 3rd 2026',
-        startHourDisplay: '10:10',
+        categoryColor: const Color(0xFF059669),
+        restMinutes: 0,
+        needRestAfter: false,
+        dateDisplay: todayIso,
+        startHourDisplay: '18:00',
         focusType: 'Light',
-        needRestAfter: true,
-      ),
-      MobileTask(
-        id: 't-oct3-4',
-        title: 'Project Progress Discussion',
-        durationMinutes: 60,
-        priority: TaskPriorityEnum.top3,
-        energyLevel: EnergyLevelEnum.high,
-        status: TaskStatusEnum.todo,
-        categoryName: 'Meeting',
-        categoryColor: const Color(0xFFD97706),
-        restMinutes: 10,
-        dateDisplay: 'October, 3rd 2026',
-        startHourDisplay: '11:40',
-        focusType: 'Deep Focus',
-        needRestAfter: true,
       ),
     ];
   }
@@ -415,46 +402,43 @@ final top3TasksProvider = Provider<List<MobileTask>>((ref) {
       .where((t) =>
           t.priority == TaskPriorityEnum.top3 &&
           !t.isCompleted &&
-          !t.isBacklog &&
-          (t.dateDisplay.contains('5th') ||
-              t.dateDisplay.contains('10th') ||
-              !t.dateDisplay.contains('3rd')))
+          !t.isBacklog)
       .take(3)
       .toList();
 });
 
-final dailyCapacityProvider = Provider<Map<String, dynamic>>((ref) {
+final dailyCapacityMetricsProvider = Provider<DailyCapacityMetrics>((ref) {
   final allTasks = ref.watch(taskListProvider);
-  final tasks = allTasks
-      .where((t) =>
-          !t.isCompleted &&
-          !t.isBacklog &&
-          (t.dateDisplay.contains('5th') ||
-              t.dateDisplay.contains('10th') ||
-              !t.dateDisplay.contains('3rd')))
-      .toList();
-  final allocated = tasks.fold<int>(0, (sum, t) => sum + t.durationMinutes);
-  const capacity = 480;
-  final percentage = capacity > 0 ? ((allocated / capacity) * 100).round() : 0;
+  final auth = ref.watch(authProvider);
+  final onboarding = ref.watch(onboardingProvider);
+  final todayIso = DailyCapacityCalculator.formatLocalIsoDate(DateTime.now());
 
-  String status = 'EMPTY';
-  if (allocated == 0) {
-    status = 'EMPTY';
-  } else if (percentage >= 90) {
-    status = 'OVERLOAD';
-  } else if (percentage >= 75) {
-    status = 'NEAR_CAPACITY';
-  } else if (percentage >= 50) {
-    status = 'OPTIMAL';
-  } else {
-    status = 'LIGHT';
-  }
+  final todayTasks = allTasks.where((t) {
+    if (t.isBacklog) return false;
+    final d = t.dateDisplay.trim();
+    return d.isEmpty || d == todayIso || d.toLowerCase() == 'today' || d.toLowerCase() == 'hari ini';
+  }).toList();
+
+  return DailyCapacityCalculator.calculate(
+    dayTasks: todayTasks,
+    categories: onboarding.categories,
+    workHourStart: auth.user?.startWorkTime ?? onboarding.startHour24 ?? '09:00',
+    workHourEnd: auth.user?.endWorkTime ?? onboarding.endHour24 ?? '17:00',
+    fallbackCapacityMinutes: auth.user?.dailyCapacityMinutes ?? 480,
+  );
+});
+
+final dailyCapacityProvider = Provider<Map<String, dynamic>>((ref) {
+  final metrics = ref.watch(dailyCapacityMetricsProvider);
 
   return {
-    'allocatedMinutes': allocated,
-    'capacityMinutes': capacity,
-    'percentage': percentage,
-    'status': status,
+    'allocatedMinutes': metrics.activeCategoryMinutes,
+    'capacityMinutes': metrics.capacityMinutes,
+    'outsideCategoryMinutes': metrics.outsideCategoryMinutes,
+    'overtimeMinutes': metrics.overtimeMinutes,
+    'effectiveRestMinutes': metrics.effectiveRestMinutes,
+    'percentage': metrics.effectivePercentage,
+    'status': metrics.legacyStatusString,
   };
 });
 
@@ -463,53 +447,31 @@ class CurrentWorkloadState {
   final int percent;
   final int allocatedMinutes;
   final int capacityMinutes;
+  final int outsideCategoryMinutes;
+  final int overtimeMinutes;
   final String status;
 
   const CurrentWorkloadState({
     required this.percent,
     required this.allocatedMinutes,
     required this.capacityMinutes,
+    this.outsideCategoryMinutes = 0,
+    this.overtimeMinutes = 0,
     required this.status,
   });
 }
 
-/// Dynamic reactive Workload Provider based on current account tasks and user capacity.
+/// Dynamic reactive Workload Provider aligned with canonical 3-zone capacity engine.
 final currentWorkloadProvider = Provider<CurrentWorkloadState>((ref) {
-  final allTasks = ref.watch(taskListProvider);
-  final auth = ref.watch(authProvider);
-
-  final userCapacity = auth.user?.dailyCapacityMinutes ?? 480;
-  final capacityMinutes = userCapacity > 0 ? userCapacity : 480;
-
-  // Active today tasks that are not backlog
-  final activeTasks = allTasks.where((t) => !t.isBacklog && !t.isCompleted).toList();
-  final allocated = activeTasks.fold<int>(
-    0,
-    (sum, t) => sum + t.durationMinutes + (t.needRestAfter ? t.restMinutes : 0),
-  );
-
-  final percent = allocated > 0
-      ? (capacityMinutes > 0 ? ((allocated / capacityMinutes) * 100).round() : 60)
-      : 60;
-
-  String status = 'EMPTY';
-  if (allocated == 0) {
-    status = 'EMPTY';
-  } else if (percent >= 90) {
-    status = 'OVERLOAD';
-  } else if (percent >= 75) {
-    status = 'NEAR_CAPACITY';
-  } else if (percent >= 40) {
-    status = 'OPTIMAL';
-  } else {
-    status = 'LIGHT';
-  }
+  final metrics = ref.watch(dailyCapacityMetricsProvider);
 
   return CurrentWorkloadState(
-    percent: percent,
-    allocatedMinutes: allocated,
-    capacityMinutes: capacityMinutes,
-    status: status,
+    percent: metrics.effectivePercentage,
+    allocatedMinutes: metrics.activeCategoryMinutes,
+    capacityMinutes: metrics.capacityMinutes,
+    outsideCategoryMinutes: metrics.outsideCategoryMinutes,
+    overtimeMinutes: metrics.overtimeMinutes,
+    status: metrics.legacyStatusString,
   );
 });
 
@@ -535,18 +497,38 @@ class PlanningNotifier extends StateNotifier<PlanningState> {
   }
 
   void rescheduleOverloadedTasks() {
-    if (state.isRebalanced) return;
+    if (state.isRebalanced || state.weeklyDistribution.isEmpty) return;
 
-    // Drop Wednesday from 85% to 65% (Optimal)
-    // Rise Thursday from 56% to 75% (Emerald Green)
-    final updatedDistribution = state.weeklyDistribution.map((d) {
-      if (d.dayKey == 'Wed') {
-        return d.copyWith(percentage: 65);
-      } else if (d.dayKey == 'Thu') {
-        return d.copyWith(percentage: 75);
+    int heaviestIdx = -1;
+    int lightestIdx = -1;
+    for (int i = 0; i < state.weeklyDistribution.length; i++) {
+      final d = state.weeklyDistribution[i];
+      if (d.percentage > 80 &&
+          (heaviestIdx == -1 || d.percentage > state.weeklyDistribution[heaviestIdx].percentage)) {
+        heaviestIdx = i;
       }
-      return d;
-    }).toList();
+      if (lightestIdx == -1 || d.percentage < state.weeklyDistribution[lightestIdx].percentage) {
+        lightestIdx = i;
+      }
+    }
+
+    if (heaviestIdx == -1 || lightestIdx == -1 || heaviestIdx == lightestIdx) {
+      state = state.copyWith(isRebalanced: true, isScheduleKept: false);
+      return;
+    }
+
+    final shiftPct = ((state.weeklyDistribution[heaviestIdx].percentage - 75).clamp(5, 25));
+    final updatedDistribution = <DailyWorkloadItem>[];
+    for (int i = 0; i < state.weeklyDistribution.length; i++) {
+      final d = state.weeklyDistribution[i];
+      if (i == heaviestIdx) {
+        updatedDistribution.add(d.copyWith(percentage: (d.percentage - shiftPct).clamp(0, 100)));
+      } else if (i == lightestIdx) {
+        updatedDistribution.add(d.copyWith(percentage: (d.percentage + shiftPct).clamp(0, 100)));
+      } else {
+        updatedDistribution.add(d);
+      }
+    }
 
     state = state.copyWith(
       weeklyDistribution: updatedDistribution,

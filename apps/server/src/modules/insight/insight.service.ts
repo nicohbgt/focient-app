@@ -43,9 +43,10 @@ export class InsightService {
     const tasks = await prisma.task.findMany({
       where: {
         userId,
+        isBacklog: false,
         OR: [
           { scheduledStart: { gte: dayStart, lte: dayEnd } },
-          { createdAt: { gte: dayStart, lte: dayEnd } },
+          { targetDate: { gte: dayStart, lte: dayEnd } },
         ],
       },
     });
@@ -66,8 +67,8 @@ export class InsightService {
     // Group by category
     const categoryMap = new Map<string, number>();
     for (const t of tasks) {
-      const cat = t.category || 'Umum';
-      categoryMap.set(cat, (categoryMap.get(cat) || 0) + t.durationMinutes);
+      const cat = t.categoryName || t.category || 'Umum';
+      categoryMap.set(cat, (categoryMap.get(cat) || 0) + (t.actualDurationMinutes ?? t.durationMinutes));
     }
 
     const topCategories = Array.from(categoryMap.entries())
@@ -127,13 +128,16 @@ export class InsightService {
       }),
     ]);
 
-    const totalFocusMinutes = tasks.reduce((sum, t) => sum + t.durationMinutes, 0);
+    const totalFocusMinutes = tasks.reduce(
+      (sum, t) => sum + (t.actualDurationMinutes ?? t.durationMinutes),
+      0
+    );
 
     // Group by category
     const categoryMap = new Map<string, number>();
     for (const t of tasks) {
-      const cat = t.category || 'Umum';
-      categoryMap.set(cat, (categoryMap.get(cat) || 0) + t.durationMinutes);
+      const cat = t.categoryName || t.category || 'Umum';
+      categoryMap.set(cat, (categoryMap.get(cat) || 0) + (t.actualDurationMinutes ?? t.durationMinutes));
     }
 
     const topCategories = Array.from(categoryMap.entries())
@@ -196,10 +200,11 @@ export class InsightService {
       },
     });
 
-    // Fetch all tasks active or targeted in the 7-day window
+    // Fetch all non-backlog tasks active or targeted in the 7-day window
     const windowTasks = await prisma.task.findMany({
       where: {
         userId,
+        isBacklog: false,
         OR: [
           { targetDate: { gte: windowStart, lte: windowEnd } },
           { scheduledStart: { gte: windowStart, lte: windowEnd } },
@@ -251,7 +256,7 @@ export class InsightService {
     // Category Distribution breakdown
     const categoryMinutesMap = new Map<string, number>();
     for (const log of activityLogs) {
-      const cat = log.task?.category || 'Umum';
+      const cat = log.task?.categoryName || log.task?.category || 'Umum';
       categoryMinutesMap.set(cat, (categoryMinutesMap.get(cat) || 0) + log.actualDurationMinutes);
     }
 
@@ -312,8 +317,8 @@ export class InsightService {
   async getSuccessMetrics(userId: string): Promise<SuccessMetricsDto> {
     const user = await prisma.user.findUnique({ where: { id: userId } });
     const [totalTasks, completedTasks, rescheduleAuditCount] = await Promise.all([
-      prisma.task.count({ where: { userId } }),
-      prisma.task.count({ where: { userId, status: TaskStatus.COMPLETED } }),
+      prisma.task.count({ where: { userId, isBacklog: false } }),
+      prisma.task.count({ where: { userId, isBacklog: false, status: TaskStatus.COMPLETED } }),
       prisma.rescheduleAuditLog.count({ where: { userId } }),
     ]);
 
@@ -324,6 +329,10 @@ export class InsightService {
     const rescheduleTimeSavedMinutes = Math.max(
       user?.rescheduleTimeSavedMinutes ?? 0,
       rescheduleAuditCount * 5
+    );
+    const manualAdjustmentsReducedCount = Math.max(
+      user?.manualAdjustmentsReducedCount ?? 0,
+      rescheduleAuditCount
     );
 
     return {
@@ -338,7 +347,7 @@ export class InsightService {
       },
       efficiency: {
         rescheduleTimeSavedMinutes,
-        manualAdjustmentsReducedCount: rescheduleAuditCount,
+        manualAdjustmentsReducedCount,
       },
     };
   }

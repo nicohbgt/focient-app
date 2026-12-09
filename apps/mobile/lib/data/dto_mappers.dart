@@ -111,6 +111,26 @@ class TaskDtoMapper {
       isRecurring: json['isRecurring'] as bool? ?? false,
       recurrencePattern: json['recurrencePattern'] as String? ?? 'daily',
       recurrenceDays: _parseRecurrenceDays(json['recurrenceDays']),
+      plannedDateDisplay: json['plannedDateDisplay'] as String?,
+      plannedStartHourDisplay: json['plannedStartHourDisplay'] as String?,
+      plannedDurationMinutes: (json['plannedDurationMinutes'] as num?)?.toInt(),
+      startedAt: json['startedAt'] != null ? DateTime.tryParse(json['startedAt'].toString()) : null,
+      completedAt: json['completedAt'] != null ? DateTime.tryParse(json['completedAt'].toString()) : null,
+      actualDurationMinutes: (json['actualDurationMinutes'] as num?)?.toInt(),
+      accumulatedFocusSeconds: (json['accumulatedFocusSeconds'] as num?)?.toInt() ??
+          (status != TaskStatusEnum.completed && json['actualDurationMinutes'] is num
+              ? ((json['actualDurationMinutes'] as num).toInt() * 60)
+              : 0),
+      isFocusPaused: json['isFocusPaused'] as bool? ??
+          (status == TaskStatusEnum.inProgress && json['startedAt'] == null),
+      rescheduleCount: (json['rescheduleCount'] as num?)?.toInt() ?? 0,
+      lastRescheduledAt: json['lastRescheduledAt'] != null
+          ? DateTime.tryParse(json['lastRescheduledAt'].toString())
+          : null,
+      linkedGroupId: json['linkedGroupId'] as String?,
+      linkedGroupTitle: json['linkedGroupTitle'] as String?,
+      dependsOnTaskId: json['dependsOnTaskId'] as String?,
+      linkedOrder: (json['linkedOrder'] as num?)?.toInt(),
     );
   }
 
@@ -146,7 +166,7 @@ class TaskDtoMapper {
       'scheduledStart': task.scheduledStart?.toIso8601String(),
       'category': task.categoryName,
       'categoryName': task.categoryName,
-      'categoryColor': '#${task.categoryColor.value.toRadixString(16).substring(2)}',
+      'categoryColor': '#${task.categoryColor.toARGB32().toRadixString(16).substring(2)}',
       'restMinutes': task.restMinutes,
       'dateDisplay': task.dateDisplay,
       'startHourDisplay': task.startHourDisplay,
@@ -156,6 +176,18 @@ class TaskDtoMapper {
       'isRecurring': task.isRecurring,
       'recurrencePattern': task.recurrencePattern,
       'recurrenceDays': task.recurrenceDays,
+      'plannedDateDisplay': task.plannedDateDisplay,
+      'plannedStartHourDisplay': task.plannedStartHourDisplay,
+      'plannedDurationMinutes': task.plannedDurationMinutes,
+      'startedAt': task.startedAt?.toIso8601String(),
+      'completedAt': task.completedAt?.toIso8601String(),
+      'actualDurationMinutes': task.actualDurationMinutes,
+      'rescheduleCount': task.rescheduleCount,
+      'lastRescheduledAt': task.lastRescheduledAt?.toIso8601String(),
+      'linkedGroupId': task.linkedGroupId,
+      'linkedGroupTitle': task.linkedGroupTitle,
+      'dependsOnTaskId': task.dependsOnTaskId,
+      'linkedOrder': task.linkedOrder,
     };
   }
 }

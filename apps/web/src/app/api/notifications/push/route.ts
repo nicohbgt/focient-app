@@ -7,6 +7,7 @@ import {
   getClientIp,
   rateLimitResponse,
   sanitizeInternalPath,
+  validateOriginForMutation,
 } from '../../../../lib/security';
 import { prisma } from '@focient/database';
 
@@ -30,6 +31,13 @@ function mapCategoryToPrismaType(
 
 export async function POST(request: Request) {
   try {
+    if (!validateOriginForMutation(request).valid) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Permintaan lintas origin tidak diizinkan.' },
+        { status: 403 }
+      );
+    }
+
     const ip = getClientIp(request);
     const rate = checkRateLimit(`web-push:ip:${ip}`, 30, 15 * 60 * 1000);
     if (!rate.allowed) {

@@ -54,6 +54,21 @@ const REQUIREMENTS = [
   { table: 'tasks', column: 'recurrencePattern', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrencePattern" TEXT` },
   { table: 'tasks', column: 'recurrenceDays', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrenceDays" TEXT` },
   { table: 'categories', column: 'scheduleWindow', ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "scheduleWindow" TEXT NOT NULL DEFAULT 'active_hours'` },
+  { table: 'tasks', column: 'plannedDateDisplay', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "plannedDateDisplay" TEXT` },
+  { table: 'tasks', column: 'plannedStartHourDisplay', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "plannedStartHourDisplay" TEXT` },
+  { table: 'tasks', column: 'plannedDurationMinutes', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "plannedDurationMinutes" INTEGER` },
+  { table: 'tasks', column: 'startedAt', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "startedAt" TIMESTAMP(3)` },
+  { table: 'tasks', column: 'actualDurationMinutes', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "actualDurationMinutes" INTEGER` },
+  { table: 'tasks', column: 'rescheduleCount', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "rescheduleCount" INTEGER NOT NULL DEFAULT 0` },
+  { table: 'tasks', column: 'lastRescheduledAt', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "lastRescheduledAt" TIMESTAMP(3)` },
+  { table: 'tasks', column: 'linkedGroupId', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedGroupId" TEXT` },
+  { table: 'tasks', column: 'linkedGroupTitle', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedGroupTitle" TEXT` },
+  { table: 'tasks', column: 'dependsOnTaskId', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "dependsOnTaskId" TEXT` },
+  { table: 'tasks', column: 'linkedOrder', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedOrder" INTEGER` },
+];
+
+const INDEX_STATEMENTS = [
+  `CREATE INDEX IF NOT EXISTS "tasks_userId_linkedGroupId_idx" ON "tasks"("userId", "linkedGroupId")`,
 ];
 
 let synced = false;
@@ -66,7 +81,7 @@ for (const connectionUrl of uniqueCandidates) {
   try {
     const existingRows = await withTimeout(
       prisma.$queryRawUnsafe(
-        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('users', 'notification_preferences', 'tasks', 'categories')`
+        `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN ('users', 'notification_preferences', 'tasks', 'categories')`
       ),
       10000
     );
@@ -90,6 +105,13 @@ for (const connectionUrl of uniqueCandidates) {
     }
 
     if (allApplied) {
+      for (const idxStmt of INDEX_STATEMENTS) {
+        try {
+          await withTimeout(prisma.$executeRawUnsafe(idxStmt), 10000);
+        } catch (idxErr) {
+          console.warn('[ensure-db-schema] Index creation skipped:', idxErr?.message || idxErr);
+        }
+      }
       console.log(`[ensure-db-schema] Applied ${missing.length} missing PostgreSQL column(s) successfully.`);
       synced = true;
       break;

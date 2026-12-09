@@ -52,11 +52,14 @@ export class GoogleOidcService implements IGoogleOidcValidator {
     }
 
     const audiences = securityConfig.googleClientIds;
+    if (audiences.length === 0) {
+      throw new UnauthorizedError('Google OAuth client ID is not configured on this server.');
+    }
 
     try {
       const ticket = await this.client.verifyIdToken({
         idToken: idToken.trim(),
-        audience: audiences.length > 0 ? audiences : undefined,
+        audience: audiences,
       });
 
       const payload: TokenPayload | undefined = ticket.getPayload();

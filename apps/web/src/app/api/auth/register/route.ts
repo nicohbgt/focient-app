@@ -145,7 +145,7 @@ export async function POST(request: Request) {
               isOnboardingCompleted: false,
             },
           }),
-          4000
+          10000
         );
         finalId = dbUser.id;
       } catch (err) {

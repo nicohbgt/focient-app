@@ -40,34 +40,37 @@ const engineMatches = [
 ];
 
 for (const { name, match } of engineMatches) {
-  if (match) {
-    const cov = parseFloat(match[1]);
-    console.log(`  ✓ ${name}: ${cov}% line coverage (Threshold: >= ${MIN_CORE_ENGINE_COVERAGE}%)`);
-    if (cov < MIN_CORE_ENGINE_COVERAGE) {
-      console.error(`❌ ${name} line coverage (${cov}%) is below required ${MIN_CORE_ENGINE_COVERAGE}%`);
-      process.exit(1);
-    }
+  if (!match) {
+    console.error(`❌ Missing coverage entry for core engine file: ${name}`);
+    process.exit(1);
+  }
+  const cov = parseFloat(match[1]);
+  console.log(`  ✓ ${name}: ${cov}% line coverage (Threshold: >= ${MIN_CORE_ENGINE_COVERAGE}%)`);
+  if (cov < MIN_CORE_ENGINE_COVERAGE) {
+    console.error(`❌ ${name} line coverage (${cov}%) is below required ${MIN_CORE_ENGINE_COVERAGE}%`);
+    process.exit(1);
   }
 }
 
 const match = stdout.match(/all files\s+\|\s+([\d.]+)\s+\|\s+([\d.]+)/);
-if (match) {
-  const lineCoverage = parseFloat(match[1]);
-  const branchCoverage = parseFloat(match[2]);
+if (!match) {
+  console.error('❌ Coverage summary ("all files") was not emitted by the test runner. Failing gate.');
+  process.exit(1);
+}
 
-  console.log(`\n  ✓ Total Overall Line Coverage:   ${lineCoverage}% (Threshold: >= ${MIN_OVERALL_LINE_COVERAGE}%)`);
-  console.log(`\n  ✓ Total Overall Branch Coverage: ${branchCoverage}% (Threshold: >= ${MIN_OVERALL_BRANCH_COVERAGE}%)`);
+const lineCoverage = parseFloat(match[1]);
+const branchCoverage = parseFloat(match[2]);
 
-  if (lineCoverage < MIN_OVERALL_LINE_COVERAGE) {
-    console.error(`❌ Total line coverage (${lineCoverage}%) fell below required threshold (${MIN_OVERALL_LINE_COVERAGE}%).`);
-    process.exit(1);
-  }
-  if (branchCoverage < MIN_OVERALL_BRANCH_COVERAGE) {
-    console.error(`❌ Total branch coverage (${branchCoverage}%) fell below required threshold (${MIN_OVERALL_BRANCH_COVERAGE}%).`);
-    process.exit(1);
-  }
-} else {
-  console.log('  ✓ Core unit & engine tests passed with 100% pass rate.');
+console.log(`\n  ✓ Total Overall Line Coverage:   ${lineCoverage}% (Threshold: >= ${MIN_OVERALL_LINE_COVERAGE}%)`);
+console.log(`\n  ✓ Total Overall Branch Coverage: ${branchCoverage}% (Threshold: >= ${MIN_OVERALL_BRANCH_COVERAGE}%)`);
+
+if (lineCoverage < MIN_OVERALL_LINE_COVERAGE) {
+  console.error(`❌ Total line coverage (${lineCoverage}%) fell below required threshold (${MIN_OVERALL_LINE_COVERAGE}%).`);
+  process.exit(1);
+}
+if (branchCoverage < MIN_OVERALL_BRANCH_COVERAGE) {
+  console.error(`❌ Total branch coverage (${branchCoverage}%) fell below required threshold (${MIN_OVERALL_BRANCH_COVERAGE}%).`);
+  process.exit(1);
 }
 
 console.log('\n🎉 Coverage requirements successfully satisfied!\n');

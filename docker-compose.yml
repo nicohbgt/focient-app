@@ -63,10 +63,19 @@ services:
       dockerfile: apps/web/Dockerfile
     container_name: focient-web
     restart: always
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be provided in environment}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be provided in environment}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://server:4000}
     ports:
       - '3000:3000'
     depends_on:
-      - server
+      postgres:
+        condition: service_healthy
+      server:
+        condition: service_started
 
 volumes:
   postgres_data:

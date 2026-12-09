@@ -278,7 +278,7 @@ export interface FocientContextType {
   // Tasks
   tasks: MobileTask[];
   addTask: (task: Omit<MobileTask, 'id'> & { id?: string }) => boolean;
-  updateTask: (task: MobileTask) => void;
+  updateTask: (task: MobileTask) => boolean;
   removeTask: (id: string) => void;
   startTask: (id: string) => void;
   pauseTask: (id: string) => void;

@@ -207,7 +207,7 @@ export async function PUT(request: Request) {
     const rawCapacity = body?.dailyCapacityMinutes;
     const dailyCapacityMinutes =
       rawCapacity !== undefined && Number.isFinite(Number(rawCapacity))
-        ? Math.min(480, Math.max(60, Math.round(Number(rawCapacity))))
+        ? Math.min(960, Math.max(60, Math.round(Number(rawCapacity))))
         : undefined;
 
     const rawRest = body?.restTimePerTask;
@@ -300,7 +300,7 @@ export async function PUT(request: Request) {
       localUser = createdRecord;
     }
 
-    // Update user profile in PostgreSQL with resilient timeout (5000ms)
+    // Update user profile in PostgreSQL with resilient timeout (10000ms)
     const prismaUpdateData = {
       ...(name && { name: name.trim() }),
       ...(username && { username: username.trim() }),
@@ -310,7 +310,10 @@ export async function PUT(request: Request) {
       ...(schedulingStyle && { schedulingStyle }),
       ...(startWorkTime && { startWorkTime, workHourStart: startWorkTime }),
       ...(endWorkTime && { endWorkTime, workHourEnd: endWorkTime }),
-      ...(dailyCapacityMinutes !== undefined && { dailyCapacityMinutes: Number(dailyCapacityMinutes) }),
+      ...(dailyCapacityMinutes !== undefined && {
+        dailyCapacityMinutes: Number(dailyCapacityMinutes),
+        workHoursLimit: Number(dailyCapacityMinutes) / 60,
+      }),
       ...(restTimePerTask !== undefined && { restTimePerTask: Number(restTimePerTask) }),
       ...(weekStartDay && { weekStartDay }),
     };
@@ -322,7 +325,7 @@ export async function PUT(request: Request) {
           data: prismaUpdateData,
         }),
       () => null,
-      5000
+      10000
     );
 
     // Fallback: if session user ID differs from DB primary key (e.g. synced Google/local account), update by email
@@ -334,7 +337,14 @@ export async function PUT(request: Request) {
             data: prismaUpdateData,
           }),
         () => null,
-        5000
+        10000
+      );
+    }
+
+    if (!updatedUser && process.env.NODE_ENV === 'production' && Boolean(process.env.DATABASE_URL)) {
+      return NextResponse.json(
+        { success: false, message: 'Gagal menyimpan pengaturan ke database. Silakan coba lagi.' },
+        { status: 503 }
       );
     }
 

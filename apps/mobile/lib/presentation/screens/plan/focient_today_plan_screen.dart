@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:focient_ui_tokens/focient_ui_tokens.dart';
+import '../../../core/capacity_calculator.dart';
 import '../../../data/focient_repository.dart';
 import '../../../data/planning_state.dart';
 import '../../../data/task_state.dart';
@@ -653,7 +654,9 @@ class _FocientTodayPlanScreenState extends ConsumerState<FocientTodayPlanScreen>
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _weekOffset == 0 ? 'Monday, October 5th 2026' : _formatWeekRange(_weekOffset),
+                    _weekOffset == 0
+                        ? DailyCapacityCalculator.formatReadableDate(DateTime.now())
+                        : _formatWeekRange(_weekOffset),
                     style: TextStyle(
                       fontFamily: FocientTypographyTokens.fontFamily,
                       fontSize: 12,

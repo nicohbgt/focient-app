@@ -80,8 +80,8 @@ export async function GET(request: Request) {
         const tasks = await withDbTimeout(
           prisma.task.findMany({
             where: { userId: user.id },
-            orderBy: [{ scheduledStart: 'asc' }, { createdAt: 'desc' }],
-            take: 200,
+            orderBy: [{ createdAt: 'desc' }],
+            take: 500,
           }),
           10000
         );
@@ -246,7 +246,10 @@ export async function POST(request: Request) {
         ? body.plannedStartHourDisplay.trim()
         : normalizedStart.value;
     const plannedDurationMinutes =
-      body.plannedDurationMinutes !== undefined && Number.isFinite(Number(body.plannedDurationMinutes))
+      body.plannedDurationMinutes !== undefined &&
+      body.plannedDurationMinutes !== null &&
+      body.plannedDurationMinutes !== '' &&
+      Number.isFinite(Number(body.plannedDurationMinutes))
         ? Math.max(1, Math.min(720, Math.round(Number(body.plannedDurationMinutes))))
         : safeDuration;
 
@@ -282,6 +285,42 @@ export async function POST(request: Request) {
           if (process.env.NODE_ENV === 'production') {
             return NextResponse.json(
               { error: 'ServiceUnavailable', message: 'Gagal memverifikasi kepemilikan kategori.' },
+              { status: 503 }
+            );
+          }
+        }
+      }
+    }
+
+    // Verify dependsOnTaskId ownership & anti-self-loop when supplied
+    if (safeDependsOnTaskId) {
+      if (safeDependsOnTaskId === safeId) {
+        return NextResponse.json(
+          { error: 'BadRequest', message: 'Tugas tidak dapat bergantung pada dirinya sendiri.' },
+          { status: 400 }
+        );
+      }
+      if (isDbAvailable()) {
+        try {
+          await ensureDatabaseSchema();
+          const ownedParent = await withDbTimeout(
+            prisma.task.findFirst({
+              where: { id: safeDependsOnTaskId, userId: user.id },
+              select: { id: true },
+            }),
+            10000
+          );
+          if (!ownedParent) {
+            return NextResponse.json(
+              { error: 'BadRequest', message: 'Tugas prasyarat tidak ditemukan atau bukan milik akun ini.' },
+              { status: 400 }
+            );
+          }
+        } catch (err) {
+          handleDbError(err);
+          if (process.env.NODE_ENV === 'production') {
+            return NextResponse.json(
+              { error: 'ServiceUnavailable', message: 'Gagal memverifikasi tugas prasyarat.' },
               { status: 503 }
             );
           }
@@ -370,7 +409,13 @@ export async function POST(request: Request) {
         }
 
         const dbPriority: TaskPriority =
-          safePriority === 'TOP_3' ? TaskPriority.TOP_3 : TaskPriority.REGULAR;
+          safePriority === 'TOP_3'
+            ? TaskPriority.TOP_3
+            : safePriority === 'LOW'
+              ? TaskPriority.LOW
+              : safePriority === 'NORMAL'
+                ? TaskPriority.NORMAL
+                : TaskPriority.REGULAR;
         const dbEnergy: Task['energyLevel'] = safeEnergy as Task['energyLevel'];
 
         const newTask = await withDbTimeout(

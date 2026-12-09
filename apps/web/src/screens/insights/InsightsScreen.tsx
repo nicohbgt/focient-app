@@ -153,20 +153,15 @@ export const InsightsScreen: React.FC = () => {
     return [0, 1, 2, 3, 4, 5, 6].map((i) => getWeekDayDate(i, referenceDate, weekStartDay));
   }, [referenceDate, weekStartDay]);
 
-  // Range-driven user tasks: filter tasks that fall within the 7 calendar days of the selected week
+  // Range-driven user tasks: filter all non-backlog tasks that fall within the 7 calendar days of the selected week
   const currentRangeTasks = useMemo(() => {
-    const matching = tasks.filter((t) => {
+    return tasks.filter((t) => {
       if (t.isBacklog) return false;
       return weekDates.some((dayDate) => isTaskOnDate(t.dateDisplay, dayDate, t));
     });
-    if (selectedRange === 'lastWeek') {
-      return matching.filter((t) => t.status === 'completed');
-    }
-    return matching;
-  }, [tasks, weekDates, selectedRange]);
+  }, [tasks, weekDates]);
 
   const completedTasks = currentRangeTasks.filter((t) => t.status === 'completed');
-  const totalAllocatedMinutes = currentRangeTasks.reduce((sum, t) => sum + (t.durationMinutes || 0), 0);
 
   // Dynamic 7-day keys respecting user's chosen weekStartDay
   const dayKeyList = useMemo(() => getWeekDayKeys(weekStartDay, language), [weekStartDay, language]);
@@ -222,6 +217,11 @@ export const InsightsScreen: React.FC = () => {
     user?.quietHourEnd,
     language,
   ]);
+
+  const totalAllocatedMinutes = useMemo(
+    () => dailyMetrics.reduce((sum, d) => sum + d.activeMinutes + d.outsideMinutes, 0),
+    [dailyMetrics]
+  );
 
   const totalEffectiveRestMinutes = useMemo(
     () => dailyMetrics.reduce((sum, d) => sum + d.effectiveRestMinutes, 0),
@@ -349,6 +349,7 @@ export const InsightsScreen: React.FC = () => {
               defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
               language,
               categoryWindows: categoryWindowsMap,
+              includeCompleted: true,
             }).score
           : null;
 

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@focient/database';
-import { validateOriginForMutation } from '../../../lib/security';
+import { clampString, validateOriginForMutation } from '../../../lib/security';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -8,6 +8,7 @@ import {
   getNotificationsFromLocalDb,
   markNotificationReadInLocalDb,
   deleteNotificationFromLocalDb,
+  withDbTimeout,
 } from '../../../lib/auth-server';
 
 export const dynamic = 'force-dynamic';
@@ -60,11 +61,14 @@ export async function GET(request: Request) {
 
     // 1. Try PostgreSQL first
     try {
-      const dbNotifications = await prisma.notification.findMany({
-        where: { userId: user.id },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      });
+      const dbNotifications = await withDbTimeout(
+        prisma.notification.findMany({
+          where: { userId: user.id },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        }),
+        10000
+      );
 
       if (dbNotifications && (dbNotifications.length > 0 || process.env.NODE_ENV === 'production')) {
         const notifications = dbNotifications.map((n) => ({
@@ -136,8 +140,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const { title, message: bodyMessage, category } = body;
+    const body = await request.json().catch(() => ({}));
+    const title = clampString(body?.title, 120);
+    const bodyMessage = clampString(body?.message, 500);
+    const category = typeof body?.category === 'string' ? body.category : 'task';
 
     if (!title || !bodyMessage) {
       return NextResponse.json({ success: false, error: 'Title and message are required' }, { status: 400 });
@@ -266,7 +272,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { id, readAll } = body;
 
     // Update local DB

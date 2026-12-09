@@ -37,13 +37,15 @@ export interface StoredPushSubscription {
   userAgent?: string;
 }
 
-function getLocalDbPaths(): string[] {
-  const paths = new Set<string>();
-  paths.add(path.join(process.cwd(), '.focient_local_auth_db.json'));
-  paths.add(path.join(process.cwd(), 'apps', 'web', '.focient_local_auth_db.json'));
-  const parent = path.resolve(process.cwd(), '..', '.focient_local_auth_db.json');
-  if (fs.existsSync(parent)) paths.add(parent);
-  return Array.from(paths);
+function isLocalPushFallbackEnabled(): boolean {
+  if (process.env.NODE_ENV === 'production' && Boolean(process.env.DATABASE_URL)) {
+    return false;
+  }
+  return true;
+}
+
+function getLocalPushDbPath(): string {
+  return path.join(process.cwd(), '.focient_local_push_db.json');
 }
 
 interface LocalPushSubscriptionRecord extends StoredPushSubscription {
@@ -52,8 +54,6 @@ interface LocalPushSubscriptionRecord extends StoredPushSubscription {
 }
 
 interface LocalPushDb {
-  users: unknown[];
-  sessions: unknown[];
   webPushSubscriptions: LocalPushSubscriptionRecord[];
 }
 
@@ -69,44 +69,31 @@ function getWebPushErrorDetails(err: unknown): { message: string; statusCode?: n
 }
 
 function readLocalDb(): LocalPushDb {
-  const merged: LocalPushDb = { users: [], sessions: [], webPushSubscriptions: [] };
-  const allSubs: LocalPushSubscriptionRecord[] = [];
-  const seenEndpoints = new Set<string>();
-
-  for (const p of getLocalDbPaths()) {
-    if (fs.existsSync(p)) {
-      try {
-        const data = JSON.parse(fs.readFileSync(p, 'utf-8')) as Partial<LocalPushDb>;
-        if (Array.isArray(data.webPushSubscriptions)) {
-          for (const s of data.webPushSubscriptions) {
-            if (s?.endpoint && !seenEndpoints.has(s.endpoint)) {
-              allSubs.push(s);
-              seenEndpoints.add(s.endpoint);
-            }
-          }
-        }
-        if (Array.isArray(data.users) && data.users.length > 0 && merged.users.length === 0) {
-          merged.users = data.users;
-        }
-        if (Array.isArray(data.sessions) && data.sessions.length > 0 && merged.sessions.length === 0) {
-          merged.sessions = data.sessions;
-        }
-      } catch {
-        // continue
-      }
-    }
+  if (!isLocalPushFallbackEnabled()) {
+    return { webPushSubscriptions: [] };
   }
-  merged.webPushSubscriptions = allSubs;
-  return merged;
+  const p = getLocalPushDbPath();
+  if (!fs.existsSync(p)) {
+    return { webPushSubscriptions: [] };
+  }
+  try {
+    const data = JSON.parse(fs.readFileSync(p, 'utf-8')) as Partial<LocalPushDb>;
+    return {
+      webPushSubscriptions: Array.isArray(data.webPushSubscriptions)
+        ? data.webPushSubscriptions.filter((s) => Boolean(s?.endpoint))
+        : [],
+    };
+  } catch {
+    return { webPushSubscriptions: [] };
+  }
 }
 
 function writeLocalDb(data: LocalPushDb): void {
-  for (const p of getLocalDbPaths()) {
-    try {
-      fs.writeFileSync(p, JSON.stringify(data, null, 2), 'utf-8');
-    } catch {
-      // continue
-    }
+  if (!isLocalPushFallbackEnabled()) return;
+  try {
+    fs.writeFileSync(getLocalPushDbPath(), JSON.stringify(data, null, 2), 'utf-8');
+  } catch {
+    // ignore read-only filesystem
   }
 }
 
@@ -155,7 +142,11 @@ export async function savePushSubscription(
     // fallback to local file
   }
 
-  // Always mirror to local DB for reliability in test & dev environments
+  if (!isLocalPushFallbackEnabled()) {
+    return savedInPrisma;
+  }
+
+  // Mirror to dedicated local push DB in dev & test environments
   try {
     const db = readLocalDb();
     if (!Array.isArray(db.webPushSubscriptions)) {

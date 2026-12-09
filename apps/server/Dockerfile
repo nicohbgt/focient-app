@@ -7,6 +7,7 @@ COPY package.json package-lock.json turbo.json ./
 COPY packages/ui-tokens/package.json ./packages/ui-tokens/
 COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/database/package.json ./packages/database/
+COPY packages/engine/package.json ./packages/engine/
 COPY apps/server/package.json ./apps/server/
 COPY apps/web/package.json ./apps/web/
 
@@ -22,6 +23,7 @@ WORKDIR /app
 RUN npm run db:generate --prefix packages/database
 RUN npm run build --prefix packages/database
 RUN npm run build --prefix packages/contracts
+RUN npm run build --prefix packages/engine
 
 # Build server
 WORKDIR /app/apps/server
@@ -39,7 +41,7 @@ COPY --from=builder /app/package.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages/database ./packages/database
 COPY --from=builder /app/packages/contracts ./packages/contracts
-COPY --from=builder /app/packages/ui-tokens ./packages/ui-tokens
+COPY --from=builder /app/packages/engine ./packages/engine
 COPY --from=builder /app/apps/server/dist ./apps/server/dist
 COPY --from=builder /app/apps/server/package.json ./apps/server/
 

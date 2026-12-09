@@ -43,18 +43,18 @@ class _FocientTaskDetailScreenState extends ConsumerState<FocientTaskDetailScree
   }
 
   void _onCompleteTask() async {
-    ref.read(taskListProvider.notifier).toggleComplete(_currentTask.id);
-    final completed = await ref.read(focientRepositoryProvider).completeTask(_currentTask.id);
-    if (!completed && mounted) {
-      final err = ref.read(focientRepositoryProvider).lastError;
+    await ref.read(taskListProvider.notifier).toggleComplete(_currentTask.id);
+    if (!mounted) return;
+    final err = ref.read(focientRepositoryProvider).lastError;
+    if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal menyelesaikan tugas di server: $err'),
-          backgroundColor: const Color(0xFFE11D48),
+          content: Text('Status disimpan lokal (sinkronisasi tertunda): $err'),
+          backgroundColor: const Color(0xFFD97706),
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } else if (mounted) {
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Selamat! Tugas "${_currentTask.title}" selesai dengan baik.'),
@@ -87,22 +87,17 @@ class _FocientTaskDetailScreenState extends ConsumerState<FocientTaskDetailScree
             ),
             onPressed: () async {
               Navigator.of(ctx).pop();
-              ref.read(taskListProvider.notifier).removeTask(_currentTask.id);
-              final ok = await ref.read(focientRepositoryProvider).deleteTask(_currentTask.id);
-              if (!ok && mounted) {
+              await ref.read(taskListProvider.notifier).removeTask(_currentTask.id);
+              if (mounted) {
                 final err = ref.read(focientRepositoryProvider).lastError;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Gagal menghapus tugas di server: $err'),
-                    backgroundColor: const Color(0xFFE11D48),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              } else if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Task "${_currentTask.title}" cancelled without guilt.'),
-                    backgroundColor: const Color(0xFF475569),
+                    content: Text(
+                      err != null
+                          ? 'Tugas dihapus lokal (sinkronisasi tertunda): $err'
+                          : 'Task "${_currentTask.title}" cancelled without guilt.',
+                    ),
+                    backgroundColor: err != null ? const Color(0xFFD97706) : const Color(0xFF475569),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );

@@ -91,6 +91,8 @@ export interface EnergyScheduleOptions {
   currentTimeMinutes?: number | null;
   /** True when the target schedule date is today so past time slots are never proposed. */
   isToday?: boolean;
+  /** When true (e.g. weekly/daily Insights reflection), evaluate completed tasks alongside active tasks. */
+  includeCompleted?: boolean;
 }
 
 export interface AutoScheduleProposalItem {
@@ -534,7 +536,9 @@ export function computeEnergyAlignmentScore(
   styleMismatchCount: number;
   brokenLinkOrderCount: number;
 } {
-  const active = tasks.filter((t) => !t.isBacklog && t.status !== 'completed');
+  const active = tasks.filter(
+    (t) => !t.isBacklog && (options.includeCompleted ? true : t.status !== 'completed')
+  );
   if (active.length === 0) {
     return {
       score: 100,
@@ -1630,10 +1634,15 @@ export function findOptimalScheduleSlot(
   options: EnergyScheduleOptions,
   maxLookaheadDays = 7
 ): OptimalSlotRecommendation {
+  const preferredBaseDate = /^\d{4}-\d{2}-\d{2}$/.test(startDateISO)
+    ? new Date(`${startDateISO}T00:00:00`)
+    : new Date();
+  const safePreferredDate = Number.isNaN(preferredBaseDate.getTime()) ? new Date() : preferredBaseDate;
   const effectiveAnchorISO =
     candidate.earliestDateISO && /^\d{4}-\d{2}-\d{2}$/.test(candidate.earliestDateISO) && candidate.earliestDateISO > startDateISO
       ? candidate.earliestDateISO
       : startDateISO;
+  const effectiveAnchorIsPreferred = effectiveAnchorISO === startDateISO;
   const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(effectiveAnchorISO)
     ? new Date(`${effectiveAnchorISO}T00:00:00`)
     : new Date();
@@ -1655,8 +1664,10 @@ export function findOptimalScheduleSlot(
   for (let offset = 0; offset <= maxLookaheadDays; offset++) {
     const checkDate = new Date(safeBaseDate.getFullYear(), safeBaseDate.getMonth(), safeBaseDate.getDate() + offset);
     const checkISO = formatLocalISO(checkDate);
-    // When caller explicitly marks preferredDateISO as today (options.isToday === true), offset > 0 is strictly a future day
-    const isCheckToday = options.isToday ? offset === 0 : checkISO === todayISO;
+    // Only apply today's wall-clock cutoff when checkDate is genuinely today (never when predecessor pushed anchor to tomorrow)
+    const isCheckToday = options.isToday
+      ? effectiveAnchorIsPreferred && offset === 0
+      : checkISO === todayISO;
     let minStart = isCheckToday && currentTimeMin !== null ? currentTimeMin : 0;
 
     if (
@@ -1671,10 +1682,14 @@ export function findOptimalScheduleSlot(
     const dayTasks = getTasksForDate(checkDate);
     const slot = findSlotInZoneOnSingleDay(candidate, dayTasks, options, minStart);
     if (slot !== null) {
+      const shiftedDaysFromPreferred = Math.max(
+        0,
+        Math.round((checkDate.getTime() - safePreferredDate.getTime()) / 86400000)
+      );
       return {
         startTime: formatMinutesToTime24(slot),
         dateISO: checkISO,
-        shiftedDays: offset,
+        shiftedDays: shiftedDaysFromPreferred,
         found: true,
       };
     }

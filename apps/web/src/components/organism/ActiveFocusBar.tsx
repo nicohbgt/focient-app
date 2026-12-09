@@ -122,11 +122,11 @@ export const ActiveFocusBar: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed left-3 right-3 md:left-auto md:right-6 bottom-[78px] md:bottom-5 z-40 md:w-[420px] bg-white border rounded-2xl shadow-lg overflow-hidden animate-fade-in ${
+      className={`fixed left-3 right-3 md:left-auto md:right-6 bottom-[calc(78px+env(safe-area-inset-bottom,0px))] md:bottom-5 z-40 md:w-[420px] bg-white border rounded-2xl shadow-lg overflow-hidden animate-fade-in ${
         isPaused ? 'border-amber-200' : 'border-teal-200'
       }`}
     >
-      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+      <div className="px-3 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setSelectedTaskForDetail(activeTask)}

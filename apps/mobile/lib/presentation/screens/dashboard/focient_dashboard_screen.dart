@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:focient_ui_tokens/focient_ui_tokens.dart';
+import '../../../core/capacity_calculator.dart';
 import '../../../data/auth_state.dart';
 import '../../../data/focient_repository.dart';
 import '../../../data/task_state.dart';
@@ -131,6 +132,7 @@ class _FocientDashboardScreenState
     final top3Count = tasks.where((t) => t.priority == TaskPriorityEnum.top3 && !t.isCompleted).length;
     final isTop3 = top3Count < 3;
 
+    final todayIso = DailyCapacityCalculator.formatLocalIsoDate(DateTime.now());
     final newTask = MobileTask(
       id: 'task-${DateTime.now().millisecondsSinceEpoch}',
       title: title,
@@ -139,51 +141,42 @@ class _FocientDashboardScreenState
       energyLevel: isTop3 ? EnergyLevelEnum.high : EnergyLevelEnum.medium,
       categoryName: _selectedCategoryName,
       categoryColor: _selectedCategoryColor,
-      restMinutes: 20,
-      dateDisplay: 'October, 5th',
-      startHourDisplay: '14:30',
+      restMinutes: 10,
+      dateDisplay: todayIso,
+      startHourDisplay: '09:00',
       focusType: _selectedFocusType,
+      plannedDateDisplay: todayIso,
+      plannedStartHourDisplay: '09:00',
+      plannedDurationMinutes: _selectedDurationMinutes,
     );
 
-    ref.read(taskListProvider.notifier).addTask(newTask);
+    // Single authoritative persistence path via TaskListNotifier (avoids duplicate POST /tasks)
+    await ref.read(taskListProvider.notifier).addTask(newTask);
     _taskNameController.clear();
+    if (!mounted) return;
     FocusScope.of(context).unfocus();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Task "$title" added to today\'s schedule successfully!'),
-        backgroundColor: const Color(0xFF059669),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-
-    final saved = await ref.read(focientRepositoryProvider).createTask(newTask);
     final repo = ref.read(focientRepositoryProvider);
-    if (saved == null && mounted && repo.lastError != null) {
-      if (repo.lastConflict != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Conflict: ${repo.lastConflict!.message}'),
-            backgroundColor: const Color(0xFFD97706),
-            behavior: SnackBarBehavior.floating,
+    if (repo.lastError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            repo.lastConflict != null
+                ? 'Conflict: ${repo.lastConflict!.message}'
+                : 'Saved locally (offline sync queued): ${repo.lastError}',
           ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save to server: ${repo.lastError}'),
-            backgroundColor: const Color(0xFFE11D48),
-            behavior: SnackBarBehavior.floating,
-            action: SnackBarAction(
-              label: 'Retry',
-              textColor: Colors.white,
-              onPressed: () {
-                ref.read(focientRepositoryProvider).createTask(newTask);
-              },
-            ),
-          ),
-        );
-      }
+          backgroundColor: const Color(0xFFD97706),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Task "$title" added to today\'s schedule successfully!'),
+          backgroundColor: const Color(0xFF059669),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -422,7 +415,7 @@ class _FocientDashboardScreenState
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Monday, October 5th 2026',
+                      DailyCapacityCalculator.formatReadableDate(DateTime.now()),
                       style: TextStyle(
                         fontFamily: FocientTypographyTokens.fontFamily,
                         fontSize: 13,
@@ -1073,22 +1066,7 @@ class _FocientDashboardScreenState
     required List<MobileTask> top3Tasks,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    // Dynamically adjust to server saved data
-    final displayTasks = top3Tasks.isNotEmpty
-        ? top3Tasks
-        : [
-            MobileTask(
-              id: 'mock-okr',
-              title: 'Create the Annual OKR',
-              durationMinutes: 25,
-              restMinutes: 20,
-              categoryName: 'Strategic',
-              categoryColor: const Color(0xFF7C3AED),
-              dateDisplay: 'October, 10th',
-              startHourDisplay: '10:00',
-              focusType: 'Deep Focus',
-            ),
-          ];
+    final displayTasks = top3Tasks;
 
     return Container(
       width: double.infinity,

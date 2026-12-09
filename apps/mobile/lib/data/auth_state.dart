@@ -35,6 +35,10 @@ class AuthUser {
   final String startWorkTime;
   final String endWorkTime;
   final int restTimeMinutesPerTask;
+  final String weekStartDay;
+  final String quietHourStart;
+  final String quietHourEnd;
+  final bool quietHourEnabled;
 
   const AuthUser({
     required this.id,
@@ -51,6 +55,10 @@ class AuthUser {
     this.startWorkTime = '09:00',
     this.endWorkTime = '17:00',
     this.restTimeMinutesPerTask = 10,
+    this.weekStartDay = 'monday',
+    this.quietHourStart = '22:00',
+    this.quietHourEnd = '07:00',
+    this.quietHourEnabled = true,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
@@ -67,11 +75,16 @@ class AuthUser {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
-      energyRhythm: json['energyRhythm'] as String? ?? 'Early Bird',
+      energyRhythm: (json['energyRhythm'] ?? json['workingRhythm']) as String? ?? 'Early Bird',
       schedulingStyle: json['schedulingStyle'] as String? ?? 'Structured',
-      startWorkTime: json['startWorkTime'] as String? ?? '09:00',
-      endWorkTime: json['endWorkTime'] as String? ?? '17:00',
-      restTimeMinutesPerTask: (json['restTimeMinutesPerTask'] as num?)?.toInt() ?? 10,
+      startWorkTime: (json['startWorkTime'] ?? json['workHourStart']) as String? ?? '09:00',
+      endWorkTime: (json['endWorkTime'] ?? json['workHourEnd']) as String? ?? '17:00',
+      restTimeMinutesPerTask:
+          ((json['restTimeMinutesPerTask'] ?? json['restTimePerTask']) as num?)?.toInt() ?? 10,
+      weekStartDay: json['weekStartDay'] as String? ?? 'monday',
+      quietHourStart: (json['quietHourStart'] ?? json['quietHoursStart']) as String? ?? '22:00',
+      quietHourEnd: (json['quietHourEnd'] ?? json['quietHoursEnd']) as String? ?? '07:00',
+      quietHourEnabled: json['quietHourEnabled'] as bool? ?? true,
     );
   }
 
@@ -90,6 +103,10 @@ class AuthUser {
     String? startWorkTime,
     String? endWorkTime,
     int? restTimeMinutesPerTask,
+    String? weekStartDay,
+    String? quietHourStart,
+    String? quietHourEnd,
+    bool? quietHourEnabled,
   }) {
     return AuthUser(
       id: id ?? this.id,
@@ -106,6 +123,10 @@ class AuthUser {
       startWorkTime: startWorkTime ?? this.startWorkTime,
       endWorkTime: endWorkTime ?? this.endWorkTime,
       restTimeMinutesPerTask: restTimeMinutesPerTask ?? this.restTimeMinutesPerTask,
+      weekStartDay: weekStartDay ?? this.weekStartDay,
+      quietHourStart: quietHourStart ?? this.quietHourStart,
+      quietHourEnd: quietHourEnd ?? this.quietHourEnd,
+      quietHourEnabled: quietHourEnabled ?? this.quietHourEnabled,
     );
   }
 
@@ -124,6 +145,10 @@ class AuthUser {
         'startWorkTime': startWorkTime,
         'endWorkTime': endWorkTime,
         'restTimeMinutesPerTask': restTimeMinutesPerTask,
+        'weekStartDay': weekStartDay,
+        'quietHourStart': quietHourStart,
+        'quietHourEnd': quietHourEnd,
+        'quietHourEnabled': quietHourEnabled,
       };
 }
 

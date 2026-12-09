@@ -1,9 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { CreateTaskSchema, UpdateTaskSchema } from '@focient/contracts';
 import { CategoryService, STANDARD_CATEGORIES } from '../src/modules/category/category.service.js';
 import { TaskService } from '../src/modules/task/task.service.js';
 import { ScheduleService } from '../src/modules/schedule/schedule.service.js';
-import { NotFoundError, ValidationError } from '../src/common/errors.js';
+import { GoogleOidcService } from '../src/modules/auth/google-oidc.service.js';
+import { SessionService } from '../src/modules/auth/session.service.js';
+import { NotFoundError, UnauthorizedError, ValidationError } from '../src/common/errors.js';
 
 describe('Server Service Layer Unit Tests (DI without live PostgreSQL)', () => {
   it('CategoryService seeds default categories in a single batch createMany (no N+1)', async () => {
@@ -182,5 +185,97 @@ describe('Server Service Layer Unit Tests (DI without live PostgreSQL)', () => {
     assert.equal(summary.status, 'OVERLOAD');
     assert.equal(summary.isOverloaded, true);
     assert.equal(summary.alert.isAmberBanner, true);
+  });
+
+  it('UpdateTaskSchema partial updates never inject default priority or energyLevel (P0-8)', () => {
+    const created = CreateTaskSchema.parse({ title: 'Create With Defaults', durationMinutes: 30 });
+    assert.equal(created.priority, 'REGULAR');
+    assert.equal(created.energyLevel, 'MEDIUM');
+
+    const partial = UpdateTaskSchema.parse({ title: 'Rename Only' });
+    assert.equal(partial.title, 'Rename Only');
+    assert.equal(partial.priority, undefined, 'Partial update must not silently demote TOP_3 to REGULAR');
+    assert.equal(partial.energyLevel, undefined, 'Partial update must not overwrite energyLevel with MEDIUM');
+  });
+
+  it('GoogleOidcService fails closed when no Google OAuth audiences are configured (P0-5)', async () => {
+    const prevGoogle = process.env.GOOGLE_CLIENT_ID;
+    const prevNext = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    try {
+      const svc = new GoogleOidcService();
+      await assert.rejects(
+        () => svc.verifyIdToken('fake.jwt.token'),
+        (err: unknown) => err instanceof UnauthorizedError
+      );
+    } finally {
+      if (prevGoogle !== undefined) process.env.GOOGLE_CLIENT_ID = prevGoogle;
+      if (prevNext !== undefined) process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID = prevNext;
+    }
+  });
+
+  it('SessionService.revokeSessionByToken ignores unsigned forged JWTs instead of revoking arbitrary sessionIds (P0-7)', async () => {
+    const svc = new SessionService();
+    const forgedPayload = Buffer.from(JSON.stringify({ sub: 'victim', sid: 'victim-session-123' })).toString('base64url');
+    const forgedToken = `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${forgedPayload}.invalidsignature`;
+
+    // Must not throw and must not revoke victim-session-123
+    await svc.revokeSessionByToken(forgedToken);
+    const revoked = await svc.isSessionRevoked('victim-session-123');
+    assert.equal(revoked, false);
+  });
+
+  it('TaskService rejects self-dependency cycles and honors explicit lastRescheduledAt: null', async () => {
+    let capturedUpdateData: Record<string, unknown> | null = null;
+    const mockDb = {
+      user: {},
+      task: {
+        findFirst: async ({ where }: { where: { id: string; userId: string } }) =>
+          where.id === 'task-1' && where.userId === 'user-1'
+            ? {
+                id: 'task-1',
+                userId: 'user-1',
+                title: 'Original',
+                notes: null,
+                durationMinutes: 30,
+                priority: 'TOP_3',
+                energyLevel: 'HIGH',
+                status: 'TODO',
+                startHourDisplay: '09:00',
+                dateDisplay: '2026-12-09',
+                rescheduleCount: 1,
+                dependsOnTaskId: null,
+              }
+            : null,
+        update: async ({ data }: { data: Record<string, unknown> }) => {
+          capturedUpdateData = data;
+          return {
+            id: 'task-1',
+            userId: 'user-1',
+            title: 'Original',
+            notes: null,
+            durationMinutes: 30,
+            priority: 'TOP_3',
+            energyLevel: 'HIGH',
+            status: 'TODO',
+            lastRescheduledAt: data.lastRescheduledAt ?? null,
+          };
+        },
+      },
+      scheduleBlock: {},
+      workloadDaily: {},
+      activityLog: {},
+    };
+
+    const service = new TaskService(mockDb as never);
+    await assert.rejects(
+      () => service.updateTask('user-1', 'task-1', { dependsOnTaskId: 'task-1' }),
+      (err: unknown) => err instanceof ValidationError
+    );
+
+    await service.updateTask('user-1', 'task-1', { lastRescheduledAt: null });
+    assert.ok(capturedUpdateData);
+    assert.equal((capturedUpdateData as Record<string, unknown>).lastRescheduledAt, null);
   });
 });

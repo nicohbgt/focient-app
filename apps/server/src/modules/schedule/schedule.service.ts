@@ -15,6 +15,7 @@ import {
   TodayPlanDto,
   CapacityProfileDto,
 } from '@focient/contracts';
+import { calculateEngineDailyCapacityMetrics } from '@focient/engine';
 import { adaptiveRescheduleEngine as rescheduleEngine } from '../../engine/adaptive-reschedule.engine.js';
 import { workloadEngine } from '../../engine/workload.engine.js';
 import { silentPlacementEngine as taskPlacementEngine } from '../../engine/silent-placement.engine.js';
@@ -310,67 +311,234 @@ export class ScheduleService {
     return icsContent.join('\r\n');
   }
 
-  getWeeklyPreview() {
+  async getWeeklyPreview(userId: string) {
+    const user = await this.db.user.findUnique({ where: { id: userId } });
+    const userTz = user?.timezone ?? 'Asia/Jakarta';
+    const weekStartDay = (user?.weekStartDay ?? 'monday').toLowerCase() === 'sunday' ? 0 : 1;
+    const todayStr = formatLocalDateString(new Date(), userTz);
+    const todayDate = new Date(`${todayStr}T12:00:00.000Z`);
+    const dayOfWeek = todayDate.getUTCDay();
+    const diffToStart = (dayOfWeek - weekStartDay + 7) % 7;
+
+    const weekStartDate = new Date(todayDate);
+    weekStartDate.setUTCDate(todayDate.getUTCDate() - diffToStart);
+    const weekDates: Array<{ dateISO: string; dayKey: string; fullDayName: string }> = [];
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const shortNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(weekStartDate);
+      d.setUTCDate(weekStartDate.getUTCDate() + i);
+      const dow = d.getUTCDay();
+      weekDates.push({
+        dateISO: d.toISOString().split('T')[0],
+        dayKey: shortNames[dow],
+        fullDayName: dayNames[dow],
+      });
+    }
+
+    const windowStart = new Date(`${weekDates[0].dateISO}T00:00:00.000Z`);
+    const windowEnd = new Date(`${weekDates[6].dateISO}T23:59:59.999Z`);
+
+    const [weekTasks, backlogRows, categories] = await Promise.all([
+      this.db.task.findMany({
+        where: {
+          userId,
+          isBacklog: false,
+          OR: [
+            { targetDate: { gte: windowStart, lte: windowEnd } },
+            { scheduledStart: { gte: windowStart, lte: windowEnd } },
+            { dateDisplay: { in: weekDates.map((d) => d.dateISO) } },
+          ],
+        },
+      }),
+      this.db.task.findMany({
+        where: { userId, isBacklog: true, status: { not: TaskStatus.COMPLETED } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      this.db.category.findMany({ where: { userId } }),
+    ]);
+
+    const engineCategories = categories.map((c) => ({
+      id: c.id,
+      name: c.name,
+      scheduleWindow:
+        (c as unknown as { scheduleWindow?: string }).scheduleWindow === 'outside_active_hours'
+          ? ('outside_active_hours' as const)
+          : ('active_hours' as const),
+    }));
+
+    const capacityOptions = {
+      workHourStart: user?.startWorkTime ?? user?.workHourStart ?? '09:00',
+      workHourEnd: user?.endWorkTime ?? user?.workHourEnd ?? '17:00',
+    };
+    const defaultRestMinutes = user?.restTimePerTask ?? 10;
+
+    const distribution: Array<{
+      dateISO: string;
+      dayKey: string;
+      fullDayName: string;
+      percentage: number;
+    }> = [];
+    let totalActiveMinutes = 0;
+    let totalBufferMinutes = 0;
+    let onScheduledTaskCount = 0;
+
+    for (const wd of weekDates) {
+      const dayTasks = weekTasks.filter((t) => {
+        const iso =
+          t.dateDisplay ||
+          (t.targetDate ? t.targetDate.toISOString().split('T')[0] : null) ||
+          (t.scheduledStart ? t.scheduledStart.toISOString().split('T')[0] : null);
+        return iso === wd.dateISO;
+      });
+      const metrics = calculateEngineDailyCapacityMetrics(
+        dayTasks.map((t) => ({
+          durationMinutes: t.durationMinutes,
+          restMinutes: t.restMinutes,
+          needRestAfter: t.needRestAfter,
+          status: t.status,
+          isBacklog: t.isBacklog,
+          categoryName: t.categoryName ?? t.category,
+          startHourDisplay:
+            t.startHourDisplay ??
+            (t.scheduledStart ? t.scheduledStart.toISOString().substring(11, 16) : null),
+        })),
+        engineCategories,
+        capacityOptions
+      );
+      totalActiveMinutes += metrics.activeCategoryMinutes;
+      totalBufferMinutes += metrics.effectiveRestMinutes;
+      onScheduledTaskCount += dayTasks.length;
+      distribution.push({
+        dateISO: wd.dateISO,
+        dayKey: wd.dayKey,
+        fullDayName: wd.fullDayName,
+        percentage: metrics.effectivePercentage,
+      });
+    }
+
+    const catMinutes = new Map<string, number>();
+    for (const t of weekTasks) {
+      const name = t.categoryName || t.category || 'Umum';
+      catMinutes.set(name, (catMinutes.get(name) || 0) + t.durationMinutes);
+    }
+
+    const totalAllMinutes = weekTasks.reduce((sum, t) => sum + t.durationMinutes, 0);
+    const categorySummary = [
+      { name: 'All Task', allocatedMinutes: totalAllMinutes, maxMinutes: null as number | null },
+      ...Array.from(catMinutes.entries()).map(([name, allocatedMinutes]) => ({
+        name,
+        allocatedMinutes,
+        maxMinutes: null as number | null,
+      })),
+    ];
+
+    const overloadedDay = distribution.find((d) => d.percentage > 90);
+    const lightestDay = [...distribution]
+      .filter((d) => d.dateISO >= todayStr && d.percentage < 75)
+      .sort((a, b) => a.percentage - b.percentage)[0];
+
+    const rebalanceSuggestions: Array<{
+      id: string;
+      title: string;
+      previousSchedule: string;
+      newSchedule: string;
+      taskDurationMinutes: number;
+      restDurationMinutes: number;
+      categoryName: string;
+      categoryColor: string;
+    }> = [];
+
+    if (overloadedDay && lightestDay && overloadedDay.dateISO !== lightestDay.dateISO) {
+      const candidates = weekTasks
+        .filter((t) => {
+          const iso =
+            t.dateDisplay ||
+            (t.targetDate ? t.targetDate.toISOString().split('T')[0] : null) ||
+            (t.scheduledStart ? t.scheduledStart.toISOString().split('T')[0] : null);
+          return (
+            iso === overloadedDay.dateISO &&
+            t.status !== TaskStatus.COMPLETED &&
+            t.priority !== 'TOP_3'
+          );
+        })
+        .slice(0, 3);
+
+      for (const task of candidates) {
+        const hourLabel =
+          task.startHourDisplay ||
+          (task.scheduledStart ? task.scheduledStart.toISOString().substring(11, 16) : capacityOptions.workHourStart);
+        rebalanceSuggestions.push({
+          id: task.id,
+          title: task.title,
+          previousSchedule: `${overloadedDay.fullDayName}, ${hourLabel}`,
+          newSchedule: `${lightestDay.fullDayName}, ${capacityOptions.workHourStart}`,
+          taskDurationMinutes: task.durationMinutes,
+          restDurationMinutes: task.restMinutes ?? defaultRestMinutes,
+          categoryName: task.categoryName ?? task.category ?? 'Umum',
+          categoryColor: task.categoryColor ?? '#2563EB',
+        });
+      }
+    }
+
     return {
-      weekDate: 'Monday, October 5th 2026',
-      distribution: [
-        { dayKey: 'Mon', fullDayName: 'Monday', percentage: 60 },
-        { dayKey: 'Tue', fullDayName: 'Tuesday', percentage: 80 },
-        { dayKey: 'Wed', fullDayName: 'Wednesday', percentage: 85 },
-        { dayKey: 'Thu', fullDayName: 'Thursday', percentage: 56 },
-        { dayKey: 'Fri', fullDayName: 'Friday', percentage: 62 },
-        { dayKey: 'Sat', fullDayName: 'Saturday', percentage: 88 },
-        { dayKey: 'Sun', fullDayName: 'Sunday', percentage: 41 },
-      ],
+      weekDate: `${weekDates[0].fullDayName}, ${weekDates[0].dateISO}`,
+      distribution,
       metrics: {
-        activeHoursAllocated: 5.5,
-        bufferHoursAllocated: 45,
-        onScheduledTaskCount: 54,
+        activeHoursAllocated: Math.round((totalActiveMinutes / 60) * 10) / 10,
+        bufferHoursAllocated: totalBufferMinutes,
+        onScheduledTaskCount,
       },
-      categories: [
-        { name: 'All Task', allocatedMinutes: 600, maxMinutes: null },
-        { name: 'Project', allocatedMinutes: 120, maxMinutes: 360 },
-        { name: 'Personal', allocatedMinutes: 30, maxMinutes: 120 },
-        { name: 'Relationship', allocatedMinutes: 30, maxMinutes: 90 },
-      ],
-      rebalanceSuggestions: [
-        {
-          id: 'reb-1',
-          title: 'Implement Typography Token',
-          previousSchedule: 'Wednesday, 12:00',
-          newSchedule: 'Thursday, 10:30',
-          taskDurationMinutes: 45,
-          restDurationMinutes: 10,
-          categoryName: 'Project',
-          categoryColor: '#7C3AED',
-        },
-        {
-          id: 'reb-2',
-          title: 'Implement Color Palette Token',
-          previousSchedule: 'Wednesday, 12:50',
-          newSchedule: 'Thursday, 11:20',
-          taskDurationMinutes: 45,
-          restDurationMinutes: 10,
-          categoryName: 'Project',
-          categoryColor: '#7C3AED',
-        },
-      ],
-      backlogTasks: [
-        {
-          id: 'bklg-1',
-          title: 'Draw and Visualize the Architecture',
-          isScheduled: false,
-          categoryName: 'Project',
-          categoryColor: '#7C3AED',
-        },
-        {
-          id: 'bklg-2',
-          title: 'Make the DFD and ERD',
-          isScheduled: false,
-          categoryName: 'Project',
-          categoryColor: '#7C3AED',
-        },
-      ],
+      categories: categorySummary,
+      rebalanceSuggestions,
+      backlogTasks: backlogRows.map((t) => ({
+        id: t.id,
+        title: t.title,
+        isScheduled: false,
+        categoryName: t.categoryName ?? t.category ?? 'Umum',
+        categoryColor: t.categoryColor ?? '#2563EB',
+      })),
+    };
+  }
+
+  async scheduleBacklogTask(userId: string, taskId: string, scheduledTime?: string) {
+    const task = await this.db.task.findFirst({ where: { id: taskId, userId } });
+    if (!task) {
+      throw new NotFoundError('Tugas antrean tidak ditemukan.');
+    }
+
+    const user = await this.db.user.findUnique({ where: { id: userId } });
+    const userTz = user?.timezone ?? 'Asia/Jakarta';
+    const todayStr = formatLocalDateString(new Date(), userTz);
+    const parsedHourMatch =
+      typeof scheduledTime === 'string' ? scheduledTime.match(/(\d{2}:\d{2})/) : null;
+    const startHourDisplay = parsedHourMatch?.[1] ?? user?.startWorkTime ?? user?.workHourStart ?? '09:00';
+    const startDate = new Date(`${todayStr}T${startHourDisplay}:00.000Z`);
+    const endDate = new Date(startDate.getTime() + task.durationMinutes * 60000);
+
+    const updated = await this.db.task.update({
+      where: { id: task.id },
+      data: {
+        isBacklog: false,
+        dateDisplay: todayStr,
+        startHourDisplay,
+        targetDate: new Date(`${todayStr}T00:00:00.000Z`),
+        startTime: startDate,
+        scheduledStart: startDate,
+        scheduledEnd: endDate,
+      },
+    });
+
+    await this.recalculateCapacity(userId, todayStr);
+
+    return {
+      success: true,
+      taskId: updated.id,
+      scheduledTime: `${todayStr}, ${startHourDisplay}`,
+      task: formatTask(updated),
+      message: 'Tugas antrean berhasil dijadwalkan ke jadwal aktif.',
     };
   }
 
@@ -592,6 +760,7 @@ export class ScheduleService {
     if (assessment.breachedTaskIds.length > 0) {
       await this.db.task.updateMany({
         where: {
+          userId,
           id: { in: assessment.breachedTaskIds },
           status: TaskStatus.TODO,
         },
@@ -642,18 +811,26 @@ export class ScheduleService {
     if (result.success && result.shiftedTasks.length > 0) {
       await this.db.$transaction(async (tx) => {
         for (const shift of result.shiftedTasks) {
+          const shiftStart = new Date(shift.newStartTime);
+          const shiftEnd = new Date(shift.newEndTime);
+          const shiftDateISO = shiftStart.toISOString().split('T')[0];
+          const shiftHourDisplay = shiftStart.toISOString().substring(11, 16);
           await tx.scheduleBlock.updateMany({
             where: { userId, taskId: shift.taskId },
             data: {
-              startTime: new Date(shift.newStartTime),
-              endTime: new Date(shift.newEndTime),
+              startTime: shiftStart,
+              endTime: shiftEnd,
             },
           });
           await tx.task.update({
             where: { id: shift.taskId },
             data: {
-              scheduledStart: new Date(shift.newStartTime),
-              scheduledEnd: new Date(shift.newEndTime),
+              scheduledStart: shiftStart,
+              scheduledEnd: shiftEnd,
+              dateDisplay: shiftDateISO,
+              startHourDisplay: shiftHourDisplay,
+              rescheduleCount: { increment: 1 },
+              lastRescheduledAt: new Date(),
             },
           });
         }
@@ -722,6 +899,7 @@ export class ScheduleService {
     const newStartTime = new Date(input.suggestedStartTime);
     const newEndTime = new Date(newStartTime.getTime() + task.durationMinutes * 60000);
     const targetDateStr = input.suggestedStartTime.split('T')[0];
+    const newStartHourDisplay = newStartTime.toISOString().substring(11, 16);
     const newTargetDate = new Date(`${targetDateStr}T00:00:00.000Z`);
 
     const result = await this.db.$transaction(async (tx) => {
@@ -732,6 +910,10 @@ export class ScheduleService {
           scheduledStart: newStartTime,
           scheduledEnd: newEndTime,
           targetDate: newTargetDate,
+          dateDisplay: targetDateStr,
+          startHourDisplay: newStartHourDisplay,
+          rescheduleCount: { increment: 1 },
+          lastRescheduledAt: new Date(),
           status: task.status === TaskStatus.NEEDS_ADJUSTMENT ? TaskStatus.TODO : task.status,
         },
       });
@@ -823,6 +1005,7 @@ export class ScheduleService {
         const newStartTime = new Date(shift.suggestedStartTime);
         const newEndTime = new Date(newStartTime.getTime() + task.durationMinutes * 60000);
         const targetDateStr = shift.suggestedStartTime.split('T')[0];
+        const newStartHourDisplay = newStartTime.toISOString().substring(11, 16);
         affectedDates.add(targetDateStr);
         const newTargetDate = new Date(`${targetDateStr}T00:00:00.000Z`);
 
@@ -833,6 +1016,10 @@ export class ScheduleService {
             scheduledStart: newStartTime,
             scheduledEnd: newEndTime,
             targetDate: newTargetDate,
+            dateDisplay: targetDateStr,
+            startHourDisplay: newStartHourDisplay,
+            rescheduleCount: { increment: 1 },
+            lastRescheduledAt: new Date(),
             status: task.status === TaskStatus.NEEDS_ADJUSTMENT ? TaskStatus.TODO : task.status,
           },
         });

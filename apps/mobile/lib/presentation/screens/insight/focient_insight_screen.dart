@@ -38,130 +38,96 @@ class FocientInsightScreen extends ConsumerStatefulWidget {
 class _FocientInsightScreenState extends ConsumerState<FocientInsightScreen> {
   String _selectedPeriod = '3 days';
 
-  // Data-driven state per period
-  Map<String, dynamic> get _periodData {
-    switch (_selectedPeriod) {
-      case '7 days':
-        return {
-          'avgWorkload': 71.2,
-          'overloadDays': 3,
-          'optimalDays': 4,
-          'lightDays': 1,
-          'completionRate': 88,
-          'top3Alignment': 95,
-          'bufferRetention': 70,
-          'top3DetailAlignment': 86,
-          'peakHours': '09:00 - 13:00',
-          'totalHours': 120,
-          'projectHours': 48,
-          'projectMax': 60,
-          'personalHours': 20,
-          'personalMax': 35,
-          'relationshipHours': 16,
-          'relationshipMax': 25,
-        };
-      case '30 days':
-        return {
-          'avgWorkload': 64.5,
-          'overloadDays': 5,
-          'optimalDays': 18,
-          'lightDays': 7,
-          'completionRate': 84,
-          'top3Alignment': 92,
-          'bufferRetention': 68,
-          'top3DetailAlignment': 82,
-          'peakHours': '08:30 - 12:00',
-          'totalHours': 380,
-          'projectHours': 150,
-          'projectMax': 200,
-          'personalHours': 65,
-          'personalMax': 100,
-          'relationshipHours': 50,
-          'relationshipMax': 80,
-        };
-      case '90 days':
-        return {
-          'avgWorkload': 68.0,
-          'overloadDays': 12,
-          'optimalDays': 56,
-          'lightDays': 22,
-          'completionRate': 89,
-          'top3Alignment': 94,
-          'bufferRetention': 72,
-          'top3DetailAlignment': 85,
-          'peakHours': '08:30 - 12:30',
-          'totalHours': 960,
-          'projectHours': 420,
-          'projectMax': 520,
-          'personalHours': 180,
-          'personalMax': 240,
-          'relationshipHours': 140,
-          'relationshipMax': 200,
-        };
-      case '3 days':
-      default:
-        // Exact numbers from Image 1 mockup
-        return {
-          'avgWorkload': 67.4,
-          'overloadDays': 2,
-          'optimalDays': 3,
-          'lightDays': 2,
-          'completionRate': 86,
-          'top3Alignment': 100,
-          'bufferRetention': 65,
-          'top3DetailAlignment': 84,
-          'peakHours': '08:30 - 12:30',
-          'totalHours': 100,
-          'projectHours': 36,
-          'projectMax': 50,
-          'personalHours': 15,
-          'personalMax': 30,
-          'relationshipHours': 12,
-          'relationshipMax': 20,
-        };
-    }
+  Map<String, dynamic> get _emptyPeriodData {
+    return {
+      'avgWorkload': 0.0,
+      'overloadDays': 0,
+      'optimalDays': 0,
+      'lightDays': 0,
+      'completionRate': 0,
+      'top3Alignment': 0,
+      'bufferRetention': 0,
+      'top3DetailAlignment': 0,
+      'peakHours': '09:00 - 15:00',
+      'totalHours': 0,
+      'projectHours': 0,
+      'projectMax': 40,
+      'personalHours': 0,
+      'personalMax': 20,
+      'relationshipHours': 0,
+      'relationshipMax': 15,
+    };
   }
 
-  Map<String, dynamic> _computeDynamicMetrics(List<MobileTask> tasks, Map<String, dynamic> base) {
-    if (tasks.isEmpty) return base;
-    final completedCount = tasks.where((t) => t.isCompleted).length;
-    final completionRate = tasks.isNotEmpty
-        ? ((completedCount / tasks.length) * 100).round()
-        : base['completionRate'];
+  Map<String, dynamic> _computeDynamicMetrics(List<MobileTask> tasks, int capacityMinutes) {
+    final base = _emptyPeriodData;
+    final nonBacklog = tasks.where((t) => !t.isBacklog).toList();
+    if (nonBacklog.isEmpty) return base;
 
-    final top3 = tasks.where((t) => t.priority == TaskPriorityEnum.top3).toList();
+    final completedCount = nonBacklog.where((t) => t.isCompleted).length;
+    final completionRate = ((completedCount / nonBacklog.length) * 100).round();
+
+    final top3 = nonBacklog.where((t) => t.priority == TaskPriorityEnum.top3).toList();
     final top3Done = top3.where((t) => t.isCompleted).length;
-    final top3Alignment = top3.isNotEmpty
-        ? ((top3Done / top3.length) * 100).round()
-        : base['top3Alignment'];
+    final top3Alignment = top3.isNotEmpty ? ((top3Done / top3.length) * 100).round() : 0;
+
+    final withRest = nonBacklog.where((t) => t.needRestAfter && t.restMinutes > 0).length;
+    final bufferRetention = ((withRest / nonBacklog.length) * 100).round();
+
+    final byDay = <String, List<MobileTask>>{};
+    for (final t in nonBacklog) {
+      byDay.putIfAbsent(t.dateDisplay, () => []).add(t);
+    }
+
+    int overloadDays = 0;
+    int optimalDays = 0;
+    int lightDays = 0;
+    int totalPct = 0;
+    final safeCap = capacityMinutes > 0 ? capacityMinutes : 480;
+
+    for (final entry in byDay.entries) {
+      final dayMin = entry.value.fold<int>(0, (s, t) => s + t.durationMinutes);
+      final pct = ((dayMin / safeCap) * 100).round();
+      totalPct += pct;
+      if (pct > 95) {
+        overloadDays++;
+      } else if (pct >= 50) {
+        optimalDays++;
+      } else if (pct > 0) {
+        lightDays++;
+      }
+    }
+    final avgWorkload = byDay.isNotEmpty ? double.parse((totalPct / byDay.length).toStringAsFixed(1)) : 0.0;
 
     int projectMinutes = 0;
     int personalMinutes = 0;
     int relationMinutes = 0;
-    for (final t in tasks) {
+    for (final t in nonBacklog) {
       final name = t.categoryName.toLowerCase();
-      if (name.contains('proj') || name.contains('dev') || name.contains('exec') || name.contains('strat')) {
-        projectMinutes += t.durationMinutes;
-      } else if (name.contains('pers') || name.contains('life') || name.contains('grow')) {
+      if (name.contains('pers') || name.contains('pribadi') || name.contains('life') || name.contains('grow')) {
         personalMinutes += t.durationMinutes;
-      } else if (name.contains('rel') || name.contains('fam') || name.contains('soc') || name.contains('team')) {
+      } else if (name.contains('rel') || name.contains('fam') || name.contains('soc') || name.contains('meet') || name.contains('komun')) {
         relationMinutes += t.durationMinutes;
       } else {
         projectMinutes += t.durationMinutes;
       }
     }
 
-    final dynamicProjectHours = (projectMinutes / 60.0).round();
-    final dynamicPersonalHours = (personalMinutes / 60.0).round();
-    final dynamicRelationHours = (relationMinutes / 60.0).round();
-
+    final totalMinutes = projectMinutes + personalMinutes + relationMinutes;
     return {
       ...base,
-      'completionRate': completionRate > 0 ? completionRate : base['completionRate'],
-      'top3Alignment': top3Alignment > 0 ? top3Alignment : base['top3Alignment'],
-      if (projectMinutes > 0) 'projectHours': dynamicProjectHours > 0 ? dynamicProjectHours : 1,
-      if (personalMinutes > 0) 'personalHours': dynamicPersonalHours > 0 ? dynamicPersonalHours : 1,
-      if (relationMinutes > 0) 'relationshipHours': dynamicRelationHours > 0 ? dynamicRelationHours : 1,
+      'avgWorkload': avgWorkload,
+      'overloadDays': overloadDays,
+      'optimalDays': optimalDays,
+      'lightDays': lightDays,
+      'completionRate': completionRate,
+      'top3Alignment': top3Alignment,
+      'bufferRetention': bufferRetention,
+      'top3DetailAlignment': top3Alignment,
+      'totalHours': (totalMinutes / 60.0).round(),
+      'projectHours': (projectMinutes / 60.0).round(),
+      'personalHours': (personalMinutes / 60.0).round(),
+      'relationshipHours': (relationMinutes / 60.0).round(),
     };
   }
 
@@ -185,24 +151,36 @@ class _FocientInsightScreenState extends ConsumerState<FocientInsightScreen> {
     final titleColor = isDark ? FocientColorDarkTokens.neutralTextBold : const Color(0xFF0F172A);
     final subtitleColor = isDark ? FocientColorDarkTokens.neutralTextMuted : const Color(0xFF64748B);
 
-    final allTasks = ref.watch(taskListProvider);
-    final data = _computeDynamicMetrics(allTasks, _periodData);
+    final allTasks = ref.watch(taskListProvider).where((t) => !t.isBacklog).toList();
+    final workloadState = ref.watch(currentWorkloadProvider);
+    final data = _computeDynamicMetrics(allTasks, workloadState.capacityMinutes);
 
-    // Dynamic metrics aligned with Web Reflection Screen
+    // Real Plan-vs-Actual execution metrics (zero fabricated multiplier)
     final totalFocusMinutes = allTasks.fold<int>(0, (sum, t) => sum + t.durationMinutes);
-    final totalRestMinutes = allTasks.fold<int>(0, (sum, t) => sum + (t.restMinutes > 0 ? t.restMinutes : 10));
+    final totalRestMinutes = allTasks.fold<int>(
+      0,
+      (sum, t) => sum + (t.needRestAfter && t.restMinutes > 0 ? t.restMinutes : 0),
+    );
     final completedCount = allTasks.where((t) => t.isCompleted).length;
     final totalCount = allTasks.length;
-    final timeSavedMinutes = completedCount > 0 ? completedCount * 15 : 30;
+    final timeSavedMinutes = allTasks.fold<int>(0, (sum, t) {
+      if (!t.isCompleted) return sum;
+      final planned = t.plannedDurationMinutes ?? t.durationMinutes;
+      final actual = t.actualDurationMinutes;
+      if (actual != null && actual < planned) {
+        return sum + (planned - actual);
+      }
+      return sum;
+    });
 
-    // Task Intensity breakdown (Low, Medium, High)
+    // Exclusive Task Intensity partition (zero double-counting across buckets)
+    final highTasks = allTasks.where((t) => t.focusType == 'High' || t.focusType == 'Deep Focus').length;
     final lowTasks = allTasks.where((t) => t.focusType == 'Low' || t.focusType == 'Light').length;
-    final medTasks = allTasks.where((t) => t.focusType == 'Medium' || (t.focusType.isEmpty && t.priority != TaskPriorityEnum.top3)).length;
-    final highTasks = allTasks.where((t) => t.focusType == 'High' || t.focusType == 'Deep Focus' || t.priority == TaskPriorityEnum.top3).length;
-    final totalCategorized = (lowTasks + medTasks + highTasks).clamp(1, 9999);
-    final lowPct = ((lowTasks / totalCategorized) * 100).round();
-    final medPct = ((medTasks / totalCategorized) * 100).round();
-    final highPct = (100 - lowPct - medPct).clamp(0, 100);
+    final medTasks = (allTasks.length - highTasks - lowTasks).clamp(0, allTasks.length);
+    final totalCategorized = allTasks.isEmpty ? 1 : allTasks.length;
+    final lowPct = allTasks.isEmpty ? 0 : ((lowTasks / totalCategorized) * 100).round();
+    final medPct = allTasks.isEmpty ? 0 : ((medTasks / totalCategorized) * 100).round();
+    final highPct = allTasks.isEmpty ? 0 : (100 - lowPct - medPct).clamp(0, 100);
 
     return Scaffold(
       backgroundColor: bgColor,

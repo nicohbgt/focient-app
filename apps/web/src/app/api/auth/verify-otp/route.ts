@@ -10,7 +10,7 @@ import {
   withDbTimeout,
   handleDbError,
 } from '../../../../lib/auth-server';
-import { verifyAndConsumeOtp } from '../../../../lib/auth-otp-store';
+import { consumeVerifiedOtp, verifyOtpCode } from '../../../../lib/auth-otp-store';
 import {
   checkRateLimit,
   clampString,
@@ -64,16 +64,7 @@ export async function POST(request: Request) {
       return rateLimitResponse(emailRate.retryAfterSeconds);
     }
 
-    // 1. Verify OTP code strictly
-    const verification = await verifyAndConsumeOtp(cleanEmail, code.trim(), 'REGISTRATION');
-    if (!verification.valid) {
-      return NextResponse.json(
-        { success: false, message: verification.reason || 'Kode OTP tidak valid atau telah kedaluwarsa.' },
-        { status: 400 }
-      );
-    }
-
-    // 2. Reject if account already exists (prevents registration OTP from taking over an existing account)
+    // 1. Reject if account already exists before consuming OTP
     let existingUser: any = null;
     if (isDbAvailable()) {
       try {
@@ -87,6 +78,12 @@ export async function POST(request: Request) {
         );
       } catch (err) {
         handleDbError(err);
+        if (process.env.NODE_ENV === 'production') {
+          return NextResponse.json(
+            { success: false, message: 'Database sementara tidak dapat dijangkau. Silakan coba lagi.' },
+            { status: 503 }
+          );
+        }
       }
     }
 
@@ -98,6 +95,17 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, message: 'Email sudah terdaftar. Silakan masuk dengan akun Anda.' },
         { status: 409 }
+      );
+    }
+
+    // 2. Verify OTP code strictly without consuming until user creation succeeds
+    const verification = await verifyOtpCode(cleanEmail, code.trim(), 'REGISTRATION', {
+      consume: false,
+    });
+    if (!verification.valid) {
+      return NextResponse.json(
+        { success: false, message: verification.reason || 'Kode OTP tidak valid atau telah kedaluwarsa.' },
+        { status: 400 }
       );
     }
 
@@ -121,12 +129,20 @@ export async function POST(request: Request) {
               isOnboardingCompleted: false,
             },
           }),
-          4000
+          10000
         );
       } catch (err) {
         handleDbError(err);
+        if (process.env.NODE_ENV === 'production') {
+          return NextResponse.json(
+            { success: false, message: 'Gagal membuat akun. Silakan coba beberapa saat lagi.' },
+            { status: 503 }
+          );
+        }
       }
     }
+
+    await consumeVerifiedOtp(cleanEmail, 'REGISTRATION', verification.recordId);
 
     const userId = user?.id || `usr_${cleanEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now().toString(36)}`;
     const localUser: LocalUserRecord = {

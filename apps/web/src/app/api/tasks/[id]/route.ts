@@ -101,7 +101,7 @@ export async function PUT(
       const rawStatus = String(body.status).toUpperCase().replace(/-/g, '_');
       if (rawStatus === 'COMPLETED') {
         patch.status = 'COMPLETED';
-      } else if (rawStatus === 'IN_PROGRESS') {
+      } else if (rawStatus === 'IN_PROGRESS' || rawStatus === 'INPROGRESS') {
         patch.status = 'IN_PROGRESS';
       } else if (rawStatus === 'NEEDS_ADJUSTMENT' || rawStatus === 'ADJUSTMENT') {
         patch.status = 'NEEDS_ADJUSTMENT';
@@ -130,16 +130,50 @@ export async function PUT(
       patch.priority =
         rawPriority === 'TOP3' || rawPriority === 'TOP_3'
           ? TaskPriority.TOP_3
-          : TaskPriority.REGULAR;
+          : rawPriority === 'LOW'
+            ? TaskPriority.LOW
+            : rawPriority === 'NORMAL'
+              ? TaskPriority.NORMAL
+              : TaskPriority.REGULAR;
+    }
+    if (body.categoryName !== undefined) {
+      const safeCatName = clampString(body.categoryName, 64);
+      if (safeCatName) {
+        patch.categoryName = safeCatName;
+      }
+    }
+    if (body.categoryColor !== undefined) {
+      const rawColor = typeof body.categoryColor === 'string' ? body.categoryColor.trim() : '';
+      if (/^#[0-9a-fA-F]{6}$/.test(rawColor)) {
+        patch.categoryColor = rawColor;
+      }
+    }
+    if (body.focusType !== undefined) {
+      const allowedFocus = new Set(['High', 'Medium', 'Low']);
+      if (typeof body.focusType === 'string' && allowedFocus.has(body.focusType)) {
+        patch.focusType = body.focusType;
+      }
+    }
+    if (body.energyLevel !== undefined) {
+      const rawEnergy = String(body.energyLevel).toUpperCase();
+      patch.energyLevel =
+        rawEnergy === 'HIGH' ? 'HIGH' : rawEnergy === 'LOW' ? 'LOW' : 'MEDIUM';
+    }
+    if (body.needRestAfter !== undefined) {
+      patch.needRestAfter = Boolean(body.needRestAfter);
     }
     if (body.categoryId !== undefined) {
       if (body.categoryId === null || body.categoryId === '') {
         patch.categoryId = null;
       } else if (typeof body.categoryId === 'string' && isDbAvailable()) {
-        const owned = await prisma.category.findFirst({
-          where: { id: body.categoryId.trim(), userId: user.id },
-          select: { id: true },
-        }).catch(() => null);
+        await ensureDatabaseSchema();
+        const owned = await withDbTimeout(
+          prisma.category.findFirst({
+            where: { id: body.categoryId.trim(), userId: user.id },
+            select: { id: true },
+          }),
+          10000
+        ).catch(() => null);
         if (!owned) {
           return NextResponse.json(
             { error: 'Kategori tidak ditemukan atau bukan milik akun ini.' },
@@ -155,10 +189,14 @@ export async function PUT(
       patch.recurrencePattern = body.recurrencePattern ? clampString(String(body.recurrencePattern), 32) || null : null;
     }
     if (body.recurrenceDays !== undefined) {
-      patch.recurrenceDays =
-        typeof body.recurrenceDays === 'string'
-          ? body.recurrenceDays.slice(0, 128)
-          : JSON.stringify(body.recurrenceDays).slice(0, 128);
+      if (body.recurrenceDays === null || body.recurrenceDays === '') {
+        patch.recurrenceDays = null;
+      } else {
+        patch.recurrenceDays =
+          typeof body.recurrenceDays === 'string'
+            ? body.recurrenceDays.slice(0, 128)
+            : JSON.stringify(body.recurrenceDays).slice(0, 128);
+      }
     }
     if (body.startHourDisplay !== undefined) {
       const rawTime = typeof body.startHourDisplay === 'string' ? body.startHourDisplay.trim() : '';
@@ -221,7 +259,49 @@ export async function PUT(
       patch.linkedGroupTitle = body.linkedGroupTitle ? clampString(String(body.linkedGroupTitle), 160) || null : null;
     }
     if (body.dependsOnTaskId !== undefined) {
-      patch.dependsOnTaskId = body.dependsOnTaskId ? clampString(String(body.dependsOnTaskId), 80) || null : null;
+      const nextDepId = body.dependsOnTaskId
+        ? clampString(String(body.dependsOnTaskId), 80) || null
+        : null;
+      if (nextDepId === id) {
+        return NextResponse.json(
+          { error: 'Tugas tidak dapat bergantung pada dirinya sendiri.' },
+          { status: 400 }
+        );
+      }
+      if (nextDepId && isDbAvailable()) {
+        await ensureDatabaseSchema();
+        let cursorId: string | null = nextDepId;
+        const visited = new Set<string>([id]);
+        let hops = 0;
+        while (cursorId && hops < 20) {
+          if (visited.has(cursorId)) {
+            return NextResponse.json(
+              { error: 'Dependensi melingkar terdeteksi pada rantai tugas.' },
+              { status: 400 }
+            );
+          }
+          visited.add(cursorId);
+          const parent: { id: string; dependsOnTaskId: string | null } | null = await withDbTimeout(
+            prisma.task.findFirst({
+              where: { id: cursorId, userId: user.id },
+              select: { id: true, dependsOnTaskId: true },
+            }),
+            10000
+          ).catch(() => null);
+          if (!parent) {
+            if (hops === 0) {
+              return NextResponse.json(
+                { error: 'Tugas prasyarat tidak ditemukan atau bukan milik akun ini.' },
+                { status: 400 }
+              );
+            }
+            break;
+          }
+          cursorId = parent.dependsOnTaskId;
+          hops++;
+        }
+      }
+      patch.dependsOnTaskId = nextDepId;
     }
     if (body.linkedOrder !== undefined) {
       if (body.linkedOrder === null || body.linkedOrder === '') {
@@ -236,60 +316,72 @@ export async function PUT(
     if (
       patch.dateDisplay !== undefined ||
       patch.startHourDisplay !== undefined ||
-      patch.durationMinutes !== undefined
+      patch.durationMinutes !== undefined ||
+      patch.isBacklog === true
     ) {
-      let effectiveDate = patch.dateDisplay;
-      let effectiveStart = patch.startHourDisplay;
-      let effectiveDuration = patch.durationMinutes;
-
-      if (isDbAvailable() && (effectiveDate === undefined || effectiveStart === undefined || effectiveDuration === undefined)) {
-        const existing = await prisma.task.findFirst({
-          where: { id, userId: user.id },
-          select: { dateDisplay: true, startHourDisplay: true, durationMinutes: true },
-        }).catch(() => null);
-        if (existing) {
-          if (effectiveDate === undefined) effectiveDate = existing.dateDisplay || '';
-          if (effectiveStart === undefined) effectiveStart = existing.startHourDisplay || '';
-          if (effectiveDuration === undefined) effectiveDuration = existing.durationMinutes;
-        }
-      }
-
-      const isoDate = effectiveDate ? normalizeToISODate(effectiveDate) : '';
-      if (isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && effectiveStart && isValidTime24(effectiveStart)) {
-        const start = new Date(`${isoDate}T${effectiveStart}:00.000Z`);
-        if (!Number.isNaN(start.getTime())) {
-          patch.scheduledStart = start;
-          patch.scheduledEnd = new Date(start.getTime() + (effectiveDuration || 25) * 60 * 1000);
-        }
-      } else if (patch.startHourDisplay === '') {
+      if (patch.isBacklog === true || patch.dateDisplay === '' || patch.startHourDisplay === '') {
         patch.scheduledStart = null;
         patch.scheduledEnd = null;
+      } else {
+        let effectiveDate = patch.dateDisplay;
+        let effectiveStart = patch.startHourDisplay;
+        let effectiveDuration = patch.durationMinutes;
+
+        if (isDbAvailable() && (effectiveDate === undefined || effectiveStart === undefined || effectiveDuration === undefined)) {
+          await ensureDatabaseSchema();
+          const existing = await withDbTimeout(
+            prisma.task.findFirst({
+              where: { id, userId: user.id },
+              select: { dateDisplay: true, startHourDisplay: true, durationMinutes: true },
+            }),
+            10000
+          ).catch(() => null);
+          if (existing) {
+            if (effectiveDate === undefined) effectiveDate = existing.dateDisplay || '';
+            if (effectiveStart === undefined) effectiveStart = existing.startHourDisplay || '';
+            if (effectiveDuration === undefined) effectiveDuration = existing.durationMinutes;
+          }
+        }
+
+        const isoDate = effectiveDate ? normalizeToISODate(effectiveDate) : '';
+        if (isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && effectiveStart && isValidTime24(effectiveStart)) {
+          const start = new Date(`${isoDate}T${effectiveStart}:00.000Z`);
+          if (!Number.isNaN(start.getTime())) {
+            patch.scheduledStart = start;
+            patch.scheduledEnd = new Date(start.getTime() + (effectiveDuration || 25) * 60 * 1000);
+          }
+        }
       }
     }
 
-    // Attempt PostgreSQL update first in production
+    const completedAtPatch: { completedAt?: Date | null } =
+      patch.status === 'COMPLETED'
+        ? {
+            completedAt:
+              body.completedAt && !Number.isNaN(new Date(String(body.completedAt)).getTime())
+                ? new Date(String(body.completedAt))
+                : new Date(),
+          }
+        : patch.status !== undefined
+          ? { completedAt: null }
+          : {};
+
+    // Attempt PostgreSQL update first
+    let dbUpdatedCount: number | null = null;
     if (isDbAvailable()) {
       try {
         await ensureDatabaseSchema();
-        await withDbTimeout(
+        const result = await withDbTimeout(
           prisma.task.updateMany({
             where: { id, userId: user.id },
             data: {
               ...patch,
-              ...(patch.status === 'COMPLETED'
-                ? {
-                    completedAt:
-                      body.completedAt && !Number.isNaN(new Date(String(body.completedAt)).getTime())
-                        ? new Date(String(body.completedAt))
-                        : new Date(),
-                  }
-                : patch.status !== undefined
-                  ? { completedAt: null }
-                  : {}),
+              ...completedAtPatch,
             },
           }),
           10000
         );
+        dbUpdatedCount = result.count;
       } catch (dbErr) {
         handleDbError(dbErr);
         if (process.env.NODE_ENV === 'production') {
@@ -298,8 +390,22 @@ export async function PUT(
       }
     }
 
-    // Resilient local update
-    updateTaskInLocalDb(user.id, id, patch as Record<string, unknown>);
+    if (dbUpdatedCount === 0 && process.env.NODE_ENV === 'production') {
+      return NextResponse.json({ error: 'Tugas tidak ditemukan.' }, { status: 404 });
+    }
+
+    // Resilient local update (including completedAt)
+    const localPatch: Record<string, unknown> = {
+      ...patch,
+      ...(completedAtPatch.completedAt !== undefined
+        ? {
+            completedAt: completedAtPatch.completedAt
+              ? completedAtPatch.completedAt.toISOString()
+              : null,
+          }
+        : {}),
+    };
+    updateTaskInLocalDb(user.id, id, localPatch);
 
     return NextResponse.json({ success: true, id });
   } catch (error) {
@@ -339,6 +445,13 @@ export async function DELETE(
     if (isDbAvailable()) {
       try {
         await ensureDatabaseSchema();
+        await withDbTimeout(
+          prisma.task.updateMany({
+            where: { userId: user.id, dependsOnTaskId: id },
+            data: { dependsOnTaskId: null },
+          }),
+          10000
+        );
         await withDbTimeout(
           prisma.task.deleteMany({
             where: { id, userId: user.id },

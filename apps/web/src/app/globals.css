@@ -410,9 +410,15 @@
   background-color: #1D2940 !important;
 }
 
-/* Active pill inside pill navigation bars */
-[data-theme="dark"] .bg-slate-100\/90 .bg-white {
+/* Active pill inside pill navigation bars and segmented tabs */
+[data-theme="dark"] .bg-slate-100\/90 .bg-white,
+[data-theme="dark"] .bg-slate-100 .bg-white {
   background-color: #263654 !important;
+}
+
+/* Preserve bright white toggle knob inside blue switch tracks */
+[data-theme="dark"] .bg-blue-600 .bg-white {
+  background-color: #FFFFFF !important;
 }
 
 [data-theme="dark"] .bg-slate-200,
@@ -497,6 +503,10 @@
 
 [data-theme="dark"] .hover\:border-teal-300:hover {
   border-color: #14B8A6 !important;
+}
+
+[data-theme="dark"] .hover\:border-amber-300:hover {
+  border-color: #F59E0B !important;
 }
 
 [data-theme="dark"] .ring-offset-1,
@@ -1132,4 +1142,17 @@
 [data-theme="dark"] .focient-key--mode {
   background-color: #243452 !important;
   color: #E2E8F0 !important;
+}
+
+/* Native form controls in dark mode (select & textarea with bg-white) */
+[data-theme="dark"] select.bg-white,
+[data-theme="dark"] textarea.bg-white {
+  background-color: #0E1626 !important;
+  border-color: #334563 !important;
+  color: #EEF2F7 !important;
+}
+
+[data-theme="dark"] select option {
+  background-color: #0E1626;
+  color: #EEF2F7;
 }
