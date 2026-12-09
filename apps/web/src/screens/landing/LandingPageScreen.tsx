@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFocient } from '../../state/focient-store.js';
-import { XIcon, SunIcon, MoonIcon } from '../../components/icons/index.js';
+import { XIcon } from '../../components/icons/index.js';
 import { FoCientWordmark } from '../../components/brand/FoCientWordmark.js';
 import { HeroSection } from './sections/HeroSection.js';
 import { PhilosophyComparisonSection } from './sections/PhilosophyComparisonSection.js';
@@ -36,8 +36,6 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
     startOnboarding,
     loginAsGuest,
     setIsTermsOpen,
-    resolvedTheme,
-    setThemeMode,
   } = useFocient();
 
   const [activeSection, setActiveSection] = useState<string>('hero');
@@ -173,24 +171,6 @@ export const LandingPageScreen: React.FC<LandingPageScreenProps> = ({ hideHeader
             </nav>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-95 transition-all flex items-center justify-center"
-                title={
-                  resolvedTheme === 'dark'
-                    ? language === 'id' ? 'Ganti ke Mode Terang' : 'Switch to Light Mode'
-                    : language === 'id' ? 'Ganti ke Mode Gelap' : 'Switch to Dark Mode'
-                }
-                aria-label={
-                  resolvedTheme === 'dark'
-                    ? language === 'id' ? 'Ganti ke Mode Terang' : 'Switch to Light Mode'
-                    : language === 'id' ? 'Ganti ke Mode Gelap' : 'Switch to Dark Mode'
-                }
-              >
-                {resolvedTheme === 'dark' ? <SunIcon size="xs" /> : <MoonIcon size="xs" />}
-              </button>
-
               <button
                 type="button"
                 onClick={() => setLanguage(language === 'en' ? 'id' : 'en')}

@@ -122,6 +122,8 @@ export interface LocalUserRecord {
   quietHourEnd?: string;
   quietHourEnabled?: boolean;
   weekStartDay?: string;
+  timezone?: string;
+  adaptiveRescheduleMode?: 'ask_confirmation' | 'auto_shift_non_top3' | string;
   isOnboardingCompleted: boolean;
   avatarUrl?: string;
   provider?: string;
@@ -143,6 +145,7 @@ export interface LocalCategoryRecord {
   name: string;
   colorHex: string;
   focusType: string;
+  isDeepFocus?: boolean;
   scheduleWindow?: CategoryScheduleWindowValue;
   isDefault: boolean;
   createdAt: string;
@@ -486,6 +489,7 @@ export function saveCategoriesToLocalDb(
     colorHex?: string;
     colorToken?: string;
     focusType?: string;
+    isDeepFocus?: boolean;
     scheduleWindow?: CategoryScheduleWindowValue;
     isDefault?: boolean;
   }>
@@ -499,6 +503,8 @@ export function saveCategoriesToLocalDb(
     const resolvedFocus = cat.isDefault
       ? resolveCategoryFocusTypeByName(cat.name)
       : cat.focusType || resolveCategoryFocusTypeByName(cat.name);
+    const resolvedDeepFocus =
+      typeof cat.isDeepFocus === 'boolean' ? cat.isDeepFocus : resolvedFocus === 'High';
     const resolvedWindow: CategoryScheduleWindowValue =
       cat.scheduleWindow === 'outside_active_hours' || cat.scheduleWindow === 'active_hours'
         ? cat.scheduleWindow
@@ -510,6 +516,7 @@ export function saveCategoriesToLocalDb(
       name: cat.name,
       colorHex: cat.colorHex || cat.colorToken || '#0284C7',
       focusType: resolvedFocus,
+      isDeepFocus: resolvedDeepFocus,
       scheduleWindow: resolvedWindow,
       isDefault: cat.isDefault !== undefined ? cat.isDefault : true,
       createdAt: now,
@@ -526,11 +533,11 @@ export function saveCategoriesToLocalDb(
 export function updateCategoryInLocalDb(
   userId: string,
   categoryId: string,
-  patch: Partial<Pick<LocalCategoryRecord, 'name' | 'colorHex' | 'focusType' | 'scheduleWindow'>>
+  patch: Partial<Pick<LocalCategoryRecord, 'name' | 'colorHex' | 'focusType' | 'isDeepFocus' | 'scheduleWindow'>>
 ): boolean {
   const db = readLocalDb();
   const idx = db.categories.findIndex(
-    (c) => c.userId === userId && (c.id === categoryId || c.name === categoryId)
+    (c) => c.userId === userId && (c.id === categoryId || c.name.toLowerCase() === categoryId.toLowerCase())
   );
   if (idx >= 0) {
     db.categories[idx] = { ...db.categories[idx], ...patch };
@@ -538,6 +545,27 @@ export function updateCategoryInLocalDb(
     return true;
   }
   return false;
+}
+
+export function deleteUserFromLocalDb(userId: string, email?: string | null): boolean {
+  const db = readLocalDb();
+  const cleanEmail = email ? email.trim().toLowerCase() : '';
+  const targetUserIds = new Set<string>([userId]);
+  for (const u of db.users) {
+    if (u.id === userId || (cleanEmail && u.email.toLowerCase() === cleanEmail)) {
+      targetUserIds.add(u.id);
+    }
+  }
+  const prevUsersLen = db.users.length;
+  db.users = db.users.filter((u) => !targetUserIds.has(u.id));
+  db.sessions = db.sessions.filter((s) => !targetUserIds.has(s.userId));
+  db.categories = db.categories.filter((c) => !targetUserIds.has(c.userId));
+  db.tasks = db.tasks.filter((t) => !targetUserIds.has(t.userId));
+  if (Array.isArray(db.notifications)) {
+    db.notifications = db.notifications.filter((n) => !targetUserIds.has(n.userId));
+  }
+  writeLocalDb(db);
+  return db.users.length < prevUsersLen;
 }
 
 export function getCategoriesFromLocalDb(userId: string): LocalCategoryRecord[] {

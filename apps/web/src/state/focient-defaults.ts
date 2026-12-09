@@ -138,6 +138,17 @@ export const resolveCategoryFocusType = (cat?: Partial<WorkspaceCategory> | null
   return resolveCategoryFocusTypeByName(name);
 };
 
+export const resolveCategoryIsDeepFocus = (cat?: Partial<WorkspaceCategory> | null): boolean => {
+  if (!cat) return false;
+  if (typeof cat.isDeepFocus === 'boolean') {
+    return cat.isDeepFocus;
+  }
+  if (cat.focusType === 'Deep Focus' || cat.focusType === 'High') {
+    return true;
+  }
+  return resolveCategoryFocusType(cat) === 'High';
+};
+
 export const resolveCategoryScheduleWindowByName = (name?: string): CategoryScheduleWindow => {
   if (!name) return 'active_hours';
   const clean = name.trim().toLowerCase();

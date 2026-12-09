@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { Toggle } from '../../../components/primitive/Toggle';
 import type { Language } from '../../../state/focient-store';
 
 export interface NotificationsSectionProps {
@@ -28,6 +29,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
 }) => {
   const toggles = [
     {
+      id: 'notif-focus-reminders',
       titleId: 'Pengingat Sesi Fokus',
       titleEn: 'Focus Session Reminders',
       descId: 'Pengingat lembut saat sesi tugas dimulai agar Anda dapat fokus satu per satu.',
@@ -36,26 +38,29 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
       onChange: setFocusReminders,
     },
     {
-      titleId: 'Peringatan Beban Kerja',
-      titleEn: 'Workload Alerts',
-      descId: 'Memberi tahu Anda saat jadwal mulai padat agar waktu istirahat tetap terjaga.',
-      descEn: 'Notifies you when your schedule gets full, helping you protect your rest time.',
+      id: 'notif-capacity-alerts',
+      titleId: 'Peringatan Beban Kerja Sehat',
+      titleEn: 'Healthy Workload Alerts',
+      descId: 'Memberi tahu Anda secara tenang saat jadwal mendekati batas kapasitas agar waktu istirahat terjaga.',
+      descEn: 'Calmly notifies you when your schedule nears capacity so your recovery time stays protected.',
       checked: capacityAlerts,
       onChange: setCapacityAlerts,
     },
     {
-      titleId: 'Saran Penyesuaian Jadwal',
-      titleEn: 'Smart Schedule Adjustments',
-      descId: 'Membantu menata ulang sisa jadwal dengan rapi saat terjadi perubahan waktu.',
-      descEn: 'Helps smoothly adjust remaining tasks whenever your schedule shifts.',
+      id: 'notif-ripple-suggestions',
+      titleId: 'Saran Penyesuaian Jadwal Adaptif',
+      titleEn: 'Adaptive Schedule Suggestions',
+      descId: 'Membantu menata ulang sisa jadwal dengan rapi saat terjadi pergeseran waktu pengerjaan.',
+      descEn: 'Helps smoothly rebalance remaining tasks whenever your focus timeline shifts.',
       checked: rippleSuggestions,
       onChange: setRippleSuggestions,
     },
     {
-      titleId: 'Rangkuman Harian Sore',
-      titleEn: 'Daily Evening Recap',
-      descId: 'Ringkasan singkat tugas yang telah Anda selesaikan hari ini.',
-      descEn: 'A brief, calm overview of what you completed today.',
+      id: 'notif-daily-summary',
+      titleId: 'Rangkuman Refleksi Sore',
+      titleEn: 'Evening Reflection Recap',
+      descId: 'Ringkasan singkat dan menenangkan atas tugas yang telah Anda selesaikan hari ini.',
+      descEn: 'A brief, calm overview of the focus sessions you completed today.',
       checked: dailySummary,
       onChange: setDailySummary,
     },
@@ -63,39 +68,43 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
-      <div className="border-b border-slate-100 pb-3">
+      <div className="border-b border-slate-100 pb-4">
         <h2 className="text-base font-bold text-slate-900">
           {language === 'id' ? 'Preferensi Notifikasi' : 'Notification Preferences'}
         </h2>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 mt-0.5">
           {language === 'id'
-            ? 'Atur pengingat agar Anda tetap fokus dengan tenang.'
-            : 'Configure gentle reminders to help you stay focused calmly.'}
+            ? 'Atur pengingat yang tenang dan tidak mengganggu agar Anda tetap fokus tanpa tekanan.'
+            : 'Configure calm, non-intrusive reminders to support your focus without pressure.'}
         </p>
       </div>
 
-      <div className="space-y-4">
-        {toggles.map((item) => (
-          <label
-            key={item.titleEn}
-            className="flex items-start justify-between p-3 rounded-xl border border-slate-200 hover:bg-slate-50/50 cursor-pointer"
-          >
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-800">
-                {language === 'id' ? item.titleId : item.titleEn}
+      <div className="space-y-3">
+        {toggles.map((item) => {
+          const title = language === 'id' ? item.titleId : item.titleEn;
+          const desc = language === 'id' ? item.descId : item.descEn;
+          return (
+            <div
+              key={item.id}
+              onClick={() => item.onChange(!item.checked)}
+              className="flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50/50 transition-colors cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900">{title}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{desc}</div>
               </div>
-              <div className="text-[11px] text-slate-500">
-                {language === 'id' ? item.descId : item.descEn}
+
+              <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                <Toggle
+                  id={item.id}
+                  checked={item.checked}
+                  onChange={item.onChange}
+                  aria-label={title}
+                />
               </div>
             </div>
-            <input
-              type="checkbox"
-              checked={item.checked}
-              onChange={(e) => item.onChange(e.target.checked)}
-              className="w-4 h-4 rounded text-blue-600 mt-0.5"
-            />
-          </label>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -117,6 +117,8 @@ export async function POST(request: Request) {
         ? body.focusType
         : resolveCategoryFocusTypeByName(safeName);
     const safeScheduleWindow = normalizeScheduleWindow(body?.scheduleWindow, safeName);
+    const safeIsDeepFocus =
+      typeof body?.isDeepFocus === 'boolean' ? body.isDeepFocus : safeFocus === 'High';
 
     const localId = `cat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const catData = {
@@ -124,6 +126,7 @@ export async function POST(request: Request) {
       name: safeName,
       colorHex: safeColor,
       focusType: safeFocus,
+      isDeepFocus: safeIsDeepFocus,
       scheduleWindow: safeScheduleWindow,
       isDefault: Boolean(body?.isDefault),
     };
@@ -138,6 +141,8 @@ export async function POST(request: Request) {
               userId: user.id,
               name: catData.name,
               colorToken: catData.colorHex,
+              focusType: catData.focusType,
+              isDeepFocus: catData.isDeepFocus,
               scheduleWindow: catData.scheduleWindow,
               isDefault: catData.isDefault,
             },
@@ -183,6 +188,7 @@ export async function PATCH(request: Request) {
     const body = await request.json().catch(() => ({}));
     const id = typeof body?.id === 'string' ? body.id.trim() : '';
     const name = typeof body?.name === 'string' ? clampString(body.name, 64) : '';
+    const previousName = typeof body?.previousName === 'string' ? clampString(body.previousName, 64) : '';
     if (!id && !name) {
       return NextResponse.json({ error: 'ID atau nama kategori wajib diisi.' }, { status: 400 });
     }
@@ -192,14 +198,43 @@ export async function PATCH(request: Request) {
         ? body.scheduleWindow
         : undefined;
 
-    if (!nextWindow) {
+    const rawColor =
+      typeof (body?.colorHex || body?.colorToken) === 'string'
+        ? (body.colorHex || body.colorToken).trim()
+        : '';
+    const nextColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : undefined;
+
+    const allowedFocus = new Set(['High', 'Medium', 'Low']);
+    const nextFocus =
+      typeof body?.focusType === 'string' && allowedFocus.has(body.focusType)
+        ? body.focusType
+        : undefined;
+
+    const nextIsDeepFocus =
+      typeof body?.isDeepFocus === 'boolean' ? body.isDeepFocus : undefined;
+
+    if (!nextWindow && !name && !nextColor && !nextFocus && nextIsDeepFocus === undefined) {
       return NextResponse.json(
-        { error: 'Mode waktu kategori harus active_hours atau outside_active_hours.' },
+        { error: 'Minimal satu properti pembaruan kategori diperlukan.' },
         { status: 400 }
       );
     }
 
-    updateCategoryInLocalDb(user.id, id || name, { scheduleWindow: nextWindow });
+    updateCategoryInLocalDb(user.id, id || previousName || name, {
+      ...(name ? { name } : {}),
+      ...(nextColor ? { colorHex: nextColor } : {}),
+      ...(nextFocus ? { focusType: nextFocus } : {}),
+      ...(nextIsDeepFocus !== undefined ? { isDeepFocus: nextIsDeepFocus } : {}),
+      ...(nextWindow ? { scheduleWindow: nextWindow } : {}),
+    });
+
+    const prismaPatchData = {
+      ...(name ? { name } : {}),
+      ...(nextColor ? { colorToken: nextColor } : {}),
+      ...(nextFocus ? { focusType: nextFocus } : {}),
+      ...(nextIsDeepFocus !== undefined ? { isDeepFocus: nextIsDeepFocus } : {}),
+      ...(nextWindow ? { scheduleWindow: nextWindow } : {}),
+    };
 
     if (isDbAvailable()) {
       try {
@@ -209,18 +244,19 @@ export async function PATCH(request: Request) {
           const byId = await withDbTimeout(
             prisma.category.updateMany({
               where: { id, userId: user.id },
-              data: { scheduleWindow: nextWindow },
+              data: prismaPatchData,
             }),
             10000
           );
           updatedCount = byId.count;
         }
         // Fallback: match by case-insensitive name when client uses template ID (e.g. "cat-gen-4") while DB holds UUID
-        if (updatedCount === 0 && name) {
+        const lookupName = previousName || name;
+        if (updatedCount === 0 && lookupName) {
           const byName = await withDbTimeout(
             prisma.category.updateMany({
-              where: { userId: user.id, name: { equals: name, mode: 'insensitive' } },
-              data: { scheduleWindow: nextWindow },
+              where: { userId: user.id, name: { equals: lookupName, mode: 'insensitive' } },
+              data: prismaPatchData,
             }),
             10000
           );
@@ -228,11 +264,10 @@ export async function PATCH(request: Request) {
         }
         // Only create a new DB row if neither id nor name exists yet for this user
         if (updatedCount === 0 && name) {
-          const rawColor =
-            typeof (body?.colorHex || body?.colorToken) === 'string'
-              ? (body.colorHex || body.colorToken).trim()
-              : '';
-          const safeColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '#0284C7';
+          const safeColor = nextColor || '#0284C7';
+          const safeFocus = nextFocus || resolveCategoryFocusTypeByName(name);
+          const safeDeep = nextIsDeepFocus ?? safeFocus === 'High';
+          const safeWin = nextWindow || resolveCategoryScheduleWindowByName(name);
           await withDbTimeout(
             prisma.category.create({
               data: {
@@ -240,7 +275,9 @@ export async function PATCH(request: Request) {
                 userId: user.id,
                 name,
                 colorToken: safeColor,
-                scheduleWindow: nextWindow,
+                focusType: safeFocus,
+                isDeepFocus: safeDeep,
+                scheduleWindow: safeWin,
                 isDefault: Boolean(body?.isDefault),
               },
             }),
@@ -255,7 +292,15 @@ export async function PATCH(request: Request) {
       }
     }
 
-    return NextResponse.json({ success: true, id: id || name, scheduleWindow: nextWindow });
+    return NextResponse.json({
+      success: true,
+      id: id || name,
+      ...(name ? { name } : {}),
+      ...(nextColor ? { colorHex: nextColor } : {}),
+      ...(nextFocus ? { focusType: nextFocus } : {}),
+      ...(nextIsDeepFocus !== undefined ? { isDeepFocus: nextIsDeepFocus } : {}),
+      ...(nextWindow ? { scheduleWindow: nextWindow } : {}),
+    });
   } catch (error) {
     console.error('PATCH /api/categories error:', error);
     return NextResponse.json({ error: 'Gagal memperbarui kategori.' }, { status: 500 });

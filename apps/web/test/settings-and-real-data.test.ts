@@ -297,4 +297,175 @@ describe('FoCient Settings Feature & Real Data-Driven State Suite', () => {
       'AddTaskModal must not have nested intensity badge inside category chip'
     );
   });
+
+  it('11. Workspace Settings Complete Architecture Contract: Tab separation, Timezone & Export, Anti-Burnout 480m Guardrail, Adaptive Rescheduling, Deep Focus Categories, Toggle Notifications, and Dirty Save UX', async () => {
+    const fs = await import('node:fs');
+    const {
+      COMMON_IANA_TIMEZONES,
+      formatUtcOffsetLabel,
+      formatTimezoneOptionLabel,
+      UpdateProfileSchema,
+      CreateCategorySchema,
+    } = await import('@focient/contracts');
+    const { generateTasksIcs, generateTasksCsv } = await import('../src/lib/calendar-export.js');
+    const { isDeepFocusTask, resolveTop3Tasks } = await import('../src/lib/top3-priority.js');
+
+    const readRel = (rel: string) => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+
+    const settingsSrc = readRel('../src/screens/settings/SettingsScreen.tsx');
+    const profileSrc = readRel('../src/screens/settings/sections/ProfileRoleSection.tsx');
+    const accountSrc = readRel('../src/screens/settings/sections/AccountLanguageSection.tsx');
+    const rhythmSrc = readRel('../src/screens/settings/sections/RhythmCapacitySection.tsx');
+    const categoriesSrc = readRel('../src/screens/settings/sections/CategoriesSection.tsx');
+    const notificationsSrc = readRel('../src/screens/settings/sections/NotificationsSection.tsx');
+
+    // 1. Profile & Role vs Account & Language separation (zero duplicate Connected Account)
+    assert.equal(
+      profileSrc.includes('GoogleAccountCard'),
+      false,
+      'Profile & Role tab must NOT duplicate GoogleAccountCard'
+    );
+    assert.ok(
+      profileSrc.includes('Read-Only') && profileSrc.includes('Hanya Baca'),
+      'Profile & Role email field must display explicit Read-Only badge'
+    );
+    assert.ok(
+      profileSrc.includes('role="radiogroup"') && profileSrc.includes('onApplyRoleCategoryPresets'),
+      'Profile & Role must provide Role Archetype Radio Cards connected to category presets'
+    );
+
+    assert.ok(
+      accountSrc.includes('GoogleAccountCard') &&
+        accountSrc.includes('COMMON_IANA_TIMEZONES') &&
+        accountSrc.includes('generateTasksIcs') &&
+        accountSrc.includes('generateTasksCsv') &&
+        accountSrc.includes('#E11D48') &&
+        accountSrc.includes('<Modal'),
+      'Account & Language must centralize GoogleAccountCard, @focient/contracts Timezone selector, .ics/.csv exports, and #E11D48 Delete Account confirmation modal'
+    );
+
+    // Verify @focient/contracts timezone utilities & Zod profile schema
+    assert.ok(COMMON_IANA_TIMEZONES.some((tz) => tz.id === 'Asia/Jakarta'));
+    assert.equal(formatUtcOffsetLabel('Asia/Jakarta', new Date('2026-12-09T00:00:00Z')), 'UTC+07:00');
+    assert.ok(formatTimezoneOptionLabel('Asia/Jakarta', 'id').includes('Asia/Jakarta'));
+    assert.equal(
+      UpdateProfileSchema.safeParse({
+        timezone: 'Asia/Jakarta',
+        adaptiveRescheduleMode: 'auto_shift_non_top3',
+      }).success,
+      true
+    );
+    assert.equal(UpdateProfileSchema.safeParse({ timezone: 'Invalid/Zone_XYZ' }).success, false);
+
+    // Verify RFC 5545 .ics and formula-safe .csv generation
+    const sampleTasks = [
+      {
+        id: 'exp-1',
+        title: 'Architecture Review',
+        notes: 'Check contracts',
+        durationMinutes: 60,
+        priority: 'top3' as const,
+        energyLevel: 'high' as const,
+        status: 'todo' as const,
+        categoryName: 'Project',
+        categoryColor: '#2563EB',
+        restMinutes: 10,
+        dateDisplay: '2026-12-09',
+        startHourDisplay: '09:00',
+        focusType: 'High' as const,
+      },
+    ];
+    const ics = generateTasksIcs(sampleTasks, { timeZone: 'Asia/Jakarta' });
+    assert.ok(ics.includes('BEGIN:VCALENDAR') && ics.includes('BEGIN:VEVENT'));
+    assert.ok(ics.includes('X-WR-TIMEZONE:Asia/Jakarta'));
+    assert.ok(ics.includes('DTSTART:20261209T020000Z'), '09:00 Asia/Jakarta must convert to 02:00 UTC in .ics');
+    const csv = generateTasksCsv(sampleTasks, 'Asia/Jakarta');
+    assert.ok(csv.includes('Architecture Review') && csv.includes('Asia/Jakarta'));
+
+    // 2. Rhythm & Capacity: Anti-Burnout 480m Guardrail (Warm Amber #D97706) + Adaptive Rescheduling Radio Cards
+    assert.ok(
+      rhythmSrc.includes('MAX_ANTI_BURNOUT_MINUTES = 480') &&
+        rhythmSrc.includes('#D97706') &&
+        rhythmSrc.includes('isExceedingAntiBurnoutCap'),
+      'RhythmCapacitySection must enforce 480-minute Anti-Burnout cap with Warm Amber (#D97706) gentle warning'
+    );
+    assert.ok(
+      rhythmSrc.includes('Always Ask Confirmation') &&
+        rhythmSrc.includes('Auto-Shift Non-Top 3 Tasks') &&
+        rhythmSrc.includes('ask_confirmation') &&
+        rhythmSrc.includes('auto_shift_non_top3'),
+      'RhythmCapacitySection must render Adaptive Rescheduling Behavior Radio Cards'
+    );
+
+    // 3. Categories: clean subtitle (no "time zones"), Deep Focus Category Toggle Switch, Existing Categories Edit & Delete
+    assert.equal(
+      categoriesSrc.toLowerCase().includes('time zones') || categoriesSrc.toLowerCase().includes('zona waktunya'),
+      false,
+      'CategoriesSection subtitle must not mention irrelevant "time zones"'
+    );
+    assert.ok(
+      categoriesSrc.includes('Deep Focus Category') &&
+        categoriesSrc.includes('<Toggle') &&
+        categoriesSrc.includes('Existing Categories') &&
+        categoriesSrc.includes('Inside Active') &&
+        categoriesSrc.includes('Outside Active') &&
+        categoriesSrc.includes('startEditingCategory') &&
+        categoriesSrc.includes('onDeleteCategory'),
+      'CategoriesSection must provide Deep Focus Toggle Switch and Existing Categories list with color, Deep Focus badge, Inside/Outside Active mode, Edit, and Delete'
+    );
+    assert.equal(
+      CreateCategorySchema.safeParse({ name: 'Custom Craft', isDeepFocus: true, focusType: 'Medium' }).success,
+      true
+    );
+
+    // Verify custom isDeepFocus category elevates task in Top 3 Priorities algorithm
+    const deepSet = new Set(['custom craft']);
+    assert.equal(isDeepFocusTask({ categoryName: 'Custom Craft', focusType: 'Medium' }, deepSet), true);
+    const ranked = resolveTop3Tasks(
+      [
+        {
+          id: 'reg-1',
+          title: 'General Chat',
+          durationMinutes: 45,
+          priority: 'normal',
+          energyLevel: 'medium',
+          status: 'todo',
+          categoryName: 'General',
+          focusType: 'Medium',
+          dateDisplay: '2026-12-09',
+          startHourDisplay: '09:00',
+        },
+        {
+          id: 'deep-1',
+          title: 'Craft Prototype',
+          durationMinutes: 45,
+          priority: 'normal',
+          energyLevel: 'medium',
+          status: 'todo',
+          categoryName: 'Custom Craft',
+          focusType: 'Medium',
+          dateDisplay: '2026-12-09',
+          startHourDisplay: '10:00',
+        },
+      ],
+      { deepFocusCategoryNames: deepSet }
+    );
+    assert.equal(ranked[0].id, 'deep-1', 'Custom Deep Focus category must outrank non-deep normal task in Top 3');
+
+    // 4. Notifications: 100% Toggle Switch, zero <input type="checkbox"
+    assert.ok(notificationsSrc.includes('<Toggle'), 'NotificationsSection must use FoCient <Toggle /> switch');
+    assert.equal(
+      notificationsSrc.includes('type="checkbox"'),
+      false,
+      'NotificationsSection must replace all checkboxes with Toggle switches'
+    );
+
+    // 5. Dirty-state Save Changes (#2563EB) + Sticky Bottom Unsaved Bar + Instant Category feedback
+    assert.ok(
+      settingsSrc.includes('bg-[#2563EB]') &&
+        settingsSrc.includes('Unsaved changes bar') &&
+        settingsSrc.includes('commitInstantCategoriesSync'),
+      'SettingsScreen must highlight Save Changes in #2563EB when dirty, render sticky bottom unsaved bar, and persist instant category actions immediately'
+    );
+  });
 });

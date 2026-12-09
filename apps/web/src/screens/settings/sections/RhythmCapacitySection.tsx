@@ -4,7 +4,9 @@ import React from 'react';
 import { calculateCapacityMinutes, type WeekStartDay } from '../../../lib/date-utils.js';
 import { TimePicker24 } from '../../../components/primitive/TimePicker24.js';
 import { InfoTooltip } from '../../../components/primitive/InfoTooltip.js';
-import type { Language } from '../../../state/focient-store.js';
+import type { AdaptiveRescheduleMode, Language } from '../../../state/focient-store.js';
+
+export const MAX_ANTI_BURNOUT_MINUTES = 480;
 
 export interface RhythmOption {
   id: string;
@@ -17,6 +19,14 @@ export interface RhythmOption {
 
 export interface SchedulingStyleOption {
   id: string;
+  titleEn: string;
+  titleId: string;
+  descEn: string;
+  descId: string;
+}
+
+export interface AdaptiveRescheduleOption {
+  id: AdaptiveRescheduleMode;
   titleEn: string;
   titleId: string;
   descEn: string;
@@ -43,11 +53,34 @@ export interface RhythmCapacitySectionProps {
   onSelectRhythm: (rhythmId: string) => void;
   schedulingStyle: string;
   setSchedulingStyle: (style: string) => void;
+  adaptiveRescheduleMode: AdaptiveRescheduleMode;
+  onSelectAdaptiveRescheduleMode: (mode: AdaptiveRescheduleMode) => void;
   selectedWeekStart: WeekStartDay;
   onSelectWeekStart: (day: WeekStartDay) => void;
   rhythmOptions: RhythmOption[];
   schedulingStyleOptions: SchedulingStyleOption[];
 }
+
+const ADAPTIVE_RESCHEDULE_OPTIONS: readonly AdaptiveRescheduleOption[] = [
+  {
+    id: 'ask_confirmation',
+    titleEn: 'Always Ask Confirmation',
+    titleId: 'Selalu Minta Konfirmasi',
+    descEn:
+      'Displays a 1-click recommendation banner when schedules shift or overlap, keeping every adjustment under your approval.',
+    descId:
+      'Menampilkan banner rekomendasi 1-klik saat jadwal bergeser atau tumpang tindih, sehingga setiap perubahan tetap atas persetujuan Anda.',
+  },
+  {
+    id: 'auto_shift_non_top3',
+    titleEn: 'Auto-Shift Non-Top 3 Tasks',
+    titleId: 'Geser Otomatis Tugas Non-Top 3',
+    descEn:
+      'Automatically moves regular tasks to the next open slot when an overlap happens, while keeping your Top 3 Priorities anchored.',
+    descId:
+      'Menggeser tugas reguler secara otomatis ke slot kosong berikutnya saat terjadi bentrok waktu, sambil menjaga 3 Prioritas Utama tetap aman.',
+  },
+] as const;
 
 export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
   language,
@@ -69,80 +102,115 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
   onSelectRhythm,
   schedulingStyle,
   setSchedulingStyle,
+  adaptiveRescheduleMode,
+  onSelectAdaptiveRescheduleMode,
   selectedWeekStart,
   onSelectWeekStart,
   rhythmOptions,
   schedulingStyleOptions,
 }) => {
-  const capacityMinutes = calculateCapacityMinutes(startWorkTime, endWorkTime);
+  const rawWindowMinutes = calculateCapacityMinutes(startWorkTime, endWorkTime);
+  const isExceedingAntiBurnoutCap = rawWindowMinutes > MAX_ANTI_BURNOUT_MINUTES;
+  const effectiveCapacityMinutes = Math.min(MAX_ANTI_BURNOUT_MINUTES, rawWindowMinutes);
+  const effectiveHoursLabel = (effectiveCapacityMinutes / 60).toFixed(1).replace('.0', '');
+  const rawHoursLabel = (rawWindowMinutes / 60).toFixed(1).replace('.0', '');
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
-      <div className="border-b border-slate-100 pb-3">
+      <div className="border-b border-slate-100 pb-4">
         <h2 className="text-base font-bold text-slate-900">
           {language === 'id' ? 'Ritme Kerja dan Kapasitas' : 'Working Rhythm and Capacity'}
         </h2>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 mt-0.5">
           {language === 'id'
             ? 'Batas kapasitas maksimal harian menerapkan prinsip anti-burnout FoCient.'
             : 'Maximum daily capacity enforces FoCient anti-burnout principles.'}
         </p>
       </div>
 
-      <div className="space-y-4">
-        {/* Calculated Capacity from Schedule Window */}
-        <div>
-          <div className="flex justify-between items-center mb-1.5">
+      <div className="space-y-6">
+        {/* Calculated Capacity + Anti-Burnout Guardrail (max 8h / 480 mins) */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap justify-between items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <label className="text-xs font-semibold text-slate-700">
-                {language === 'id' ? 'Kapasitas Kerja Harian Terhitung' : 'Calculated Daily Work Capacity'}
+              <label className="text-xs font-semibold text-slate-800">
+                {language === 'id' ? 'Kapasitas Fokus Harian Sehat' : 'Healthy Daily Focus Capacity'}
               </label>
               <InfoTooltip
                 align="left"
                 label={language === 'id' ? 'Tentang kapasitas kerja harian' : 'About daily work capacity'}
                 text={
                   language === 'id'
-                    ? 'Dihitung otomatis dari rentang jam mulai dan selesai kerja. Sistem penjadwalan menggunakan batas ini untuk mendahulukan tugas penting dan menyarankan pergeseran jika beban melebihi kapasitas.'
-                    : 'Calculated from your start and end work hours. The scheduler uses this window to prioritize key tasks and recommend deferring overflow.'
+                    ? 'Dihitung dari rentang jam mulai dan selesai kerja Anda dengan batas sehat 480 menit per hari agar energi dan kualitas fokus tetap terjaga.'
+                    : 'Calculated from your work window with a healthy 480-minute daily cap to sustain focus quality and prevent burnout.'
                 }
               />
             </div>
-            <span className="text-xs font-extrabold text-blue-700 tabular-nums">
-              {(capacityMinutes / 60).toFixed(1).replace('.0', '')} {language === 'id' ? 'Jam' : 'Hours'} ({capacityMinutes}{' '}
+
+            <span
+              className={`text-xs font-extrabold px-2.5 py-1 rounded-full border tabular-nums ${
+                isExceedingAntiBurnoutCap
+                  ? 'text-[#D97706] bg-amber-50 border-amber-200'
+                  : 'text-[#0D9488] bg-teal-50 border-teal-200'
+              }`}
+            >
+              {effectiveHoursLabel} {language === 'id' ? 'Jam' : 'Hours'} ({effectiveCapacityMinutes}{' '}
               {language === 'id' ? 'menit' : 'mins'})
             </span>
           </div>
+
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-2">
             <span>
               {language === 'id'
-                ? 'Dihitung otomatis dari rentang jam kerja Anda.'
-                : 'Calculated automatically from your work hours.'}
+                ? 'Rentang jam kerja aktif yang Anda tetapkan:'
+                : 'Configured active work-hour window:'}
             </span>
-            <span className="font-bold text-blue-700 shrink-0 tabular-nums">
-              {startWorkTime || '00:00'} - {endWorkTime || '00:00'}
+            <span className="font-bold text-[#2563EB] shrink-0 tabular-nums">
+              {startWorkTime || '09:00'} - {endWorkTime || '17:00'}
             </span>
           </div>
-        </div>
 
-        {/* Work Hours Range (1 field per row on mobile, 2 cols on sm+) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <div className="min-w-0">
-            <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="start-work">
-              {language === 'id' ? 'Jam Mulai Kerja' : 'Start Work Time'}
-            </label>
-            <TimePicker24 id="start-work" value={startWorkTime} onChange={setStartWorkTime} language={language} size="lg" />
-          </div>
+          {/* Warm Amber (#D97706) Anti-Burnout Gentle Warning when range > 480 mins */}
+          {isExceedingAntiBurnoutCap && (
+            <div
+              role="status"
+              className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-300 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5 animate-fade-in"
+            >
+              <span
+                className="w-2 h-2 rounded-full bg-[#D97706] mt-1.5 shrink-0"
+                aria-hidden="true"
+              />
+              <div className="tabular-nums">
+                <span className="font-bold text-[#D97706]">
+                  {language === 'id' ? 'Perlindungan Anti-Burnout Aktif: ' : 'Anti-Burnout Guardrail Active: '}
+                </span>
+                {language === 'id'
+                  ? `Rentang jam kerja Anda berdurasi ${rawHoursLabel} jam (${rawWindowMinutes} menit). Kapasitas fokus terjadwal otomatis dibatasi pada 8 jam (480 menit) agar ritme kerja tetap berkelanjutan dan waktu pemulihan terjaga.`
+                  : `Your work window spans ${rawHoursLabel} hours (${rawWindowMinutes} mins). Scheduled focus capacity is gently capped at 8 hours (480 mins) to keep your daily pace sustainable and protect recovery.`}
+              </div>
+            </div>
+          )}
 
-          <div className="min-w-0">
-            <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="end-work">
-              {language === 'id' ? 'Jam Selesai Kerja' : 'End Work Time'}
-            </label>
-            <TimePicker24 id="end-work" value={endWorkTime} onChange={setEndWorkTime} language={language} size="lg" />
+          {/* Work Hours Range (1 field per row on mobile, 2 cols on sm+) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pt-1">
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="start-work">
+                {language === 'id' ? 'Jam Mulai Kerja' : 'Start Work Time'}
+              </label>
+              <TimePicker24 id="start-work" value={startWorkTime} onChange={setStartWorkTime} language={language} size="lg" />
+            </div>
+
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="end-work">
+                {language === 'id' ? 'Jam Selesai Kerja' : 'End Work Time'}
+              </label>
+              <TimePicker24 id="end-work" value={endWorkTime} onChange={setEndWorkTime} language={language} size="lg" />
+            </div>
           </div>
         </div>
 
         {/* Quiet Hours */}
-        <div className="space-y-2 pt-2 border-t border-slate-100">
+        <div className="space-y-2.5 pt-4 border-t border-slate-100">
           <div>
             <div className="flex items-center gap-1.5">
               <label className="text-xs font-semibold text-slate-800">
@@ -153,15 +221,15 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                 label={language === 'id' ? 'Tentang Jam Tenang' : 'About Quiet Hours'}
                 text={
                   language === 'id'
-                    ? 'Melindungi jam istirahat Anda. Penjadwalan otomatis dan pengisian tugas akan menghindari rentang jam ini agar waktu pemulihan tetap terjaga.'
+                    ? 'Melindungi jam istirahat Anda. Penjadwalan otomatis dan pembuatan tugas menghindari rentang jam ini agar waktu pemulihan tetap terjaga.'
                     : 'Protects your recovery window. Auto-scheduling and task creation avoid placing tasks inside this range.'
                 }
               />
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 mt-0.5">
               {language === 'id'
-                ? 'Rentang waktu istirahat yang dilindungi agar tidak ada tugas yang dijadwalkan.'
-                : 'Protected rest window where no tasks can be scheduled.'}
+                ? 'Rentang waktu istirahat yang dilindungi agar bebas dari penjadwalan tugas.'
+                : 'Protected rest window kept free of scheduled tasks.'}
             </p>
           </div>
 
@@ -182,8 +250,8 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
         </div>
 
         {/* Default Rest Break per Task */}
-        <div className="space-y-2 pt-2 border-t border-slate-100">
-          <div className="flex items-center justify-between">
+        <div className="space-y-2.5 pt-4 border-t border-slate-100">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5">
                 <label className="block text-xs font-semibold text-slate-800">
@@ -194,21 +262,22 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                   label={language === 'id' ? 'Tentang jeda istirahat bawaan' : 'About default rest break'}
                   text={
                     language === 'id'
-                      ? 'Durasi jeda bawaan yang otomatis disisipkan di antara tugas agar Anda tetap segar dan tidak cepat lelah.'
-                      : 'Default rest break added between tasks during scheduling so you stay refreshed and avoid fatigue.'
+                      ? 'Durasi jeda bawaan yang otomatis disisipkan di antara tugas agar Anda tetap segar tanpa membebani persentase kapasitas.'
+                      : 'Default rest buffer inserted between tasks so you stay refreshed without inflating your capacity percentage.'
                   }
                 />
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 mt-0.5">
                 {language === 'id'
-                  ? 'Jeda singkat di antara tugas untuk memulihkan energi dan mencegah kelelahan.'
-                  : 'Short break between tasks to recharge and prevent fatigue.'}
+                  ? 'Jeda singkat antar tugas untuk memulihkan fokus.'
+                  : 'Short buffer between tasks to recharge focus.'}
               </p>
             </div>
-            <span className="text-xs font-bold text-blue-700 tabular-nums">
+            <span className="text-xs font-bold text-[#0D9488] tabular-nums shrink-0">
               {restTimePerTask} {language === 'id' ? 'menit' : 'mins'}
             </span>
           </div>
+
           <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
             {[0, 5, 10, 15, 30, 45].map((mins) => (
               <button
@@ -221,7 +290,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                 }}
                 className={`shrink-0 min-w-[60px] px-3.5 py-2 rounded-xl border text-xs font-bold transition-all tabular-nums ${
                   !isCustomRest && restTimePerTask === mins
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
                     : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
@@ -238,38 +307,39 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
               }}
               className={`shrink-0 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all ${
                 isCustomRest
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                  ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
                   : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
               }`}
             >
               {language === 'id' ? 'Kustom' : 'Custom'}
             </button>
           </div>
+
           {isCustomRest && (
             <div className="flex items-center gap-2 pt-1 animate-fade-in">
               <input
                 type="number"
                 min="0"
-                max="180"
+                max="60"
                 autoFocus
                 value={customRestInput}
                 onChange={(e) => {
                   setCustomRestInput(e.target.value);
-                  const parsed = parseInt(e.target.value, 10);
-                  if (!isNaN(parsed) && parsed >= 0) {
-                    setRestTimePerTask(parsed);
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  if (!Number.isNaN(parsed) && parsed >= 0) {
+                    setRestTimePerTask(Math.min(60, parsed));
                   }
                 }}
-                placeholder={language === 'id' ? 'Masukkan jeda (menit)' : 'Enter break (minutes)'}
-                className="w-44 h-9 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                placeholder={language === 'id' ? 'Masukkan jeda (0 - 60)' : 'Enter break (0 - 60)'}
+                className="w-44 h-9 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB]"
               />
               <span className="text-xs text-slate-500 font-medium">{language === 'id' ? 'Menit' : 'Minutes'}</span>
             </div>
           )}
         </div>
 
-        {/* Daily Energy Rhythm Archetype */}
-        <div className="space-y-2 pt-2 border-t border-slate-100">
+        {/* Daily Energy Rhythm Archetype (Radio Cards) */}
+        <div className="space-y-2.5 pt-4 border-t border-slate-100">
           <div>
             <div className="flex items-center gap-1.5">
               <label className="block text-xs font-semibold text-slate-800">
@@ -285,39 +355,48 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                 }
               />
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 mt-0.5">
               {language === 'id'
-                ? 'Jam energi terbaik Anda untuk pekerjaan yang membutuhkan fokus.'
+                ? 'Jam energi terbaik Anda untuk pekerjaan yang membutuhkan fokus mendalam.'
                 : 'Your natural peak energy hours for focused work.'}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div
+            role="radiogroup"
+            aria-label={language === 'id' ? 'Ritme Energi Harian' : 'Daily Energy Rhythm'}
+            className="grid grid-cols-1 md:grid-cols-3 gap-3"
+          >
             {rhythmOptions.map((r) => {
               const isSelected = workingRhythm === r.id;
               return (
                 <button
                   key={r.id}
                   type="button"
+                  role="radio"
+                  aria-checked={isSelected}
                   onClick={() => onSelectRhythm(r.id)}
-                  className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                  className={`p-4 rounded-xl border text-left transition-all flex flex-col justify-between ${
                     isSelected
-                      ? 'bg-blue-50/80 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                      ? 'bg-blue-50/80 border-[#2563EB] ring-2 ring-blue-500/20 shadow-xs'
                       : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="text-xs font-bold text-slate-900">
                         {language === 'id' ? r.titleId : r.titleEn}
                       </span>
-                      {isSelected && (
-                        <span className="text-[10px] font-bold text-blue-700">
-                          {language === 'id' ? 'Dipilih' : 'Active'}
-                        </span>
-                      )}
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                          isSelected ? 'border-[#2563EB] bg-[#2563EB]' : 'border-slate-300 bg-white'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                      </span>
                     </div>
-                    <span className="inline-block text-[10px] font-bold text-blue-700 bg-blue-100/60 px-2 py-0.5 rounded-full mb-2">
+                    <span className="inline-block text-[10px] font-bold text-[#2563EB] bg-blue-100/70 px-2 py-0.5 rounded-full mb-2 tabular-nums">
                       {r.badge}
                     </span>
                     <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -330,8 +409,8 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
           </div>
         </div>
 
-        {/* Scheduling Style */}
-        <div className="space-y-2 pt-2 border-t border-slate-100">
+        {/* Scheduling Style (Radio Cards) */}
+        <div className="space-y-2.5 pt-4 border-t border-slate-100">
           <div>
             <div className="flex items-center gap-1.5">
               <label className="block text-xs font-semibold text-slate-800">
@@ -347,24 +426,30 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                 }
               />
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 mt-0.5">
               {language === 'id'
-                ? 'Pendekatan alokasi waktu kerja yang paling sesuai dengan preferensi Anda.'
-                : 'How you prefer to sequence and structure your working blocks.'}
+                ? 'Pendekatan urutan blok fokus yang paling sesuai dengan cara kerja Anda.'
+                : 'How you prefer to sequence and pace your focus blocks.'}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div
+            role="radiogroup"
+            aria-label={language === 'id' ? 'Gaya Penjadwalan' : 'Scheduling Style'}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          >
             {schedulingStyleOptions.map((s) => {
               const isSelected = schedulingStyle === s.id;
               return (
                 <button
                   key={s.id}
                   type="button"
+                  role="radio"
+                  aria-checked={isSelected}
                   onClick={() => setSchedulingStyle(s.id)}
-                  className={`p-3.5 rounded-xl border text-left transition-all flex items-start justify-between ${
+                  className={`p-4 rounded-xl border text-left transition-all flex items-start justify-between gap-3 ${
                     isSelected
-                      ? 'bg-blue-50/80 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                      ? 'bg-blue-50/80 border-[#2563EB] ring-2 ring-blue-500/20 shadow-xs'
                       : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
                   }`}
                 >
@@ -376,37 +461,112 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                       {language === 'id' ? s.descId : s.descEn}
                     </p>
                   </div>
-                  {isSelected && (
-                    <span className="text-[10px] font-bold text-blue-700 shrink-0 ml-2">
-                      {language === 'id' ? 'Dipilih' : 'Active'}
-                    </span>
-                  )}
+                  <span
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                      isSelected ? 'border-[#2563EB] bg-[#2563EB]' : 'border-slate-300 bg-white'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Week Start Day */}
-        <div className="space-y-2 pt-2 border-t border-slate-100">
+        {/* Adaptive Rescheduling Behavior (Radio Cards) */}
+        <div className="space-y-2.5 pt-4 border-t border-slate-100">
+          <div>
+            <div className="flex items-center gap-1.5">
+              <label className="block text-xs font-semibold text-slate-800">
+                {language === 'id' ? 'Perilaku Penjadwalan Ulang Adaptif' : 'Adaptive Rescheduling Behavior'}
+              </label>
+              <InfoTooltip
+                align="left"
+                label={language === 'id' ? 'Tentang penjadwalan ulang adaptif' : 'About adaptive rescheduling'}
+                text={
+                  language === 'id'
+                    ? 'Mengatur cara sistem merespons saat jadwal bergeser atau terjadi tumpang tindih waktu antar tugas.'
+                    : 'Controls how FoCient responds when your schedule shifts or tasks overlap on the timeline.'
+                }
+              />
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              {language === 'id'
+                ? 'Pilih apakah pergeseran jadwal selalu meminta konfirmasi atau menggeser tugas reguler otomatis.'
+                : 'Choose whether schedule shifts always ask for approval or automatically move non-Top 3 tasks.'}
+            </p>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label={language === 'id' ? 'Perilaku Penjadwalan Ulang Adaptif' : 'Adaptive Rescheduling Behavior'}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          >
+            {ADAPTIVE_RESCHEDULE_OPTIONS.map((opt) => {
+              const isSelected = adaptiveRescheduleMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => onSelectAdaptiveRescheduleMode(opt.id)}
+                  className={`p-4 rounded-xl border text-left transition-all flex items-start justify-between gap-3 ${
+                    isSelected
+                      ? 'bg-teal-50/70 border-[#0D9488] ring-2 ring-teal-500/20 shadow-xs'
+                      : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-bold text-slate-900 mb-1">
+                      {language === 'id' ? opt.titleId : opt.titleEn}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      {language === 'id' ? opt.descId : opt.descEn}
+                    </p>
+                  </div>
+                  <span
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                      isSelected ? 'border-[#0D9488] bg-[#0D9488]' : 'border-slate-300 bg-white'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Week Start Day (Radio Cards) */}
+        <div className="space-y-2.5 pt-4 border-t border-slate-100">
           <div>
             <label className="block text-xs font-semibold text-slate-800">
               {language === 'id' ? 'Hari Awal Pekan' : 'Week Start Day'}
             </label>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 mt-0.5">
               {language === 'id'
-                ? 'Tentukan hari pertama dalam sepekan untuk pemantauan kapasitas dan kalender.'
+                ? 'Tentukan hari pertama dalam siklus 7 hari untuk pemantauan kapasitas dan kalender.'
                 : 'Choose whether your 7-day schedule cycle begins on Monday or Sunday.'}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div
+            role="radiogroup"
+            aria-label={language === 'id' ? 'Hari Awal Pekan' : 'Week Start Day'}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          >
             <button
               type="button"
+              role="radio"
+              aria-checked={selectedWeekStart === 'monday'}
               onClick={() => onSelectWeekStart('monday')}
-              className={`p-3.5 rounded-xl border text-left transition-all flex items-start justify-between ${
+              className={`p-4 rounded-xl border text-left transition-all flex items-start justify-between gap-3 ${
                 selectedWeekStart === 'monday'
-                  ? 'bg-blue-50/80 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                  ? 'bg-blue-50/80 border-[#2563EB] ring-2 ring-blue-500/20 shadow-xs'
                   : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
               }`}
             >
@@ -418,19 +578,24 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                   {language === 'id' ? 'Pekan kerja standar' : 'Standard work week'}
                 </p>
               </div>
-              {selectedWeekStart === 'monday' && (
-                <span className="text-[10px] font-bold text-blue-700 shrink-0 ml-2">
-                  {language === 'id' ? 'Dipilih' : 'Active'}
-                </span>
-              )}
+              <span
+                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                  selectedWeekStart === 'monday' ? 'border-[#2563EB] bg-[#2563EB]' : 'border-slate-300 bg-white'
+                }`}
+                aria-hidden="true"
+              >
+                {selectedWeekStart === 'monday' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+              </span>
             </button>
 
             <button
               type="button"
+              role="radio"
+              aria-checked={selectedWeekStart === 'sunday'}
               onClick={() => onSelectWeekStart('sunday')}
-              className={`p-3.5 rounded-xl border text-left transition-all flex items-start justify-between ${
+              className={`p-4 rounded-xl border text-left transition-all flex items-start justify-between gap-3 ${
                 selectedWeekStart === 'sunday'
-                  ? 'bg-blue-50/80 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                  ? 'bg-blue-50/80 border-[#2563EB] ring-2 ring-blue-500/20 shadow-xs'
                   : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
               }`}
             >
@@ -442,11 +607,14 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                   {language === 'id' ? 'Pekan kalender tradisional' : 'Traditional calendar cycle'}
                 </p>
               </div>
-              {selectedWeekStart === 'sunday' && (
-                <span className="text-[10px] font-bold text-blue-700 shrink-0 ml-2">
-                  {language === 'id' ? 'Dipilih' : 'Active'}
-                </span>
-              )}
+              <span
+                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                  selectedWeekStart === 'sunday' ? 'border-[#2563EB] bg-[#2563EB]' : 'border-slate-300 bg-white'
+                }`}
+                aria-hidden="true"
+              >
+                {selectedWeekStart === 'sunday' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+              </span>
             </button>
           </div>
         </div>

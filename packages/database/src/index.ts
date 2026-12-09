@@ -164,6 +164,21 @@ export const SCHEMA_COLUMN_REQUIREMENTS: readonly SchemaColumnRequirement[] = [
     column: 'linkedOrder',
     ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedOrder" INTEGER`,
   },
+  {
+    table: 'users',
+    column: 'adaptiveRescheduleMode',
+    ddl: `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "adaptiveRescheduleMode" TEXT NOT NULL DEFAULT 'ask_confirmation'`,
+  },
+  {
+    table: 'categories',
+    column: 'focusType',
+    ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "focusType" TEXT NOT NULL DEFAULT 'Medium'`,
+  },
+  {
+    table: 'categories',
+    column: 'isDeepFocus',
+    ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "isDeepFocus" BOOLEAN NOT NULL DEFAULT false`,
+  },
 ] as const;
 
 export const SCHEMA_INDEX_STATEMENTS: readonly string[] = [

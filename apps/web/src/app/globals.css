@@ -657,6 +657,7 @@
 [data-theme="dark"] .bg-blue-50\/60,
 [data-theme="dark"] .bg-blue-50\/50,
 [data-theme="dark"] .bg-blue-50\/40,
+[data-theme="dark"] .bg-blue-50\/30,
 [data-theme="dark"] .bg-blue-50\/20 {
   background-color: rgba(37, 99, 235, 0.14) !important;
 }
@@ -683,7 +684,8 @@
 [data-theme="dark"] .text-blue-700,
 [data-theme="dark"] .text-blue-800,
 [data-theme="dark"] .text-blue-900,
-[data-theme="dark"] .text-blue-950 {
+[data-theme="dark"] .text-blue-950,
+[data-theme="dark"] .text-\[\#2563EB\] {
   color: #93B8F8 !important;
 }
 
@@ -722,6 +724,7 @@
 /* Teal / Rest Buffer */
 [data-theme="dark"] .bg-teal-50,
 [data-theme="dark"] .bg-teal-50\/70,
+[data-theme="dark"] .bg-teal-50\/60,
 [data-theme="dark"] .bg-teal-50\/50 {
   background-color: rgba(13, 148, 136, 0.14) !important;
 }
@@ -748,6 +751,7 @@
 
 /* Amber / Guilt-Free Adaptive Warning */
 [data-theme="dark"] .bg-amber-50,
+[data-theme="dark"] .bg-amber-50\/90,
 [data-theme="dark"] .bg-amber-50\/80,
 [data-theme="dark"] .bg-amber-50\/70,
 [data-theme="dark"] .bg-amber-50\/60 {

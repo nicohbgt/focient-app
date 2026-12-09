@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma, type NotificationPreference, type User } from '@focient/database';
+import { isValidTimezone, normalizeTimezone, type AdaptiveRescheduleMode } from '@focient/contracts';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -33,6 +34,8 @@ interface SettingsUserSource {
   quietHourEnd?: string | null;
   quietHourEnabled?: boolean | null;
   weekStartDay?: string | null;
+  timezone?: string | null;
+  adaptiveRescheduleMode?: string | null;
   isOnboardingCompleted?: boolean | null;
   notificationPreference?: NotificationPreference | null;
   categories?: unknown[];
@@ -107,6 +110,16 @@ export async function GET(request: Request) {
       typeof dbUser.notificationPreference?.quietHourEnabled === 'boolean'
         ? dbUser.notificationPreference.quietHourEnabled
         : (localUser?.quietHourEnabled ?? true);
+    const resolvedTimezone = normalizeTimezone(
+      dbUser.timezone || localUser?.timezone || sessionUserMeta.timezone,
+      'Asia/Jakarta'
+    );
+    const rawAdaptiveMode =
+      dbUser.adaptiveRescheduleMode ||
+      localUser?.adaptiveRescheduleMode ||
+      sessionUserMeta.adaptiveRescheduleMode;
+    const resolvedAdaptiveMode: AdaptiveRescheduleMode =
+      rawAdaptiveMode === 'auto_shift_non_top3' ? 'auto_shift_non_top3' : 'ask_confirmation';
 
     return NextResponse.json({
       success: true,
@@ -121,11 +134,13 @@ export async function GET(request: Request) {
         occupancy: dbUser.occupancy || dbUser.roleArchetype || 'General',
         workingRhythm: dbUser.workingRhythm || 'Steady Pacer',
         schedulingStyle: dbUser.schedulingStyle || 'Structured',
+        adaptiveRescheduleMode: resolvedAdaptiveMode,
+        timezone: resolvedTimezone,
         startWorkTime: start,
         endWorkTime: end,
         workHourStart: start,
         workHourEnd: end,
-        dailyCapacityMinutes: dbUser.dailyCapacityMinutes || 480,
+        dailyCapacityMinutes: Math.min(480, dbUser.dailyCapacityMinutes || 480),
         restTimePerTask: dbUser.restTimePerTask ?? 10,
         quietHourStart: quietStart,
         quietHourEnd: quietEnd,
@@ -207,7 +222,18 @@ export async function PUT(request: Request) {
     const rawCapacity = body?.dailyCapacityMinutes;
     const dailyCapacityMinutes =
       rawCapacity !== undefined && Number.isFinite(Number(rawCapacity))
-        ? Math.min(960, Math.max(60, Math.round(Number(rawCapacity))))
+        ? Math.min(480, Math.max(60, Math.round(Number(rawCapacity))))
+        : undefined;
+
+    const timezone =
+      typeof body?.timezone === 'string' && isValidTimezone(body.timezone.trim())
+        ? body.timezone.trim()
+        : undefined;
+
+    const adaptiveRescheduleMode: AdaptiveRescheduleMode | undefined =
+      body?.adaptiveRescheduleMode === 'ask_confirmation' ||
+      body?.adaptiveRescheduleMode === 'auto_shift_non_top3'
+        ? body.adaptiveRescheduleMode
         : undefined;
 
     const rawRest = body?.restTimePerTask;
@@ -261,6 +287,12 @@ export async function PUT(request: Request) {
       if (weekStartDay === 'sunday' || weekStartDay === 'monday') {
         localUser.weekStartDay = weekStartDay;
       }
+      if (timezone) {
+        localUser.timezone = timezone;
+      }
+      if (adaptiveRescheduleMode) {
+        localUser.adaptiveRescheduleMode = adaptiveRescheduleMode;
+      }
       if (safeQuietStart) {
         localUser.quietHourStart = safeQuietStart;
       }
@@ -293,6 +325,12 @@ export async function PUT(request: Request) {
         quietHourEnd: safeQuietEnd || sessionUserMeta.quietHourEnd || '07:00',
         quietHourEnabled: quietHourEnabled ?? sessionUserMeta.quietHourEnabled ?? true,
         weekStartDay: weekStartDay || sessionUserMeta.weekStartDay || 'monday',
+        timezone: timezone || normalizeTimezone(sessionUserMeta.timezone, 'Asia/Jakarta'),
+        adaptiveRescheduleMode:
+          adaptiveRescheduleMode ||
+          (sessionUserMeta.adaptiveRescheduleMode === 'auto_shift_non_top3'
+            ? 'auto_shift_non_top3'
+            : 'ask_confirmation'),
         isOnboardingCompleted: true,
         createdAt: new Date().toISOString(),
       };
@@ -316,6 +354,8 @@ export async function PUT(request: Request) {
       }),
       ...(restTimePerTask !== undefined && { restTimePerTask: Number(restTimePerTask) }),
       ...(weekStartDay && { weekStartDay }),
+      ...(timezone && { timezone }),
+      ...(adaptiveRescheduleMode && { adaptiveRescheduleMode }),
     };
 
     let updatedUser: User | null = await safePrismaQuery(
@@ -414,6 +454,16 @@ export async function PUT(request: Request) {
         occupancy: finalUser.occupancy || finalUser.roleArchetype,
         workingRhythm: finalUser.workingRhythm,
         schedulingStyle: finalUser.schedulingStyle,
+        adaptiveRescheduleMode:
+          finalUser.adaptiveRescheduleMode === 'auto_shift_non_top3' ||
+          adaptiveRescheduleMode === 'auto_shift_non_top3' ||
+          localUser?.adaptiveRescheduleMode === 'auto_shift_non_top3'
+            ? 'auto_shift_non_top3'
+            : 'ask_confirmation',
+        timezone: normalizeTimezone(
+          finalUser.timezone || timezone || localUser?.timezone || sessionUserMeta.timezone,
+          'Asia/Jakarta'
+        ),
         startWorkTime: finalUser.startWorkTime || finalUser.workHourStart,
         endWorkTime: finalUser.endWorkTime || finalUser.workHourEnd,
         workHourStart: finalUser.startWorkTime || finalUser.workHourStart,

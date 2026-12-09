@@ -7,6 +7,8 @@ export interface Top3RhythmContext {
   rhythm?: string | null;
   workHourStart?: string | null;
   workHourEnd?: string | null;
+  /** Lowercased category names explicitly marked as Deep Focus in Workspace Settings. */
+  deepFocusCategoryNames?: ReadonlySet<string>;
 }
 
 export const DEEP_FOCUS_KEYWORDS = [
@@ -58,12 +60,18 @@ export interface Top3CandidateTask {
  * per FoCient Algoritma 4 (Resolusi Top 3 Priorities).
  */
 export function isDeepFocusTask(
-  task: Pick<Top3CandidateTask, 'categoryName' | 'focusType'>
+  task: Pick<Top3CandidateTask, 'categoryName' | 'focusType'>,
+  deepFocusCategoryNames?: ReadonlySet<string>
 ): boolean {
+  const cat = (task.categoryName || '').trim().toLowerCase();
+  if (cat && deepFocusCategoryNames) {
+    if (deepFocusCategoryNames.has(cat)) {
+      return true;
+    }
+  }
   if (task.focusType === 'High' || task.focusType === 'Deep Focus') {
     return true;
   }
-  const cat = (task.categoryName || '').trim().toLowerCase();
   if (!cat) return false;
   return DEEP_FOCUS_KEYWORDS.some((kw) => cat === kw || cat.includes(kw));
 }
@@ -88,14 +96,18 @@ function getEnergyWeight(level: Top3CandidateTask['energyLevel']): number {
  * 4. Largest Duration (High Cognitive Effort)
  * 5. Chronological Start Time (earliest first) -> Title tie-breaker
  */
-export function compareTop3Precedence<T extends Top3CandidateTask>(a: T, b: T): number {
+export function compareTop3Precedence<T extends Top3CandidateTask>(
+  a: T,
+  b: T,
+  deepFocusCategoryNames?: ReadonlySet<string>
+): number {
   // Precedence 1: Explicit priority pin
   const prioDiff = getPriorityWeight(b.priority) - getPriorityWeight(a.priority);
   if (prioDiff !== 0) return prioDiff;
 
   // Precedence 2: Deep Focus / High Cognitive Load category or focus intensity
-  const aDeep = isDeepFocusTask(a) ? 1 : 0;
-  const bDeep = isDeepFocusTask(b) ? 1 : 0;
+  const aDeep = isDeepFocusTask(a, deepFocusCategoryNames) ? 1 : 0;
+  const bDeep = isDeepFocusTask(b, deepFocusCategoryNames) ? 1 : 0;
   if (aDeep !== bDeep) return bDeep - aDeep;
 
   // Precedence 2.5: Energy Level (High > Medium > Low)
@@ -125,8 +137,11 @@ export function resolveTop3Tasks<T extends Top3CandidateTask>(
   rhythmContext?: Top3RhythmContext
 ): T[] {
   const active = tasks.filter((t) => !t.isBacklog && t.status !== 'completed');
+  const deepCats = rhythmContext?.deepFocusCategoryNames;
   if (!rhythmContext?.rhythm) {
-    return [...active].sort(compareTop3Precedence).slice(0, MAX_TOP_3_TASKS);
+    return [...active]
+      .sort((a, b) => compareTop3Precedence(a, b, deepCats))
+      .slice(0, MAX_TOP_3_TASKS);
   }
 
   const profile = getEnergyRhythmProfile(
@@ -141,8 +156,8 @@ export function resolveTop3Tasks<T extends Top3CandidateTask>(
       const prioDiff = getPriorityWeight(b.priority) - getPriorityWeight(a.priority);
       if (prioDiff !== 0) return prioDiff;
 
-      const aDeep = isDeepFocusTask(a) ? 1 : 0;
-      const bDeep = isDeepFocusTask(b) ? 1 : 0;
+      const aDeep = isDeepFocusTask(a, deepCats) ? 1 : 0;
+      const bDeep = isDeepFocusTask(b, deepCats) ? 1 : 0;
       if (aDeep !== bDeep) return bDeep - aDeep;
 
       const energyDiff = getEnergyWeight(b.energyLevel) - getEnergyWeight(a.energyLevel);
@@ -154,7 +169,7 @@ export function resolveTop3Tasks<T extends Top3CandidateTask>(
       const bInPeak = bMin !== null && bMin >= profile.peakStartMin - 15 && bMin <= profile.peakEndMin ? 1 : 0;
       if (aInPeak !== bInPeak) return bInPeak - aInPeak;
 
-      return compareTop3Precedence(a, b);
+      return compareTop3Precedence(a, b, deepCats);
     })
     .slice(0, MAX_TOP_3_TASKS);
 }
@@ -176,7 +191,8 @@ export function selectTop3TaskIds<T extends Top3CandidateTask>(
  */
 export function enforceTop3QuotaForDate<T extends Top3CandidateTask>(
   allTasks: T[],
-  targetDateStr?: string | null
+  targetDateStr?: string | null,
+  deepFocusCategoryNames?: ReadonlySet<string>
 ): T[] {
   if (!targetDateStr) return allTasks;
   const targetISO = normalizeToISODate(targetDateStr);
@@ -198,7 +214,10 @@ export function enforceTop3QuotaForDate<T extends Top3CandidateTask>(
   }
 
   const allowedTop3Ids = new Set(
-    [...activeTop3].sort(compareTop3Precedence).slice(0, MAX_TOP_3_TASKS).map((t) => t.id)
+    [...activeTop3]
+      .sort((a, b) => compareTop3Precedence(a, b, deepFocusCategoryNames))
+      .slice(0, MAX_TOP_3_TASKS)
+      .map((t) => t.id)
   );
 
   return allTasks.map((t) => {

@@ -1,18 +1,24 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { normalizeTimezone } from '@focient/contracts';
 import {
   useFocient,
+  AdaptiveRescheduleMode,
   FocusType,
   CategoryScheduleWindow,
   WorkspaceCategory,
+  kOccupancyCategoryTemplates,
+  kOccupancyCategoryTemplatesId,
+  resolveCategoryFocusType,
+  resolveCategoryIsDeepFocus,
   resolveCategoryScheduleWindow,
 } from '../../state/focient-store.js';
 import { calculateCapacityMinutes, WeekStartDay } from '../../lib/date-utils.js';
 import { supabase } from '../../lib/supabase.js';
 import { authClient } from '../../lib/auth-client.js';
-import { GoogleAccountCard } from './sections/GoogleAccountCard.js';
-import { RhythmCapacitySection } from './sections/RhythmCapacitySection.js';
+import { ProfileRoleSection } from './sections/ProfileRoleSection.js';
+import { RhythmCapacitySection, MAX_ANTI_BURNOUT_MINUTES } from './sections/RhythmCapacitySection.js';
 import { CategoriesSection } from './sections/CategoriesSection.js';
 import { NotificationsSection } from './sections/NotificationsSection.js';
 import { AppearanceSection } from './sections/AppearanceSection.js';
@@ -22,30 +28,24 @@ import { ContextPreservationDialog } from '../../components/organism/ContextPres
 export const SettingsScreen: React.FC = () => {
   const {
     user,
+    tasks,
     language,
     setLanguage,
     categories,
     setCategories,
-    dbSyncStatus,
-    refreshTasksFromDb,
     logout,
+    deleteAccount,
     showToast,
     updateSettings,
-    loadSettingsFromDb,
     notificationPrefs,
-    pwaPermission,
-    requestPwaPermission,
-    triggerWebPushTest,
     selectedRhythm,
-    setSelectedRhythm,
     selectedStyle,
     restMinutesPerTask,
     quietHourStart,
     quietHourEnd,
-    quietHourEnabled,
-    setQuietHours,
     weekStartDay,
-    setWeekStartDay,
+    userTimezone,
+    adaptiveRescheduleMode,
     setDraftContext,
     themeMode,
     setThemeMode,
@@ -58,12 +58,15 @@ export const SettingsScreen: React.FC = () => {
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('profile');
   const [pendingSection, setPendingSection] = useState<SettingsSectionId | null>(null);
 
-  // Display Preferences & Language (staged for confirmation)
+  // Display Preferences, Language & Timezone (staged for confirmation)
   const [selectedThemeMode, setSelectedThemeMode] = useState<'light' | 'dark' | 'system'>(() => themeMode || 'light');
   const [selectedThemePreset, setSelectedThemePreset] = useState<string>(() => themePreset || 'calm-default');
   const [selectedLanguage, setSelectedLanguage] = useState<'id' | 'en'>(() => language || 'id');
+  const [selectedTimezone, setSelectedTimezone] = useState<string>(() =>
+    normalizeTimezone(user?.timezone || userTimezone, 'Asia/Jakarta')
+  );
 
-  // Categories staged draft (requires Save Changes / Discard confirmation just like all other sections)
+  // Categories list (persisted immediately on instant category actions while maintaining snapshot parity)
   const [draftCategories, setDraftCategories] = useState<WorkspaceCategory[]>(() => categories.map((c) => ({ ...c })));
   const savedCategoriesRef = React.useRef<WorkspaceCategory[]>(categories.map((c) => ({ ...c })));
 
@@ -71,31 +74,41 @@ export const SettingsScreen: React.FC = () => {
   const [name, setName] = useState(user?.name || '');
   const [email] = useState(user?.email || '');
   const [roleArchetype, setRoleArchetype] = useState(user?.roleArchetype || user?.occupancy || 'General');
-  const [startWorkTime, setStartWorkTime] = useState(user?.workHourStart || '');
-  const [endWorkTime, setEndWorkTime] = useState(user?.workHourEnd || '');
-  const [dailyCapacityMinutes, setDailyCapacityMinutes] = useState(user?.dailyCapacityMinutes || 480);
-  const [restTimePerTask, setRestTimePerTask] = useState<number>(() => user?.restTimePerTask || restMinutesPerTask || 10);
+  const [startWorkTime, setStartWorkTime] = useState(user?.workHourStart || '09:00');
+  const [endWorkTime, setEndWorkTime] = useState(user?.workHourEnd || '17:00');
+  const [restTimePerTask, setRestTimePerTask] = useState<number>(() => user?.restTimePerTask ?? restMinutesPerTask ?? 10);
   const [isCustomRest, setIsCustomRest] = useState(false);
   const [customRestInput, setCustomRestInput] = useState('');
   const [workingRhythm, setWorkingRhythm] = useState<string>(() => user?.workingRhythm || selectedRhythm || 'Steady Pacer');
   const [schedulingStyle, setSchedulingStyle] = useState<string>(() => user?.schedulingStyle || selectedStyle || 'Structured');
-  const [selectedWeekStart, setSelectedWeekStart] = useState<WeekStartDay>(() => (user?.weekStartDay || weekStartDay || 'monday') as WeekStartDay);
+  const [selectedAdaptiveMode, setSelectedAdaptiveMode] = useState<AdaptiveRescheduleMode>(() =>
+    user?.adaptiveRescheduleMode === 'auto_shift_non_top3' || adaptiveRescheduleMode === 'auto_shift_non_top3'
+      ? 'auto_shift_non_top3'
+      : 'ask_confirmation'
+  );
+  const [selectedWeekStart, setSelectedWeekStart] = useState<WeekStartDay>(
+    () => (user?.weekStartDay || weekStartDay || 'monday') as WeekStartDay
+  );
 
   // Notification Preferences
   const [focusReminders, setFocusReminders] = useState(notificationPrefs?.focusReminders ?? true);
   const [capacityAlerts, setCapacityAlerts] = useState(notificationPrefs?.capacityAlerts ?? true);
   const [rippleSuggestions, setRippleSuggestions] = useState(notificationPrefs?.rippleSuggestions ?? true);
   const [dailySummary, setDailySummary] = useState(notificationPrefs?.dailySummary ?? true);
-  const [quietHoursStart, setQuietHoursStart] = useState(user?.quietHourStart || quietHourStart || notificationPrefs?.quietHoursStart || '22:00');
-  const [quietHoursEnd, setQuietHoursEnd] = useState(user?.quietHourEnd || quietHourEnd || notificationPrefs?.quietHoursEnd || '07:00');
+  const [quietHoursStart, setQuietHoursStart] = useState(
+    user?.quietHourStart || quietHourStart || notificationPrefs?.quietHoursStart || '22:00'
+  );
+  const [quietHoursEnd, setQuietHoursEnd] = useState(
+    user?.quietHourEnd || quietHourEnd || notificationPrefs?.quietHoursEnd || '07:00'
+  );
 
-  // New Category Form
+  // New Category Form (Instant Creation)
   const [newCatName, setNewCatName] = useState('');
   const [newCatColor, setNewCatColor] = useState('#2563EB');
   const [newCatFocusType, setNewCatFocusType] = useState<FocusType>('Medium');
+  const [newCatIsDeepFocus, setNewCatIsDeepFocus] = useState<boolean>(false);
   const [newCatScheduleWindow, setNewCatScheduleWindow] = useState<CategoryScheduleWindow>('active_hours');
   const [isAddingCat, setIsAddingCat] = useState(false);
-  const [isPushTesting, setIsPushTesting] = useState(false);
   const [isSyncingGoogle, setIsSyncingGoogle] = useState(false);
 
   // Check URL parameters for successful Google OAuth link
@@ -118,9 +131,10 @@ export const SettingsScreen: React.FC = () => {
   const handleSyncGoogle = async () => {
     setIsSyncingGoogle(true);
     try {
-      const redirectUri = typeof window !== 'undefined'
-        ? `${window.location.origin}/auth/callback?target=/settings`
-        : '/auth/callback?target=/settings';
+      const redirectUri =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?target=/settings`
+          : '/auth/callback?target=/settings';
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -138,7 +152,7 @@ export const SettingsScreen: React.FC = () => {
         window.location.href = data.url;
         return;
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to link Google account:', err);
       showToast(
         language === 'id'
@@ -150,10 +164,9 @@ export const SettingsScreen: React.FC = () => {
     }
   };
 
-  // Explicit Save & Unsaved Changes State (User has full control over saving)
+  // Explicit Save & Unsaved Changes State (User has full control over saving form settings)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const isLoadedRef = React.useRef(false);
   const initialUserIdRef = React.useRef<string | null>(null);
 
@@ -163,7 +176,8 @@ export const SettingsScreen: React.FC = () => {
         id: c.id,
         name: c.name,
         colorHex: c.colorHex,
-        focusType: c.focusType || 'Medium',
+        focusType: resolveCategoryFocusType(c),
+        isDeepFocus: resolveCategoryIsDeepFocus(c),
         scheduleWindow: resolveCategoryScheduleWindow(c),
         isDefault: Boolean(c.isDefault),
       })),
@@ -179,7 +193,9 @@ export const SettingsScreen: React.FC = () => {
     restTimePerTask,
     workingRhythm,
     schedulingStyle,
+    selectedAdaptiveMode,
     selectedWeekStart,
+    selectedTimezone,
     quietHoursStart,
     quietHoursEnd,
     focusReminders,
@@ -203,7 +219,9 @@ export const SettingsScreen: React.FC = () => {
       restTimePerTask,
       workingRhythm,
       schedulingStyle,
+      selectedAdaptiveMode,
       selectedWeekStart,
+      selectedTimezone,
       quietHoursStart,
       quietHoursEnd,
       focusReminders,
@@ -223,7 +241,9 @@ export const SettingsScreen: React.FC = () => {
     restTimePerTask,
     workingRhythm,
     schedulingStyle,
+    selectedAdaptiveMode,
     selectedWeekStart,
+    selectedTimezone,
     quietHoursStart,
     quietHoursEnd,
     focusReminders,
@@ -246,7 +266,9 @@ export const SettingsScreen: React.FC = () => {
     restTimePerTask,
     workingRhythm,
     schedulingStyle,
+    selectedAdaptiveMode,
     selectedWeekStart,
+    selectedTimezone,
     quietHoursStart,
     quietHoursEnd,
     focusReminders,
@@ -258,6 +280,35 @@ export const SettingsScreen: React.FC = () => {
     selectedLanguage,
     draftCategories,
   };
+
+  // Helper to commit an instant category list mutation to store, cached user, and saved snapshot
+  const commitInstantCategoriesSync = useCallback(
+    (nextCats: WorkspaceCategory[]) => {
+      const cloned = nextCats.map((c) => ({ ...c }));
+      setDraftCategories(cloned);
+      setCategories(cloned);
+      savedCategoriesRef.current = cloned;
+
+      const cachedUser = authClient.getUser();
+      if (cachedUser) {
+        authClient.updateStoredUser({
+          ...cachedUser,
+          categories: cloned,
+        } as typeof cachedUser);
+      }
+
+      if (lastSavedSnapshotRef.current) {
+        try {
+          const parsed = JSON.parse(lastSavedSnapshotRef.current);
+          parsed.categories = normalizeCategoriesForSnapshot(cloned);
+          lastSavedSnapshotRef.current = JSON.stringify(parsed);
+        } catch (err) {
+          console.warn('[SettingsScreen] Snapshot category sync skipped:', err);
+        }
+      }
+    },
+    [setCategories, normalizeCategoriesForSnapshot]
+  );
 
   // Keep draftCategories hydrated if store categories load asynchronously while form is still clean
   useEffect(() => {
@@ -285,13 +336,20 @@ export const SettingsScreen: React.FC = () => {
       const loadedRole = user.roleArchetype || user.occupancy || 'General';
       const loadedStart = user.workHourStart || '09:00';
       const loadedEnd = user.workHourEnd || '17:00';
-      const loadedCapacity = user.dailyCapacityMinutes || 480;
       const loadedRest = user.restTimePerTask !== undefined ? user.restTimePerTask : (restMinutesPerTask ?? 10);
       const loadedRhythm = user.workingRhythm || selectedRhythm || 'Steady Pacer';
       const loadedStyle = user.schedulingStyle || selectedStyle || 'Structured';
+      const loadedAdaptiveMode: AdaptiveRescheduleMode =
+        user.adaptiveRescheduleMode === 'auto_shift_non_top3' || adaptiveRescheduleMode === 'auto_shift_non_top3'
+          ? 'auto_shift_non_top3'
+          : 'ask_confirmation';
+      const loadedTimezone = normalizeTimezone(user.timezone || userTimezone, 'Asia/Jakarta');
       const loadedQuietStart = user.quietHourStart || quietHourStart || notificationPrefs?.quietHoursStart || '22:00';
       const loadedQuietEnd = user.quietHourEnd || quietHourEnd || notificationPrefs?.quietHoursEnd || '07:00';
-      const loadedWeekStart = (user.weekStartDay === 'sunday' || user.weekStartDay === 'monday') ? user.weekStartDay : (weekStartDay || 'monday');
+      const loadedWeekStart =
+        user.weekStartDay === 'sunday' || user.weekStartDay === 'monday'
+          ? user.weekStartDay
+          : (weekStartDay || 'monday');
       const loadedFocusRem = notificationPrefs?.focusReminders ?? true;
       const loadedCapAlerts = notificationPrefs?.capacityAlerts ?? true;
       const loadedRipple = notificationPrefs?.rippleSuggestions ?? true;
@@ -305,10 +363,11 @@ export const SettingsScreen: React.FC = () => {
       setRoleArchetype(loadedRole);
       setStartWorkTime(loadedStart);
       setEndWorkTime(loadedEnd);
-      setDailyCapacityMinutes(loadedCapacity);
       setRestTimePerTask(loadedRest);
       setWorkingRhythm(loadedRhythm);
       setSchedulingStyle(loadedStyle);
+      setSelectedAdaptiveMode(loadedAdaptiveMode);
+      setSelectedTimezone(loadedTimezone);
       setQuietHoursStart(loadedQuietStart);
       setQuietHoursEnd(loadedQuietEnd);
       setSelectedWeekStart(loadedWeekStart);
@@ -331,7 +390,9 @@ export const SettingsScreen: React.FC = () => {
         restTimePerTask: loadedRest,
         workingRhythm: loadedRhythm,
         schedulingStyle: loadedStyle,
+        selectedAdaptiveMode: loadedAdaptiveMode,
         selectedWeekStart: loadedWeekStart,
+        selectedTimezone: loadedTimezone,
         quietHoursStart: loadedQuietStart,
         quietHoursEnd: loadedQuietEnd,
         focusReminders: loadedFocusRem,
@@ -351,171 +412,203 @@ export const SettingsScreen: React.FC = () => {
   // Explicit User-Controlled Save Controller (Zero automatic background writes)
   const isSavingRef = React.useRef(false);
 
-  const executeSave = useCallback(async (showFeedbackToast = true): Promise<boolean> => {
-    if (!isLoadedRef.current) return false;
-    if (isSavingRef.current) return false;
+  const executeSave = useCallback(
+    async (showFeedbackToast = true): Promise<boolean> => {
+      if (!isLoadedRef.current) return false;
+      if (isSavingRef.current) return false;
 
-    isSavingRef.current = true;
-    setSaveStatus('saving');
+      isSavingRef.current = true;
+      setSaveStatus('saving');
 
-    const snap = settingsStateRef.current;
-    try {
-      // 1. Persist staged category additions, mode updates, and deletions BEFORE updateSettings
-      //    so any subsequent GET /api/settings immediately reads the updated scheduleWindow from PostgreSQL
-      const prevCats = savedCategoriesRef.current;
-      const nextCats = snap.draftCategories;
-      const prevById = new Map(prevCats.map((c) => [c.id, c]));
-      const nextById = new Map(nextCats.map((c) => [c.id, c]));
-      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+      const snap = settingsStateRef.current;
+      try {
+        // 1. Sync any unpersisted category diffs if present
+        const prevCats = savedCategoriesRef.current;
+        const nextCats = snap.draftCategories;
+        const prevById = new Map(prevCats.map((c) => [c.id, c]));
+        const nextById = new Map(nextCats.map((c) => [c.id, c]));
+        const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
 
-      if (!isGuest) {
-        const token = authClient.getToken();
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        };
+        if (!isGuest) {
+          const token = authClient.getToken();
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          };
 
-        // 1a. Deleted categories
-        for (const oldCat of prevCats) {
-          if (!nextById.has(oldCat.id)) {
-            await fetch(`/api/categories?id=${encodeURIComponent(oldCat.id)}`, {
-              method: 'DELETE',
-              credentials: 'include',
-              headers: token ? { Authorization: `Bearer ${token}` } : {},
-            }).catch((err) => console.warn('[SettingsScreen] Category delete sync warning:', err));
+          for (const oldCat of prevCats) {
+            if (!nextById.has(oldCat.id)) {
+              await fetch(`/api/categories?id=${encodeURIComponent(oldCat.id)}`, {
+                method: 'DELETE',
+                credentials: 'include',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+              }).catch((err) => console.warn('[SettingsScreen] Category delete sync warning:', err));
+            }
+          }
+
+          for (const nextCat of nextCats) {
+            const prevCat = prevById.get(nextCat.id);
+            if (!prevCat) {
+              await fetch('/api/categories', {
+                method: 'POST',
+                credentials: 'include',
+                headers,
+                body: JSON.stringify({
+                  id: nextCat.id,
+                  name: nextCat.name,
+                  colorToken: nextCat.colorHex,
+                  colorHex: nextCat.colorHex,
+                  focusType: resolveCategoryFocusType(nextCat),
+                  isDeepFocus: resolveCategoryIsDeepFocus(nextCat),
+                  scheduleWindow: resolveCategoryScheduleWindow(nextCat),
+                }),
+              }).catch((err) => console.warn('[SettingsScreen] Category create sync warning:', err));
+            } else if (
+              prevCat.name !== nextCat.name ||
+              prevCat.colorHex !== nextCat.colorHex ||
+              resolveCategoryFocusType(prevCat) !== resolveCategoryFocusType(nextCat) ||
+              resolveCategoryIsDeepFocus(prevCat) !== resolveCategoryIsDeepFocus(nextCat) ||
+              resolveCategoryScheduleWindow(prevCat) !== resolveCategoryScheduleWindow(nextCat)
+            ) {
+              await fetch('/api/categories', {
+                method: 'PATCH',
+                credentials: 'include',
+                headers,
+                body: JSON.stringify({
+                  id: nextCat.id,
+                  previousName: prevCat.name,
+                  name: nextCat.name,
+                  colorHex: nextCat.colorHex,
+                  focusType: resolveCategoryFocusType(nextCat),
+                  isDeepFocus: resolveCategoryIsDeepFocus(nextCat),
+                  isDefault: Boolean(nextCat.isDefault),
+                  scheduleWindow: resolveCategoryScheduleWindow(nextCat),
+                }),
+              }).catch((err) => console.warn('[SettingsScreen] Category patch sync warning:', err));
+            }
           }
         }
 
-        // 1b. Added or updated categories
-        for (const nextCat of nextCats) {
-          const prevCat = prevById.get(nextCat.id);
-          if (!prevCat) {
-            await fetch('/api/categories', {
-              method: 'POST',
-              credentials: 'include',
-              headers,
-              body: JSON.stringify({
-                id: nextCat.id,
-                name: nextCat.name,
-                colorToken: nextCat.colorHex,
-                colorHex: nextCat.colorHex,
-                focusType: nextCat.focusType || 'Medium',
-                scheduleWindow: resolveCategoryScheduleWindow(nextCat),
-              }),
-            }).catch((err) => console.warn('[SettingsScreen] Category create sync warning:', err));
-          } else if (
-            resolveCategoryScheduleWindow(prevCat) !== resolveCategoryScheduleWindow(nextCat)
-          ) {
-            await fetch('/api/categories', {
-              method: 'PATCH',
-              credentials: 'include',
-              headers,
-              body: JSON.stringify({
-                id: nextCat.id,
-                name: nextCat.name,
-                colorHex: nextCat.colorHex,
-                isDefault: Boolean(nextCat.isDefault),
-                scheduleWindow: resolveCategoryScheduleWindow(nextCat),
-              }),
-            }).catch((err) => console.warn('[SettingsScreen] Category patch sync warning:', err));
+        const clonedNextCats = nextCats.map((c) => ({ ...c }));
+        setCategories(clonedNextCats);
+        savedCategoriesRef.current = clonedNextCats;
+
+        // 2. Enforce Anti-Burnout 480-minute cap on calculated daily work capacity
+        const rawCapacity = calculateCapacityMinutes(snap.startWorkTime, snap.endWorkTime);
+        const cappedCapacity = Math.min(MAX_ANTI_BURNOUT_MINUTES, Math.max(60, rawCapacity));
+
+        // 3. Persist profile, rhythm, adaptive rescheduling mode, timezone, work/quiet hours, rest break, and notification preferences
+        const saved = await updateSettings(
+          {
+            name: snap.name,
+            roleArchetype: snap.roleArchetype,
+            occupancy: snap.roleArchetype,
+            workingRhythm: snap.workingRhythm,
+            schedulingStyle: snap.schedulingStyle,
+            adaptiveRescheduleMode: snap.selectedAdaptiveMode,
+            timezone: snap.selectedTimezone,
+            startWorkTime: snap.startWorkTime,
+            endWorkTime: snap.endWorkTime,
+            dailyCapacityMinutes: cappedCapacity,
+            restTimePerTask: snap.restTimePerTask,
+            weekStartDay: snap.selectedWeekStart,
+            quietHourStart: snap.quietHoursStart,
+            quietHourEnd: snap.quietHoursEnd,
+            preferences: {
+              focusReminders: snap.focusReminders,
+              capacityAlerts: snap.capacityAlerts,
+              rippleSuggestions: snap.rippleSuggestions,
+              dailySummary: snap.dailySummary,
+              quietHoursStart: snap.quietHoursStart,
+              quietHoursEnd: snap.quietHoursEnd,
+            },
+          },
+          { silent: true }
+        );
+
+        if (!saved) {
+          setSaveStatus('error');
+          if (showFeedbackToast) {
+            showToast(
+              snap.selectedLanguage === 'id'
+                ? 'Perubahan belum tersimpan. Silakan coba simpan lagi.'
+                : 'Changes could not be saved yet. Please try again.',
+              'warning'
+            );
           }
+          return false;
         }
-      }
 
-      const clonedNextCats = nextCats.map((c) => ({ ...c }));
-      setCategories(clonedNextCats);
-      savedCategoriesRef.current = clonedNextCats;
+        const cachedUser = authClient.getUser();
+        if (cachedUser) {
+          authClient.updateStoredUser({
+            ...cachedUser,
+            categories: clonedNextCats,
+            timezone: snap.selectedTimezone,
+            adaptiveRescheduleMode: snap.selectedAdaptiveMode,
+          } as typeof cachedUser);
+        }
 
-      // 2. Persist profile, rhythm, work/quiet hours, rest break, and notification preferences
-      const saved = await updateSettings(
-        {
+        setThemeMode(snap.selectedThemeMode);
+        setThemePreset(snap.selectedThemePreset);
+        setLanguage(snap.selectedLanguage);
+
+        lastSavedSnapshotRef.current = JSON.stringify({
           name: snap.name,
           roleArchetype: snap.roleArchetype,
-          occupancy: snap.roleArchetype,
-          workingRhythm: snap.workingRhythm,
-          schedulingStyle: snap.schedulingStyle,
           startWorkTime: snap.startWorkTime,
           endWorkTime: snap.endWorkTime,
-          dailyCapacityMinutes: calculateCapacityMinutes(snap.startWorkTime, snap.endWorkTime),
           restTimePerTask: snap.restTimePerTask,
-          weekStartDay: snap.selectedWeekStart,
-          quietHourStart: snap.quietHoursStart,
-          quietHourEnd: snap.quietHoursEnd,
-          preferences: {
-            focusReminders: snap.focusReminders,
-            capacityAlerts: snap.capacityAlerts,
-            rippleSuggestions: snap.rippleSuggestions,
-            dailySummary: snap.dailySummary,
-            quietHoursStart: snap.quietHoursStart,
-            quietHoursEnd: snap.quietHoursEnd,
-          },
-        },
-        { silent: !showFeedbackToast }
-      );
+          workingRhythm: snap.workingRhythm,
+          schedulingStyle: snap.schedulingStyle,
+          selectedAdaptiveMode: snap.selectedAdaptiveMode,
+          selectedWeekStart: snap.selectedWeekStart,
+          selectedTimezone: snap.selectedTimezone,
+          quietHoursStart: snap.quietHoursStart,
+          quietHoursEnd: snap.quietHoursEnd,
+          focusReminders: snap.focusReminders,
+          capacityAlerts: snap.capacityAlerts,
+          rippleSuggestions: snap.rippleSuggestions,
+          dailySummary: snap.dailySummary,
+          selectedThemeMode: snap.selectedThemeMode,
+          selectedThemePreset: snap.selectedThemePreset,
+          selectedLanguage: snap.selectedLanguage,
+          categories: normalizeCategoriesForSnapshot(nextCats),
+        });
 
-      if (!saved) {
+        setHasUnsavedChanges(false);
+        setSaveStatus('saved');
+        if (showFeedbackToast) {
+          showToast(
+            snap.selectedLanguage === 'id'
+              ? 'Perubahan pengaturan berhasil disimpan dengan tenang.'
+              : 'Workspace settings saved calmly.',
+            'success'
+          );
+        }
+        setTimeout(() => {
+          setSaveStatus((curr) => (curr === 'saved' ? 'idle' : curr));
+        }, 2500);
+        return true;
+      } catch {
         setSaveStatus('error');
         return false;
+      } finally {
+        isSavingRef.current = false;
       }
-
-      // Sync cached user categories so full-page reload immediately sees updated scheduleWindow
-      const cachedUser = authClient.getUser();
-      if (cachedUser) {
-        authClient.updateStoredUser({
-          ...cachedUser,
-          categories: clonedNextCats,
-        } as typeof cachedUser);
-      }
-
-      // Persist selected color mode, theme preset, and interface language
-      setThemeMode(snap.selectedThemeMode);
-      setThemePreset(snap.selectedThemePreset);
-      setLanguage(snap.selectedLanguage);
-
-      // Sync saved snapshot cleanly on success
-      lastSavedSnapshotRef.current = JSON.stringify({
-        name: snap.name,
-        roleArchetype: snap.roleArchetype,
-        startWorkTime: snap.startWorkTime,
-        endWorkTime: snap.endWorkTime,
-        restTimePerTask: snap.restTimePerTask,
-        workingRhythm: snap.workingRhythm,
-        schedulingStyle: snap.schedulingStyle,
-        selectedWeekStart: snap.selectedWeekStart,
-        quietHoursStart: snap.quietHoursStart,
-        quietHoursEnd: snap.quietHoursEnd,
-        focusReminders: snap.focusReminders,
-        capacityAlerts: snap.capacityAlerts,
-        rippleSuggestions: snap.rippleSuggestions,
-        dailySummary: snap.dailySummary,
-        selectedThemeMode: snap.selectedThemeMode,
-        selectedThemePreset: snap.selectedThemePreset,
-        selectedLanguage: snap.selectedLanguage,
-        categories: normalizeCategoriesForSnapshot(nextCats),
-      });
-
-      setHasUnsavedChanges(false);
-      setSaveStatus('saved');
-      setTimeout(() => {
-        setSaveStatus((curr) => (curr === 'saved' ? 'idle' : curr));
-      }, 2000);
-      return true;
-    } catch {
-      setSaveStatus('error');
-      return false;
-    } finally {
-      isSavingRef.current = false;
-    }
-  }, [
-    updateSettings,
-    setCategories,
-    setThemeMode,
-    setThemePreset,
-    setLanguage,
-    normalizeCategoriesForSnapshot,
-    user?.id,
-    user?.provider,
-  ]);
+    },
+    [
+      updateSettings,
+      setCategories,
+      setThemeMode,
+      setThemePreset,
+      setLanguage,
+      showToast,
+      normalizeCategoriesForSnapshot,
+      user?.id,
+      user?.provider,
+    ]
+  );
 
   const handleDiscardChanges = useCallback(() => {
     if (!lastSavedSnapshotRef.current) return;
@@ -528,7 +621,11 @@ export const SettingsScreen: React.FC = () => {
       setRestTimePerTask(prev.restTimePerTask ?? 10);
       setWorkingRhythm(prev.workingRhythm ?? 'Steady Pacer');
       setSchedulingStyle(prev.schedulingStyle ?? 'Structured');
+      setSelectedAdaptiveMode(
+        prev.selectedAdaptiveMode === 'auto_shift_non_top3' ? 'auto_shift_non_top3' : 'ask_confirmation'
+      );
       setSelectedWeekStart(prev.selectedWeekStart ?? 'monday');
+      setSelectedTimezone(normalizeTimezone(prev.selectedTimezone, 'Asia/Jakarta'));
       setQuietHoursStart(prev.quietHoursStart ?? '22:00');
       setQuietHoursEnd(prev.quietHoursEnd ?? '07:00');
       setFocusReminders(prev.focusReminders ?? true);
@@ -571,7 +668,7 @@ export const SettingsScreen: React.FC = () => {
     setSaveStatus((curr) => (curr === 'saved' ? 'idle' : curr));
   }, [getSettingsSnapshot]);
 
-  // Warn user via in-app ContextPreservationDialog (2 buttons: Batal Simpan / Simpan Perubahan) if leaving with unsaved settings
+  // Warn user via in-app ContextPreservationDialog if leaving Settings route with unsaved changes
   useEffect(() => {
     setDraftContext({
       isDirty: hasUnsavedChanges,
@@ -601,7 +698,7 @@ export const SettingsScreen: React.FC = () => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  // Direct selection handlers stage changes locally until user clicks Save
+  // Direct selection handlers stage form changes locally until user clicks Save Changes
   const handleSelectWeekStart = (day: WeekStartDay) => {
     setSelectedWeekStart(day);
     settingsStateRef.current.selectedWeekStart = day;
@@ -612,11 +709,84 @@ export const SettingsScreen: React.FC = () => {
     settingsStateRef.current.workingRhythm = rhythmId;
   };
 
-  // Stage Category Additions locally until user confirms Save Changes
-  const handleAddCategorySubmit = (e: React.FormEvent) => {
+  const handleSelectAdaptiveMode = (mode: AdaptiveRescheduleMode) => {
+    setSelectedAdaptiveMode(mode);
+    settingsStateRef.current.selectedAdaptiveMode = mode;
+  };
+
+  // Apply missing preset categories for the selected Role Archetype (non-destructive merge)
+  const handleApplyRoleCategoryPresets = async (roleId: string) => {
+    const templatesMap = language === 'id' ? kOccupancyCategoryTemplatesId : kOccupancyCategoryTemplates;
+    const presets = templatesMap[roleId] || templatesMap.General || [];
+    const existingNames = new Set(draftCategories.map((c) => c.name.trim().toLowerCase()));
+    const missing = presets.filter((p) => !existingNames.has(p.name.trim().toLowerCase()));
+
+    if (missing.length === 0) {
+      showToast(
+        language === 'id'
+          ? 'Seluruh kategori bawaan untuk peran ini sudah tersedia.'
+          : 'All default categories for this role are already present.',
+        'info'
+      );
+      return;
+    }
+
+    const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+    const createdCats: WorkspaceCategory[] = [];
+
+    for (const preset of missing) {
+      let persistedId = `${preset.id}-${Date.now()}`;
+      if (!isGuest) {
+        try {
+          const token = authClient.getToken();
+          const res = await fetch('/api/categories', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              name: preset.name,
+              colorToken: preset.colorHex,
+              colorHex: preset.colorHex,
+              focusType: resolveCategoryFocusType(preset),
+              isDeepFocus: resolveCategoryIsDeepFocus(preset),
+              scheduleWindow: resolveCategoryScheduleWindow(preset),
+              isDefault: true,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.id) persistedId = data.id;
+          }
+        } catch (err) {
+          console.warn('[SettingsScreen] Role preset category sync warning:', err);
+        }
+      }
+      createdCats.push({
+        ...preset,
+        id: persistedId,
+        isDeepFocus: resolveCategoryIsDeepFocus(preset),
+        scheduleWindow: resolveCategoryScheduleWindow(preset),
+      });
+    }
+
+    const merged = [...draftCategories, ...createdCats];
+    commitInstantCategoriesSync(merged);
+    showToast(
+      language === 'id'
+        ? `${createdCats.length} kategori preset peran ditambahkan.`
+        : `Added ${createdCats.length} role preset categories.`,
+      'success'
+    );
+  };
+
+  // Instant Action: Add Category immediately with direct persistence and calm toast feedback
+  const handleAddCategorySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newCatName.trim();
-    if (!trimmed) return;
+    if (!trimmed || isAddingCat) return;
 
     if (draftCategories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
       showToast(
@@ -626,44 +796,193 @@ export const SettingsScreen: React.FC = () => {
       return;
     }
 
-    const newCat: WorkspaceCategory = {
-      id: `cat-${Date.now()}`,
-      name: trimmed,
-      colorHex: newCatColor,
-      focusType: newCatFocusType,
-      scheduleWindow: newCatScheduleWindow,
-      isDefault: false,
-    };
+    setIsAddingCat(true);
+    try {
+      let createdId = `cat-${Date.now()}`;
+      const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
 
-    setDraftCategories((prev) => [...prev, newCat]);
-    setNewCatName('');
-    setNewCatFocusType('Medium');
-    setNewCatScheduleWindow('active_hours');
+      if (!isGuest) {
+        const token = authClient.getToken();
+        const res = await fetch('/api/categories', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            name: trimmed,
+            colorToken: newCatColor,
+            colorHex: newCatColor,
+            focusType: newCatFocusType,
+            isDeepFocus: newCatIsDeepFocus,
+            scheduleWindow: newCatScheduleWindow,
+            isDefault: false,
+          }),
+        }).catch(() => null);
+
+        if (res?.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.id) createdId = data.id;
+        }
+      }
+
+      const newCat: WorkspaceCategory = {
+        id: createdId,
+        name: trimmed,
+        colorHex: newCatColor,
+        focusType: newCatFocusType,
+        isDeepFocus: newCatIsDeepFocus,
+        scheduleWindow: newCatScheduleWindow,
+        isDefault: false,
+      };
+
+      const nextList = [...draftCategories, newCat];
+      commitInstantCategoriesSync(nextList);
+
+      setNewCatName('');
+      setNewCatFocusType('Medium');
+      setNewCatIsDeepFocus(false);
+      setNewCatScheduleWindow('active_hours');
+
+      showToast(
+        language === 'id'
+          ? `Kategori "${trimmed}" berhasil ditambahkan.`
+          : `Category "${trimmed}" added.`,
+        'success'
+      );
+    } finally {
+      setIsAddingCat(false);
+    }
   };
 
-  // Stage Category Active Hours vs Outside Active Hours Mode toggle locally until Save Changes
-  const handleToggleCategoryWindow = (cat: WorkspaceCategory) => {
+  // Instant Action: Toggle Category Inside Active vs Outside Active mode
+  const handleToggleCategoryWindow = async (cat: WorkspaceCategory) => {
     const currentWindow = resolveCategoryScheduleWindow(cat);
     const nextWindow: CategoryScheduleWindow =
       currentWindow === 'active_hours' ? 'outside_active_hours' : 'active_hours';
 
-    setDraftCategories((prev) =>
-      prev.map((item) => (item.id === cat.id ? { ...item, scheduleWindow: nextWindow } : item))
+    const nextList = draftCategories.map((item) =>
+      item.id === cat.id ? { ...item, scheduleWindow: nextWindow } : item
+    );
+    commitInstantCategoriesSync(nextList);
+
+    const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+    if (!isGuest) {
+      const token = authClient.getToken();
+      fetch('/api/categories', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          id: cat.id,
+          name: cat.name,
+          colorHex: cat.colorHex,
+          focusType: resolveCategoryFocusType(cat),
+          isDeepFocus: resolveCategoryIsDeepFocus(cat),
+          isDefault: Boolean(cat.isDefault),
+          scheduleWindow: nextWindow,
+        }),
+      }).catch((err) => console.warn('[SettingsScreen] Category mode toggle sync warning:', err));
+    }
+
+    const modeLabel =
+      nextWindow === 'outside_active_hours'
+        ? language === 'id'
+          ? 'Di Luar Jam Aktif'
+          : 'Outside Active'
+        : language === 'id'
+        ? 'Di Dalam Jam Aktif'
+        : 'Inside Active';
+
+    showToast(
+      language === 'id'
+        ? `Mode "${cat.name}" diubah ke ${modeLabel}.`
+        : `"${cat.name}" switched to ${modeLabel}.`,
+      'info'
     );
   };
 
-  // Stage Category Removal locally (allows removing default categories while enforcing min 1 category)
-  const handleDeleteCategory = (id: string) => {
-    if (draftCategories.length <= 1) {
+  // Instant Action: Edit existing category (name, color, Deep Focus, intensity, mode)
+  const handleUpdateCategory = async (updated: WorkspaceCategory, previousName: string) => {
+    const duplicate = draftCategories.some(
+      (c) => c.id !== updated.id && c.name.trim().toLowerCase() === updated.name.trim().toLowerCase()
+    );
+    if (duplicate) {
       showToast(
-        language === 'id'
-          ? 'Minimal 1 kategori harus tetap ada.'
-          : 'At least 1 category must remain.',
+        language === 'id' ? 'Kategori dengan nama tersebut sudah ada.' : 'A category with that name already exists.',
         'warning'
       );
       return;
     }
-    setDraftCategories((prev) => prev.filter((c) => c.id !== id));
+
+    const nextList = draftCategories.map((item) => (item.id === updated.id ? { ...updated } : item));
+    commitInstantCategoriesSync(nextList);
+
+    const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+    if (!isGuest) {
+      const token = authClient.getToken();
+      fetch('/api/categories', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          id: updated.id,
+          previousName,
+          name: updated.name,
+          colorHex: updated.colorHex,
+          focusType: resolveCategoryFocusType(updated),
+          isDeepFocus: resolveCategoryIsDeepFocus(updated),
+          isDefault: Boolean(updated.isDefault),
+          scheduleWindow: resolveCategoryScheduleWindow(updated),
+        }),
+      }).catch((err) => console.warn('[SettingsScreen] Category edit sync warning:', err));
+    }
+
+    showToast(
+      language === 'id'
+        ? `Kategori "${updated.name}" berhasil diperbarui.`
+        : `Category "${updated.name}" updated.`,
+      'success'
+    );
+  };
+
+  // Instant Action: Delete category (enforcing min 1 category)
+  const handleDeleteCategory = async (id: string) => {
+    if (draftCategories.length <= 1) {
+      showToast(
+        language === 'id' ? 'Minimal 1 kategori harus tetap ada.' : 'At least 1 category must remain.',
+        'warning'
+      );
+      return;
+    }
+
+    const target = draftCategories.find((c) => c.id === id);
+    const nextList = draftCategories.filter((c) => c.id !== id);
+    commitInstantCategoriesSync(nextList);
+
+    const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
+    if (!isGuest) {
+      const token = authClient.getToken();
+      fetch(`/api/categories?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }).catch((err) => console.warn('[SettingsScreen] Category delete sync warning:', err));
+    }
+
+    showToast(
+      language === 'id'
+        ? `Kategori "${target?.name || ''}" telah dihapus.`
+        : `Category "${target?.name || ''}" removed.`,
+      'info'
+    );
   };
 
   // Guard Settings sub-section switching when unsaved changes exist
@@ -675,28 +994,6 @@ export const SettingsScreen: React.FC = () => {
     }
     setActiveSection(nextSection);
   };
-
-  // Manual Refresh Database
-  const handleManualSync = async () => {
-    setIsSyncing(true);
-    try {
-      await refreshTasksFromDb();
-      await loadSettingsFromDb();
-      showToast(
-        language === 'id' ? 'Data Anda berhasil diperbarui.' : 'Your data is up to date.',
-        'success'
-      );
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  const occupancyOptions = [
-    { id: 'General', labelEn: 'General', labelId: 'Umum' },
-    { id: 'Professional', labelEn: 'Professional', labelId: 'Profesional' },
-    { id: 'Entrepreneur', labelEn: 'Entrepreneur', labelId: 'Wirausaha' },
-    { id: 'Student', labelEn: 'Student', labelId: 'Pelajar / Mahasiswa' },
-  ];
 
   const rhythmOptions = [
     {
@@ -730,45 +1027,48 @@ export const SettingsScreen: React.FC = () => {
       id: 'Structured',
       titleEn: 'Structured',
       titleId: 'Terstruktur',
-      descEn: 'Deep work first: high-focus tasks are grouped early in your peak hours, with full freedom to set rest breaks per task.',
-      descId: 'Fokus utama di awal: tugas penting dikelompokkan pada awal jam puncak. Anda bebas mengatur jeda istirahat per tugas sesuai kebutuhan.',
+      descEn:
+        'Deep work first: high-focus tasks are grouped early in your peak hours, with full freedom to set rest breaks per task.',
+      descId:
+        'Fokus utama di awal: tugas penting dikelompokkan pada awal jam puncak. Anda bebas mengatur jeda istirahat per tugas sesuai kebutuhan.',
     },
     {
       id: 'Flexible',
       titleEn: 'Flexible',
       titleId: 'Fleksibel',
-      descEn: 'Spaced pacing: balances heavy and light tasks across the day with full control over your rest breaks.',
-      descId: 'Ritme mengalir: tugas berat dan ringan diselingi secara seimbang sepanjang hari dengan kendali penuh atas durasi jeda istirahat Anda.',
+      descEn:
+        'Spaced pacing: balances heavy and light tasks across the day with full control over your rest breaks.',
+      descId:
+        'Ritme mengalir: tugas berat dan ringan diselingi secara seimbang sepanjang hari dengan kendali penuh atas durasi jeda istirahat Anda.',
     },
   ];
 
   const categoryColorPresets = [
-    { hex: '#2563EB', nameEn: 'Ocean Blue', nameId: 'Biru Samudera' },
+    { hex: '#2563EB', nameEn: 'Deep Cobalt', nameId: 'Biru Kobalt' },
     { hex: '#0284C7', nameEn: 'Sky Blue', nameId: 'Biru Langit' },
-    { hex: '#0D9488', nameEn: 'Teal', nameId: 'Hijau Toska' },
+    { hex: '#0D9488', nameEn: 'Adaptive Teal', nameId: 'Hijau Toska' },
     { hex: '#059669', nameEn: 'Emerald', nameId: 'Hijau Zamrud' },
     { hex: '#7C3AED', nameEn: 'Royal Purple', nameId: 'Ungu' },
     { hex: '#4F46E5', nameEn: 'Indigo', nameId: 'Nila' },
     { hex: '#DB2777', nameEn: 'Pink', nameId: 'Merah Muda' },
     { hex: '#E11D48', nameEn: 'Rose', nameId: 'Mawar' },
-    { hex: '#DC2626', nameEn: 'Crimson Red', nameId: 'Merah' },
-    { hex: '#D97706', nameEn: 'Amber', nameId: 'Kuning Kunyit' },
+    { hex: '#D97706', nameEn: 'Warm Amber', nameId: 'Kuning Hangat' },
     { hex: '#B45309', nameEn: 'Warm Terracotta', nameId: 'Cokelat Hangat' },
     { hex: '#475569', nameEn: 'Slate Grey', nameId: 'Abu-abu Slate' },
   ];
 
   return (
-    <div className="space-y-6 pb-24 md:pb-12 animate-fade-in max-w-6xl mx-auto w-full font-sans">
+    <div className="space-y-6 pb-28 md:pb-16 animate-fade-in max-w-6xl mx-auto w-full font-sans">
       {/* Static Workspace Settings Header Bar (scrolls naturally with page) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">
+          <h1 className="text-lg font-bold text-slate-900">
             {language === 'id' ? 'Pengaturan Ruang Kerja' : 'Workspace Settings'}
-          </h2>
+          </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             {language === 'id'
-              ? 'Atur profil, ritme fokus, kategori, tampilan, dan notifikasi.'
-              : 'Manage your profile, focus rhythm, categories, display, and notifications.'}
+              ? 'Kelola identitas peran, ritme fokus sehat, kategori, tampilan, notifikasi, dan privasi akun.'
+              : 'Manage your work role, healthy focus rhythm, categories, appearance, notifications, and account privacy.'}
           </p>
         </div>
 
@@ -779,17 +1079,17 @@ export const SettingsScreen: React.FC = () => {
             </span>
           )}
           {saveStatus === 'saved' && !hasUnsavedChanges && (
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 animate-fade-in">
+            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-[#0D9488] animate-fade-in">
               {language === 'id' ? 'Tersimpan' : 'Saved'}
             </span>
           )}
           {saveStatus === 'error' && (
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 animate-fade-in">
-              {language === 'id' ? 'Perubahan belum tersimpan. Silakan coba simpan lagi.' : 'Could not save yet. Please try again.'}
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[#D97706] animate-fade-in">
+              {language === 'id' ? 'Belum tersimpan. Coba lagi.' : 'Could not save yet. Try again.'}
             </span>
           )}
           {hasUnsavedChanges && saveStatus !== 'saving' && (
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 animate-fade-in">
+            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[#D97706] animate-fade-in">
               {language === 'id' ? 'Perubahan belum disimpan' : 'Unsaved changes'}
             </span>
           )}
@@ -798,7 +1098,7 @@ export const SettingsScreen: React.FC = () => {
               type="button"
               onClick={handleDiscardChanges}
               disabled={saveStatus === 'saving'}
-              className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all disabled:opacity-50"
+              className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
             >
               {language === 'id' ? 'Batalkan' : 'Discard'}
             </button>
@@ -807,9 +1107,9 @@ export const SettingsScreen: React.FC = () => {
             type="button"
             onClick={() => executeSave(true)}
             disabled={saveStatus === 'saving' || !hasUnsavedChanges}
-            className={`px-4 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               hasUnsavedChanges
-                ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                ? 'bg-[#2563EB] hover:bg-blue-700 text-white shadow-xs cursor-pointer'
                 : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed shadow-none'
             }`}
           >
@@ -820,13 +1120,16 @@ export const SettingsScreen: React.FC = () => {
 
       {/* Sub-nav Navigation: Horizontal scrollable pills on Mobile (< md), vertical sidebar on Desktop (>= md) */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 min-w-0">
-        <div className="md:col-span-1 min-w-0 flex flex-row md:flex-col gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-2 md:pb-0 touch-pan-x">
+        <nav
+          aria-label={language === 'id' ? 'Navigasi Pengaturan' : 'Settings Navigation'}
+          className="md:col-span-1 min-w-0 flex flex-row md:flex-col gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-2 md:pb-0 touch-pan-x"
+        >
           <button
             type="button"
             onClick={() => handleSectionSelect('profile')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left cursor-pointer ${
               activeSection === 'profile'
-                ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
+                ? 'bg-blue-50 text-[#2563EB] border border-blue-200 shadow-2xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
@@ -836,9 +1139,9 @@ export const SettingsScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => handleSectionSelect('rhythm')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left cursor-pointer ${
               activeSection === 'rhythm'
-                ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
+                ? 'bg-blue-50 text-[#2563EB] border border-blue-200 shadow-2xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
@@ -848,9 +1151,9 @@ export const SettingsScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => handleSectionSelect('categories')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left cursor-pointer ${
               activeSection === 'categories'
-                ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
+                ? 'bg-blue-50 text-[#2563EB] border border-blue-200 shadow-2xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
@@ -860,9 +1163,9 @@ export const SettingsScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => handleSectionSelect('notifications')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left cursor-pointer ${
               activeSection === 'notifications'
-                ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
+                ? 'bg-blue-50 text-[#2563EB] border border-blue-200 shadow-2xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
@@ -872,9 +1175,9 @@ export const SettingsScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => handleSectionSelect('appearance')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left cursor-pointer ${
               activeSection === 'appearance'
-                ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
+                ? 'bg-blue-50 text-[#2563EB] border border-blue-200 shadow-2xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
@@ -884,100 +1187,34 @@ export const SettingsScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => handleSectionSelect('security')}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left ${
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left cursor-pointer ${
               activeSection === 'security'
-                ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-xs'
+                ? 'bg-blue-50 text-[#2563EB] border border-blue-200 shadow-2xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
             {language === 'id' ? 'Akun & Bahasa' : 'Account & Language'}
           </button>
-        </div>
+        </nav>
 
         {/* Right Content Panel */}
         <div className="md:col-span-3 min-w-0 space-y-6">
-          {/* ---------------- SECTION 1: PROFIL PENGGUNA ---------------- */}
+          {/* ---------------- SECTION 1: PROFILE & ROLE ---------------- */}
           {activeSection === 'profile' && (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
-              <div className="border-b border-slate-100 pb-3">
-                <h2 className="text-base font-bold text-slate-900">
-                  {language === 'id' ? 'Profil Pengguna' : 'User Profile'}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {language === 'id'
-                    ? 'Atur nama dan peran kerja Anda.'
-                    : 'Manage your name and work role.'}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="prof-name">
-                    {language === 'id' ? 'Nama Lengkap' : 'Full Name'}
-                  </label>
-                  <input
-                    id="prof-name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="prof-email">
-                    {language === 'id' ? 'Alamat Email' : 'Email Address'}
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="prof-email"
-                      type="email"
-                      value={email}
-                      disabled
-                      className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-500 cursor-not-allowed"
-                    />
-                    {user?.provider === 'google' && (
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full">
-                        Google
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="prof-role">
-                    {language === 'id' ? 'Profesi / Peran' : 'Occupation / Role'}
-                  </label>
-                  <select
-                    id="prof-role"
-                    value={roleArchetype}
-                    onChange={(e) => setRoleArchetype(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                  >
-                    {occupancyOptions.map((occ) => (
-                      <option key={occ.id} value={occ.id}>
-                        {language === 'id' ? occ.labelId : occ.labelEn}
-                      </option>
-                    ))}
-                    {roleArchetype && !occupancyOptions.some((o) => o.id === roleArchetype) && (
-                      <option value={roleArchetype}>{roleArchetype}</option>
-                    )}
-                  </select>
-                </div>
-
-                {/* Google Account Connection Status */}
-                <GoogleAccountCard
-                  language={language}
-                  isConnected={user?.provider === 'google'}
-                  isSyncingGoogle={isSyncingGoogle}
-                  onConnectGoogle={handleSyncGoogle}
-                  wrapperClassName="sm:col-span-2 pt-2 border-t border-slate-100"
-                />
-              </div>
-            </div>
+            <ProfileRoleSection
+              language={language}
+              name={name}
+              setName={setName}
+              email={email}
+              provider={user?.provider}
+              roleArchetype={roleArchetype}
+              setRoleArchetype={setRoleArchetype}
+              roleFieldLabel={language === 'id' ? 'Profesi / Peran' : 'Occupation / Role'}
+              onApplyRoleCategoryPresets={handleApplyRoleCategoryPresets}
+            />
           )}
 
-          {/* ---------------- SECTION 2: RITME & KAPASITAS ---------------- */}
+          {/* ---------------- SECTION 2: RHYTHM & CAPACITY ---------------- */}
           {activeSection === 'rhythm' && (
             <RhythmCapacitySection
               language={language}
@@ -999,6 +1236,8 @@ export const SettingsScreen: React.FC = () => {
               onSelectRhythm={handleSelectRhythm}
               schedulingStyle={schedulingStyle}
               setSchedulingStyle={setSchedulingStyle}
+              adaptiveRescheduleMode={selectedAdaptiveMode}
+              onSelectAdaptiveRescheduleMode={handleSelectAdaptiveMode}
               selectedWeekStart={selectedWeekStart}
               onSelectWeekStart={handleSelectWeekStart}
               rhythmOptions={rhythmOptions}
@@ -1006,7 +1245,7 @@ export const SettingsScreen: React.FC = () => {
             />
           )}
 
-          {/* ---------------- SECTION 3: KELOLA KATEGORI ---------------- */}
+          {/* ---------------- SECTION 3: CATEGORIES ---------------- */}
           {activeSection === 'categories' && (
             <CategoriesSection
               language={language}
@@ -1021,17 +1260,20 @@ export const SettingsScreen: React.FC = () => {
               setNewCatColor={setNewCatColor}
               newCatFocusType={newCatFocusType}
               setNewCatFocusType={setNewCatFocusType}
+              newCatIsDeepFocus={newCatIsDeepFocus}
+              setNewCatIsDeepFocus={setNewCatIsDeepFocus}
               newCatScheduleWindow={newCatScheduleWindow}
               setNewCatScheduleWindow={setNewCatScheduleWindow}
               isAddingCat={isAddingCat}
               categoryColorPresets={categoryColorPresets}
               onAddCategorySubmit={handleAddCategorySubmit}
               onToggleCategoryWindow={handleToggleCategoryWindow}
+              onUpdateCategory={handleUpdateCategory}
               onDeleteCategory={handleDeleteCategory}
             />
           )}
 
-          {/* ---------------- SECTION 4: NOTIFIKASI & JAM TENANG ---------------- */}
+          {/* ---------------- SECTION 4: NOTIFICATIONS ---------------- */}
           {activeSection === 'notifications' && (
             <NotificationsSection
               language={language}
@@ -1046,7 +1288,7 @@ export const SettingsScreen: React.FC = () => {
             />
           )}
 
-          {/* ---------------- SECTION 5: REFERENSI TAMPILAN ---------------- */}
+          {/* ---------------- SECTION 5: DISPLAY PREFERENCES ---------------- */}
           {activeSection === 'appearance' && (
             <AppearanceSection
               language={language}
@@ -1064,7 +1306,7 @@ export const SettingsScreen: React.FC = () => {
             />
           )}
 
-          {/* ---------------- SECTION 6: AKUN & BAHASA ---------------- */}
+          {/* ---------------- SECTION 6: ACCOUNT & LANGUAGE ---------------- */}
           {activeSection === 'security' && (
             <AccountLanguageSection
               language={selectedLanguage}
@@ -1073,14 +1315,65 @@ export const SettingsScreen: React.FC = () => {
                 settingsStateRef.current.selectedLanguage = lang;
                 setLanguage(lang);
               }}
+              selectedTimezone={selectedTimezone}
+              onSelectTimezone={(tz) => {
+                setSelectedTimezone(tz);
+                settingsStateRef.current.selectedTimezone = tz;
+              }}
               user={user}
+              tasks={tasks}
               isSyncingGoogle={isSyncingGoogle}
               onConnectGoogle={handleSyncGoogle}
               onLogout={logout}
+              onDeleteAccount={deleteAccount}
+              onNotifyToast={showToast}
             />
           )}
         </div>
       </div>
+
+      {/* Sticky Bottom Unsaved Changes Bar (appears only when form state is dirty) */}
+      {hasUnsavedChanges && (
+        <div
+          role="region"
+          aria-label={language === 'id' ? 'Bilah perubahan belum disimpan' : 'Unsaved changes bar'}
+          className="sticky bottom-20 md:bottom-4 z-30 mx-auto max-w-3xl bg-white/95 backdrop-blur-md border border-amber-300 shadow-lg rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#D97706] shrink-0" aria-hidden="true" />
+            <div className="text-xs font-semibold text-slate-800 truncate">
+              {language === 'id'
+                ? 'Ada perubahan pengaturan yang belum disimpan.'
+                : 'You have unsaved workspace setting changes.'}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDiscardChanges}
+              disabled={saveStatus === 'saving'}
+              className="px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {language === 'id' ? 'Batalkan' : 'Discard'}
+            </button>
+            <button
+              type="button"
+              onClick={() => executeSave(true)}
+              disabled={saveStatus === 'saving'}
+              className="px-4 py-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all disabled:opacity-60 cursor-pointer"
+            >
+              {saveStatus === 'saving'
+                ? language === 'id'
+                  ? 'Menyimpan...'
+                  : 'Saving...'
+                : language === 'id'
+                ? 'Simpan Perubahan'
+                : 'Save Changes'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Confirmation dialog when switching Settings sub-tabs with unsaved changes */}
       <ContextPreservationDialog

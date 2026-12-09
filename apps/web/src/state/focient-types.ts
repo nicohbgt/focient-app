@@ -8,6 +8,7 @@ export type TaskPriority = 'top3' | 'normal' | 'low';
 export type EnergyLevel = 'low' | 'medium' | 'high';
 export type FocusType = 'Low' | 'Medium' | 'High' | 'Light' | 'Deep Focus';
 export type CategoryScheduleWindow = 'active_hours' | 'outside_active_hours';
+export type AdaptiveRescheduleMode = 'ask_confirmation' | 'auto_shift_non_top3';
 export type RecurrencePattern = 'daily' | 'weekdays' | 'weekly' | 'custom';
 export type NotificationCategory = 'task' | 'workload' | 'summary' | 'rest';
 
@@ -38,6 +39,7 @@ export interface WorkspaceCategory {
   name: string;
   colorHex: string;
   focusType?: FocusType;
+  isDeepFocus?: boolean;
   scheduleWindow?: CategoryScheduleWindow;
   isDefault?: boolean;
 }
@@ -186,6 +188,8 @@ export interface SettingsUpdatePayload {
   restTimePerTask?: number;
   workingRhythm?: string;
   schedulingStyle?: string;
+  adaptiveRescheduleMode?: AdaptiveRescheduleMode;
+  timezone?: string;
   weekStartDay?: WeekStartDay;
   quietHourStart?: string;
   quietHourEnd?: string;
@@ -236,6 +240,7 @@ export interface FocientContextType {
   resetPassword: (newPassword: string, otpCode?: string) => Promise<boolean>;
   cancelOtp: () => void;
   logout: () => void;
+  deleteAccount: () => Promise<boolean>;
   setAuthView: (view: AuthView) => void;
 
   // Onboarding
@@ -431,6 +436,8 @@ export interface FocientContextType {
   };
 
   // Settings & Real Database Preferences
+  userTimezone: string;
+  adaptiveRescheduleMode: AdaptiveRescheduleMode;
   notificationPrefs: NotificationPrefsState;
   loadSettingsFromDb: () => Promise<void>;
   updateSettings: (newSettings: SettingsUpdatePayload, options?: { silent?: boolean }) => Promise<boolean>;

@@ -65,6 +65,9 @@ const REQUIREMENTS = [
   { table: 'tasks', column: 'linkedGroupTitle', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedGroupTitle" TEXT` },
   { table: 'tasks', column: 'dependsOnTaskId', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "dependsOnTaskId" TEXT` },
   { table: 'tasks', column: 'linkedOrder', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "linkedOrder" INTEGER` },
+  { table: 'users', column: 'adaptiveRescheduleMode', ddl: `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "adaptiveRescheduleMode" TEXT NOT NULL DEFAULT 'ask_confirmation'` },
+  { table: 'categories', column: 'focusType', ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "focusType" TEXT NOT NULL DEFAULT 'Medium'` },
+  { table: 'categories', column: 'isDeepFocus', ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "isDeepFocus" BOOLEAN NOT NULL DEFAULT false` },
 ];
 
 const INDEX_STATEMENTS = [

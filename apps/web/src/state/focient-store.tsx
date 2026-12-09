@@ -48,12 +48,14 @@ import {
   buildTaskAddedCopy,
   buildTaskCompletedCopy,
 } from '../lib/pwa-notifications';
+import { normalizeTimezone } from '@focient/contracts';
 import { FoCientI18nProvider } from '../components/i18n/I18nContext';
 export * from './focient-types';
 export * from './focient-defaults';
 export { resolveDocumentTitle } from './focient-title';
 import type {
   ActiveNavTab,
+  AdaptiveRescheduleMode,
   AppNotification,
   AuthView,
   BacklogTaskItem,
@@ -83,6 +85,7 @@ import {
   kSampleTasks,
   resolveCategoryFocusType,
   resolveCategoryFocusTypeByName,
+  resolveCategoryIsDeepFocus,
   resolveCategoryScheduleWindow,
 } from './focient-defaults';
 import { resolveDocumentTitle } from './focient-title';
@@ -93,6 +96,7 @@ interface RawCategoryPayload {
   colorToken?: string;
   colorHex?: string;
   focusType?: FocusType;
+  isDeepFocus?: boolean;
   scheduleWindow?: CategoryScheduleWindow;
   isDefault?: boolean;
 }
@@ -141,6 +145,7 @@ function mapRawCategories(list: RawCategoryPayload[]): WorkspaceCategory[] {
     name: c.name,
     colorHex: c.colorToken || c.colorHex || '#0284C7',
     focusType: resolveCategoryFocusType(c),
+    isDeepFocus: resolveCategoryIsDeepFocus(c),
     scheduleWindow: resolveCategoryScheduleWindow(c),
     isDefault: Boolean(c.isDefault),
   }));
@@ -518,6 +523,36 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     }
     return null;
   });
+  const [userTimezone, setUserTimezone] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const u = authClient.getUser();
+      if (u?.timezone) return normalizeTimezone(u.timezone, 'Asia/Jakarta');
+      try {
+        const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return normalizeTimezone(browserTz, 'Asia/Jakarta');
+      } catch {
+        return 'Asia/Jakarta';
+      }
+    }
+    return 'Asia/Jakarta';
+  });
+  const [adaptiveRescheduleMode, setAdaptiveRescheduleMode] = useState<AdaptiveRescheduleMode>(() => {
+    if (typeof window !== 'undefined') {
+      const u = authClient.getUser();
+      if (u?.adaptiveRescheduleMode === 'auto_shift_non_top3') return 'auto_shift_non_top3';
+    }
+    return 'ask_confirmation';
+  });
+  const deepFocusCategoryNames = useMemo(
+    () =>
+      new Set(
+        categories
+          .filter((c) => resolveCategoryIsDeepFocus(c))
+          .map((c) => c.name.trim().toLowerCase())
+          .filter(Boolean)
+      ),
+    [categories]
+  );
   const [startHour, setStartHour] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const u = authClient.getUser();
@@ -1332,7 +1367,17 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               serverWeekStart === 'sunday' || serverWeekStart === 'monday'
                 ? serverWeekStart
                 : (cachedUser?.weekStartDay as WeekStartDay) || 'monday',
+            timezone: normalizeTimezone(data.user.timezone || cachedUser?.timezone, 'Asia/Jakarta'),
+            adaptiveRescheduleMode:
+              data.user.adaptiveRescheduleMode === 'auto_shift_non_top3'
+                ? 'auto_shift_non_top3'
+                : 'ask_confirmation',
           };
+
+          if (updatedUserObj.timezone) setUserTimezone(updatedUserObj.timezone);
+          if (updatedUserObj.adaptiveRescheduleMode) {
+            setAdaptiveRescheduleMode(updatedUserObj.adaptiveRescheduleMode);
+          }
 
           setUser((prev) => (prev ? { ...prev, ...updatedUserObj } : updatedUserObj));
           authClient.updateStoredUser(updatedUserObj);
@@ -1413,6 +1458,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         if (newSettings.schedulingStyle) {
           setSelectedStyle(newSettings.schedulingStyle);
           optimisticUserPatch.schedulingStyle = newSettings.schedulingStyle;
+        }
+        if (newSettings.timezone) {
+          const safeTz = normalizeTimezone(newSettings.timezone, 'Asia/Jakarta');
+          setUserTimezone(safeTz);
+          optimisticUserPatch.timezone = safeTz;
+        }
+        if (
+          newSettings.adaptiveRescheduleMode === 'ask_confirmation' ||
+          newSettings.adaptiveRescheduleMode === 'auto_shift_non_top3'
+        ) {
+          setAdaptiveRescheduleMode(newSettings.adaptiveRescheduleMode);
+          optimisticUserPatch.adaptiveRescheduleMode = newSettings.adaptiveRescheduleMode;
         }
         if (newSettings.weekStartDay === 'sunday' || newSettings.weekStartDay === 'monday') {
           setWeekStartDayState(newSettings.weekStartDay);
@@ -2484,6 +2541,70 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
     showToast(language === 'id' ? 'Berhasil keluar dari akun' : 'Logged out successfully', 'info');
   }, [user?.id, language, showToast]);
 
+  const deleteAccount = useCallback(async (): Promise<boolean> => {
+    const currentUser = user || authClient.getUser();
+    if (!isGuestUser(currentUser)) {
+      const result = await authClient.deleteAccount();
+      if (!result.success) {
+        showToast(
+          result.message ||
+            (language === 'id'
+              ? 'Tidak dapat menghapus akun saat ini. Silakan coba lagi.'
+              : 'Could not delete your account right now. Please try again.'),
+          'error'
+        );
+        return false;
+      }
+    }
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.warn('[focient-store] Non-fatal Supabase signOut on deleteAccount:', err);
+    }
+    authClient.clearSession();
+    setUser(null);
+    setIsAuthenticated(false);
+    setIsOtpPending(false);
+    setIsResetPasswordPending(false);
+    setOnboardingStep(1);
+    setActiveNavTab('dashboard');
+    setAuthView('landing');
+    setTasks([]);
+    setBacklogTasks([]);
+    setCategories([]);
+    setNotifications([]);
+    setSelectedOccupancy(null);
+    setSelectedRhythm(null);
+    setSelectedStyle(null);
+    setStartHour('');
+    setEndHour('');
+    setRestMinutesPerTask(10);
+    if (typeof window !== 'undefined') {
+      try {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (key && key.startsWith('focient_')) {
+            keysToRemove.push(key);
+          }
+        }
+        for (const key of keysToRemove) {
+          window.localStorage.removeItem(key);
+        }
+        window.sessionStorage.clear();
+      } catch (err) {
+        console.warn('[focient-store] Non-fatal storage clear on deleteAccount:', err);
+      }
+    }
+    showToast(
+      language === 'id'
+        ? 'Akun dan data Anda telah dihapus permanen.'
+        : 'Your account and data have been permanently deleted.',
+      'info'
+    );
+    return true;
+  }, [user, language, showToast]);
+
   // Onboarding actions
   const addCategory = useCallback((cat: WorkspaceCategory) => {
     setCategories((prev) => (prev.some((c) => c.name.toLowerCase() === cat.name.toLowerCase()) ? prev : [...prev, cat]));
@@ -2910,7 +3031,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
-      // Prevention System: Prevent scheduling overlapping tasks on the same date (including recurring tasks)
+      // Prevention & Adaptive Overlap System: Handle overlapping tasks on the same date
+      let autoShiftedConflictPatch: MobileTask | null = null;
       if (!newTask.isBacklog && sanitizedStartHour && newTask.dateDisplay) {
         const tStartMin = parseTime24ToMinutes(sanitizedStartHour);
         if (tStartMin !== null) {
@@ -2930,21 +3052,72 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           });
 
           if (conflict) {
-            const exStart = parseTime24ToMinutes(conflict.startHourDisplay) ?? 0;
-            const exDuration = conflict.durationMinutes || 30;
-            const exBuffer = conflict.restMinutes ?? (restMinutesPerTask || 10);
-            const freeMin = exStart + exDuration + exBuffer;
-            const suggestedHour = String(Math.floor(freeMin / 60) % 24).padStart(2, '0');
-            const suggestedMin = String(freeMin % 60).padStart(2, '0');
-            const suggestedSlot = `${suggestedHour}:${suggestedMin}`;
+            const newTaskRest = newTask.restMinutes ?? (restMinutesPerTask || 10);
+            const candidateMinAfterNew = tEndMin + newTaskRest;
+            const canAutoShiftConflict =
+              adaptiveRescheduleMode === 'auto_shift_non_top3' &&
+              conflict.priority !== 'top3' &&
+              conflict.status !== 'inProgress' &&
+              !conflict.isRecurring &&
+              candidateMinAfterNew + (conflict.durationMinutes || 30) <= 23 * 60 + 59;
 
-            showToast(
-              language === 'id'
-                ? `Jadwal bentrok: Tugas "${conflict.title}" sudah dijadwalkan pada jam ${conflict.startHourDisplay}. Saran waktu: Kerjakan pada jam ${suggestedSlot}.`
-                : `Schedule conflict: Task "${conflict.title}" is already scheduled at ${conflict.startHourDisplay}. Suggested time: Work at ${suggestedSlot}.`,
-              'error'
-            );
-            return false;
+            if (canAutoShiftConflict) {
+              const shiftedHH = String(Math.floor(candidateMinAfterNew / 60)).padStart(2, '0');
+              const shiftedMM = String(candidateMinAfterNew % 60).padStart(2, '0');
+              const shiftedSlot = `${shiftedHH}:${shiftedMM}`;
+              const overlapsQuiet =
+                quietHourEnabled &&
+                isTimeOverlappingQuietHours(
+                  shiftedSlot,
+                  conflict.durationMinutes || 30,
+                  quietHourStart,
+                  quietHourEnd,
+                  quietHourEnabled
+                );
+              const collidesWithAnother = tasks.some((other) => {
+                if (
+                  other.id === conflict.id ||
+                  other.isBacklog ||
+                  other.status === 'completed' ||
+                  !other.startHourDisplay ||
+                  !other.dateDisplay
+                ) {
+                  return false;
+                }
+                if (!isTaskOnDate(other.dateDisplay, targetDateObj, other)) return false;
+                const oStart = parseTime24ToMinutes(other.startHourDisplay);
+                if (oStart === null) return false;
+                const oEnd = oStart + (other.durationMinutes || 30);
+                return candidateMinAfterNew < oEnd && candidateMinAfterNew + (conflict.durationMinutes || 30) > oStart;
+              });
+
+              if (!overlapsQuiet && !collidesWithAnother) {
+                autoShiftedConflictPatch = {
+                  ...conflict,
+                  startHourDisplay: shiftedSlot,
+                  rescheduleCount: (conflict.rescheduleCount ?? 0) + 1,
+                  lastRescheduledAt: new Date().toISOString(),
+                };
+              }
+            }
+
+            if (!autoShiftedConflictPatch) {
+              const exStart = parseTime24ToMinutes(conflict.startHourDisplay) ?? 0;
+              const exDuration = conflict.durationMinutes || 30;
+              const exBuffer = conflict.restMinutes ?? (restMinutesPerTask || 10);
+              const freeMin = exStart + exDuration + exBuffer;
+              const suggestedHour = String(Math.floor(freeMin / 60) % 24).padStart(2, '0');
+              const suggestedMin = String(freeMin % 60).padStart(2, '0');
+              const suggestedSlot = `${suggestedHour}:${suggestedMin}`;
+
+              showToast(
+                language === 'id'
+                  ? `Jadwal bentrok: Tugas "${conflict.title}" sudah dijadwalkan pada jam ${conflict.startHourDisplay}. Saran waktu: Kerjakan pada jam ${suggestedSlot}.`
+                  : `Schedule conflict: Task "${conflict.title}" is already scheduled at ${conflict.startHourDisplay}. Suggested time: Work at ${suggestedSlot}.`,
+                'error'
+              );
+              return false;
+            }
           }
         }
       }
@@ -2989,13 +3162,43 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         linkedOrder: resolvedLinkedOrder,
       };
       setTasks((prev) => {
-        const withPred = predecessorPatch
+        let base = predecessorPatch
           ? prev.map((t) => (t.id === predecessorPatch!.id ? predecessorPatch! : t))
           : prev;
+        if (autoShiftedConflictPatch) {
+          base = base.map((t) => (t.id === autoShiftedConflictPatch!.id ? autoShiftedConflictPatch! : t));
+        }
         return task.isBacklog
-          ? [task, ...withPred]
-          : enforceTop3QuotaForDate([task, ...withPred], task.dateDisplay);
+          ? [task, ...base]
+          : enforceTop3QuotaForDate([task, ...base], task.dateDisplay, deepFocusCategoryNames);
       });
+
+      if (autoShiftedConflictPatch) {
+        showToast(
+          language === 'id'
+            ? `Tugas reguler "${autoShiftedConflictPatch.title}" otomatis digeser ke ${autoShiftedConflictPatch.startHourDisplay}.`
+            : `Regular task "${autoShiftedConflictPatch.title}" was automatically shifted to ${autoShiftedConflictPatch.startHourDisplay}.`,
+          'info'
+        );
+        if (typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
+          const token = authClient.getToken();
+          fetch(`/api/tasks/${autoShiftedConflictPatch.id}`, {
+            method: 'PUT',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+              startHourDisplay: autoShiftedConflictPatch.startHourDisplay,
+              rescheduleCount: autoShiftedConflictPatch.rescheduleCount,
+              lastRescheduledAt: autoShiftedConflictPatch.lastRescheduledAt,
+            }),
+          }).catch((err) => {
+            console.warn('[FocientStore] Auto-shifted task sync deferred:', err);
+          });
+        }
+      }
 
       if (predecessorPatch && typeof window !== 'undefined' && !isGuestUser(user || authClient.getUser())) {
         const token = authClient.getToken();
@@ -3125,7 +3328,19 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       );
       return true;
     },
-    [language, showToast, quietHourStart, quietHourEnd, quietHourEnabled, user, addAppNotification, tasks, restMinutesPerTask]
+    [
+      language,
+      showToast,
+      quietHourStart,
+      quietHourEnd,
+      quietHourEnabled,
+      user,
+      addAppNotification,
+      tasks,
+      restMinutesPerTask,
+      adaptiveRescheduleMode,
+      deepFocusCategoryNames,
+    ]
   );
 
   const updateTask = useCallback(
@@ -5903,6 +6118,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       resetPassword,
       cancelOtp,
       logout,
+      deleteAccount,
       setAuthView,
 
       onboardingStep,
@@ -6032,6 +6248,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       dailyCapacityMetrics,
 
       // Settings & Real Database Preferences
+      userTimezone,
+      adaptiveRescheduleMode,
       notificationPrefs,
       loadSettingsFromDb,
       updateSettings,
@@ -6125,6 +6343,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       isLiveDbSync,
       allocatedMinutes,
       dailyCapacityMetrics,
+      userTimezone,
+      adaptiveRescheduleMode,
       notificationPrefs,
       notifications,
       isNotificationPanelOpen,

@@ -5,6 +5,7 @@ import {
   useFocient,
   MobileTask,
   RecurrencePattern,
+  resolveCategoryIsDeepFocus,
   resolveCategoryScheduleWindow,
 } from '../../state/focient-store';
 import {
@@ -226,10 +227,22 @@ export const DashboardScreen: React.FC = () => {
   const barColor = capacityVisuals.barColorClass;
   const effectiveRestMinutes = dailyCapacityMetrics.effectiveRestMinutes;
 
+  const deepFocusCategoryNames = React.useMemo(
+    () =>
+      new Set<string>(
+        userCategories
+          .filter((c) => resolveCategoryIsDeepFocus(c))
+          .map((c) => c.name.trim().toLowerCase())
+          .filter(Boolean)
+      ),
+    [userCategories]
+  );
+
   const top3Tasks = resolveTop3Tasks(todayTasks, {
     rhythm: activeRhythm,
     workHourStart: activeWorkStart,
     workHourEnd: activeWorkEnd,
+    deepFocusCategoryNames,
   });
   // Exclusive intensity partition so every task belongs to exactly one bucket (zero double-counting)
   const highCount = todayTasks.filter(

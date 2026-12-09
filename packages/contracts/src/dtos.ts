@@ -63,6 +63,8 @@ export type MotivationType =
 
 export type EnergyLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 
+export type AdaptiveRescheduleMode = 'ask_confirmation' | 'auto_shift_non_top3';
+
 export interface UserProfileDto {
   id: string;
   email: string;
@@ -82,6 +84,7 @@ export interface UserProfileDto {
   workHourEnd: string;   // backwards compatibility alias
   dailyCapacityMinutes: number;
   weekStartDay?: 'monday' | 'sunday' | string;
+  adaptiveRescheduleMode?: AdaptiveRescheduleMode;
   isOnboardingCompleted: boolean;
   visualGoals?: string[] | string;
   motivationType?: MotivationType;
@@ -117,6 +120,8 @@ export interface CategoryDto {
   userId?: string;
   name: string;
   colorToken: string;
+  focusType?: 'Low' | 'Medium' | 'High' | string;
+  isDeepFocus?: boolean;
   scheduleWindow?: CategoryScheduleWindow;
   isDefault: boolean;
   color?: string; // backwards compatibility alias
@@ -127,6 +132,19 @@ export interface CategoryDto {
 export interface CreateCategoryDto {
   name: string;
   colorToken?: string;
+  focusType?: 'Low' | 'Medium' | 'High';
+  isDeepFocus?: boolean;
+  scheduleWindow?: CategoryScheduleWindow;
+  isDefault?: boolean;
+}
+
+export interface UpdateCategoryDto {
+  id: string;
+  name?: string;
+  colorToken?: string;
+  colorHex?: string;
+  focusType?: 'Low' | 'Medium' | 'High';
+  isDeepFocus?: boolean;
   scheduleWindow?: CategoryScheduleWindow;
   isDefault?: boolean;
 }

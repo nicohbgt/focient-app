@@ -28,6 +28,8 @@ export interface UserSession {
   quietHourEnd?: string;
   quietHourEnabled?: boolean;
   weekStartDay?: 'monday' | 'sunday';
+  timezone?: string;
+  adaptiveRescheduleMode?: 'ask_confirmation' | 'auto_shift_non_top3';
   rescheduleTimeSavedMinutes?: number;
   isOnboardingCompleted?: boolean;
   categories?: any[];
@@ -308,6 +310,29 @@ export const authClient = {
       // Ignore network errors on logout
     } finally {
       this.clearSession();
+    }
+  },
+
+  async deleteAccount(): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await fetch('/api/auth/account', {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success !== false) {
+        this.clearSession();
+        return { success: true, message: data?.message };
+      }
+      return {
+        success: false,
+        message: data?.message || 'Could not delete account.',
+      };
+    } catch {
+      return {
+        success: false,
+        message: 'Network error while deleting account.',
+      };
     }
   },
 

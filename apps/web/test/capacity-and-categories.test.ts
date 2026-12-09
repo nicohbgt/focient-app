@@ -575,8 +575,8 @@ describe('3-Zone Capacity Meter, Category Window Modes, and UX Writing Guard', (
 
     const marketingHeader = readRel('../src/screens/landing/MarketingHeader.tsx');
     const landingScreen = readRel('../src/screens/landing/LandingPageScreen.tsx');
-    assert.ok(marketingHeader.includes('setThemeMode'), 'MarketingHeader must expose a Light/Dark theme toggle');
-    assert.ok(landingScreen.includes('setThemeMode'), 'LandingPageScreen must expose a Light/Dark theme toggle');
+    assert.equal(marketingHeader.includes('setThemeMode'), false, 'MarketingHeader must not expose a Light/Dark theme toggle');
+    assert.equal(landingScreen.includes('setThemeMode'), false, 'LandingPageScreen must not expose a Light/Dark theme toggle');
 
     const aboutPage = readRel('../src/app/(marketing)/about/page.tsx');
     const guidancePage = readRel('../src/app/(marketing)/guidance/page.tsx');

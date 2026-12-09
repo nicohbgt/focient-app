@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidTimezone } from './timezone.js';
 
 /**
  * FoCient Runtime Zod Validation Schemas (Client & Server Contract)
@@ -108,12 +109,21 @@ export const RevokeSessionSchema = z.object({
 
 const HHMM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
+export const AdaptiveRescheduleModeEnum = z.enum(['ask_confirmation', 'auto_shift_non_top3']);
+
 export const UpdateProfileSchema = z
   .object({
     name: z.string().trim().min(2, MSG.nameMin).max(80).optional(),
     username: z.string().trim().min(2, MSG.nameMin).max(64).optional(),
     roleArchetype: z.string().trim().max(64).optional(),
     occupancy: z.string().trim().max(64).optional(),
+    timezone: z
+      .string()
+      .trim()
+      .refine((tz) => isValidTimezone(tz), {
+        message: 'Zona waktu IANA tidak valid.',
+      })
+      .optional(),
     startWorkTime: z.string().regex(HHMM_REGEX, MSG.workHoursFormat).optional(),
     endWorkTime: z.string().regex(HHMM_REGEX, MSG.workHoursFormat).optional(),
     dailyCapacityMinutes: z.coerce.number().int().min(60).max(480).optional(),
@@ -122,6 +132,7 @@ export const UpdateProfileSchema = z
     energyRhythm: z.enum(['Early Bird', 'Steady Pacer', 'Night Owl']).optional(),
     workingRhythm: z.enum(['Early Bird', 'Steady Pacer', 'Night Owl']).optional(),
     schedulingStyle: z.enum(['Structured', 'Flexible']).optional(),
+    adaptiveRescheduleMode: AdaptiveRescheduleModeEnum.optional(),
     weekStartDay: z.enum(['monday', 'sunday']).optional(),
   })
   .strict();
@@ -301,12 +312,26 @@ export const CompleteOnboardingSchema = OnboardingSetupSchema;
 // Category Schemas (D2: categories)
 // ==========================================
 export const CategoryScheduleWindowEnum = z.enum(['active_hours', 'outside_active_hours']);
+export const CategoryFocusTypeEnum = z.enum(['Low', 'Medium', 'High']);
 
 export const CreateCategorySchema = z.object({
   name: z.string().trim().min(1, 'Nama kategori wajib diisi').max(50),
   colorToken: z.string().max(20).optional().default('blue'),
+  focusType: CategoryFocusTypeEnum.optional().default('Medium'),
+  isDeepFocus: z.boolean().optional().default(false),
   scheduleWindow: CategoryScheduleWindowEnum.optional().default('active_hours'),
   isDefault: z.boolean().optional().default(false),
+});
+
+export const UpdateCategorySchema = z.object({
+  id: z.string().trim().min(1, 'ID kategori wajib diisi'),
+  name: z.string().trim().min(1, 'Nama kategori wajib diisi').max(50).optional(),
+  colorToken: z.string().max(20).optional(),
+  colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+  focusType: CategoryFocusTypeEnum.optional(),
+  isDeepFocus: z.boolean().optional(),
+  scheduleWindow: CategoryScheduleWindowEnum.optional(),
+  isDefault: z.boolean().optional(),
 });
 
 // ==========================================
