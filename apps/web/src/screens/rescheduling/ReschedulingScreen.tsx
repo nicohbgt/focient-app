@@ -7,12 +7,14 @@ import {
   CheckIcon,
 } from '../../components/icons';
 import { InfoTooltip } from '../../components/primitive/InfoTooltip';
+import { parseTime24ToMinutes } from '../../lib/date-utils';
 
 export const ReschedulingScreen: React.FC = () => {
   const {
     language,
     tasks,
     updateTask,
+    suggestOptimalTaskSlot,
     rebalanceProposal,
     rescheduleOverloadedTasks,
     rescheduleAlertResolved,
@@ -58,12 +60,25 @@ export const ReschedulingScreen: React.FC = () => {
 
       // If next task collides with current task or its restorative rest buffer:
       if (next.startMin < earliestNextStart) {
-        const shiftStartMin = earliestNextStart;
-        const shiftEndMin = shiftStartMin + next.duration;
+        const recommendedStart = suggestOptimalTaskSlot(
+          next.duration,
+          next.focusType,
+          next.dateDisplay,
+          next.neededBuffer,
+          undefined,
+          next.id
+        );
+        const recMin = parseTime24ToMinutes(recommendedStart);
+        const shiftStartMin =
+          recMin !== null && recMin >= earliestNextStart
+            ? recMin
+            : Math.min(Math.max(0, 23 * 60 + 55 - next.duration), earliestNextStart);
+        const shiftEndMin = Math.min(23 * 60 + 59, shiftStartMin + next.duration);
 
         const formatHour = (mins: number) => {
-          const hh = String(Math.floor(mins / 60) % 24).padStart(2, '0');
-          const mm = String(mins % 60).padStart(2, '0');
+          const clamped = Math.max(0, Math.min(23 * 60 + 59, mins));
+          const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+          const mm = String(clamped % 60).padStart(2, '0');
           return `${hh}:${mm}`;
         };
 
@@ -86,7 +101,7 @@ export const ReschedulingScreen: React.FC = () => {
     }
 
     return list;
-  }, [tasks, rebalanceProposal, rescheduleAlertResolved]);
+  }, [tasks, rebalanceProposal, rescheduleAlertResolved, suggestOptimalTaskSlot]);
 
   const hasOverlap = realProposals.length > 0 && !rescheduleAlertResolved;
 

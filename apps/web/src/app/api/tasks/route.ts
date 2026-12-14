@@ -219,6 +219,30 @@ export async function POST(request: Request) {
           ? body.recurrenceDays.slice(0, 128)
           : JSON.stringify(body.recurrenceDays).slice(0, 128))
       : null;
+    const safeRecurrenceExcludedDates = (() => {
+      if (!body.recurrenceExcludedDates) return null;
+      const arr = Array.isArray(body.recurrenceExcludedDates)
+        ? body.recurrenceExcludedDates
+        : typeof body.recurrenceExcludedDates === 'string' && body.recurrenceExcludedDates.trim().startsWith('[')
+        ? (() => {
+            try {
+              const p = JSON.parse(body.recurrenceExcludedDates);
+              return Array.isArray(p) ? p : [];
+            } catch {
+              return [];
+            }
+          })()
+        : [];
+      const clean = Array.from(
+        new Set(
+          arr
+            .filter((item): item is string => typeof item === 'string')
+            .map((item) => normalizeToISODate(item.trim()))
+            .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso))
+        )
+      ).slice(0, 180);
+      return clean.length > 0 ? JSON.stringify(clean) : null;
+    })();
     const safeNotes = body.notes ? clampString(body.notes, 2000) || null : null;
     const safeLinkedGroupId =
       typeof body.linkedGroupId === 'string' && body.linkedGroupId.trim()
@@ -346,6 +370,7 @@ export async function POST(request: Request) {
       isRecurring: Boolean(body.isRecurring),
       recurrencePattern: safeRecurrencePattern,
       recurrenceDays: safeRecurrenceDays,
+      recurrenceExcludedDates: safeRecurrenceExcludedDates,
       startHourDisplay: normalizedStart.value,
       dateDisplay: normalizedDate,
       plannedDateDisplay,

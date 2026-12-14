@@ -39,6 +39,7 @@ export const AddTaskModal: React.FC = () => {
     addTask,
     updateTask,
     removeTask,
+    skipRecurringTaskOnDate,
     suggestOptimalTaskSlot,
     suggestOptimalScheduleSlot,
     showToast,
@@ -339,6 +340,15 @@ export const AddTaskModal: React.FC = () => {
     }
   };
 
+  const handleDeleteSingleOccurrence = () => {
+    if (taskToEdit) {
+      const targetISO = normalizeToISODate(dateDisplay || taskToEdit.dateDisplay || '');
+      skipRecurringTaskOnDate(taskToEdit.id, targetISO);
+      setIsConfirmDeleteOpen(false);
+      closeAddTaskModal();
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -353,31 +363,67 @@ export const AddTaskModal: React.FC = () => {
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900 mb-1">
-                {language === 'id' ? 'Hapus Tugas Ini?' : 'Delete This Task?'}
+                {taskToEdit?.isRecurring
+                  ? language === 'id'
+                    ? 'Hapus Tugas Berulang'
+                    : 'Delete Recurring Task'
+                  : language === 'id'
+                  ? 'Hapus Tugas Ini?'
+                  : 'Delete This Task?'}
               </h3>
               <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                {language === 'id'
+                {taskToEdit?.isRecurring
+                  ? language === 'id'
+                    ? `Pilih apakah Anda ingin melewati "${taskToEdit.title}" untuk satu hari saja atau menghapus seluruh jadwal berulangnya.`
+                    : `Choose whether to remove "${taskToEdit.title}" for a single day only or delete all recurring occurrences.`
+                  : language === 'id'
                   ? `Tugas "${taskToEdit?.title}" akan dihapus dari jadwal Anda. Anda tetap dapat menambahkannya kembali kapan saja.`
                   : `"${taskToEdit?.title}" will be removed from your schedule. You can always add it back later if needed.`}
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsConfirmDeleteOpen(false)}
-                className="py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors"
-              >
-                {language === 'id' ? 'Batal' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteTask}
-                className="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-sm transition-all"
-              >
-                {language === 'id' ? 'Ya, Hapus' : 'Yes, Delete'}
-              </button>
-            </div>
+            {taskToEdit?.isRecurring ? (
+              <div className="space-y-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={handleDeleteSingleOccurrence}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+                >
+                  {language === 'id' ? 'Hapus untuk Hari Ini Saja' : 'Delete for This Day Only'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteTask}
+                  className="w-full py-2.5 px-4 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs transition-all cursor-pointer"
+                >
+                  {language === 'id' ? 'Hapus Semua Jadwal Berulang' : 'Delete All Recurring Occurrences'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmDeleteOpen(false)}
+                  className="w-full py-2 px-4 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  {language === 'id' ? 'Batal' : 'Cancel'}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmDeleteOpen(false)}
+                  className="py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors"
+                >
+                  {language === 'id' ? 'Batal' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteTask}
+                  className="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-sm transition-all"
+                >
+                  {language === 'id' ? 'Ya, Hapus' : 'Yes, Delete'}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>

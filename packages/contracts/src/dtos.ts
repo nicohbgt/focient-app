@@ -186,6 +186,7 @@ export interface CreateTaskDto {
   isRecurring?: boolean;
   recurrencePattern?: 'daily' | 'weekdays' | 'weekly' | 'custom';
   recurrenceDays?: number[] | string;
+  recurrenceExcludedDates?: string[] | string;
 }
 
 export interface UpdateTaskDto {
@@ -225,6 +226,7 @@ export interface UpdateTaskDto {
   isRecurring?: boolean;
   recurrencePattern?: 'daily' | 'weekdays' | 'weekly' | 'custom' | null;
   recurrenceDays?: number[] | string | null;
+  recurrenceExcludedDates?: string[] | string | null;
 }
 
 export interface MarkTaskCompleteDto {
@@ -267,6 +269,7 @@ export interface TaskResponseDto {
   isRecurring?: boolean;
   recurrencePattern?: string | null;
   recurrenceDays?: number[] | string | null;
+  recurrenceExcludedDates?: string[] | string | null;
   focusType?: string;
   restMinutes?: number;
   needRestAfter?: boolean;

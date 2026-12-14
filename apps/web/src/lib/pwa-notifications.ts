@@ -200,38 +200,56 @@ export async function showPwaNotification(payload: PwaNotificationPayload): Prom
   const {
     title,
     body,
-    icon = '/brand/focient-logo.png',
-    badge = '/brand/focient-logo.png',
-    tag = 'focient-alert',
+    icon = '/icons/icon-192x192.png',
+    badge = '/icons/icon-192x192.png',
+    tag = `focient-alert-${Date.now()}`,
     url = '/dashboard',
   } = payload;
 
+  // 1. Prefer active Service Worker registration (supports mobile PWA background, vibration & actions)
   try {
-    // Prefer Service Worker registration if available (supports mobile PWA background & actions)
     if (!swRegistration && 'serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       swRegistration = reg || null;
     }
 
-    if (swRegistration && 'showNotification' in swRegistration) {
-      await swRegistration.showNotification(title, {
+    if (swRegistration?.active && 'showNotification' in swRegistration) {
+      const swOptions: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
         body,
         icon,
         badge,
         tag,
+        renotify: true,
+        vibrate: [100, 50, 100],
         data: { url },
-      });
+      };
+      await swRegistration.showNotification(title, swOptions);
       return true;
     }
+  } catch {
+    // Fall through cleanly to native Notification constructor
+  }
 
-    // Direct Notification constructor fallback (standard desktop browser)
-    new Notification(title, {
+  // 2. Direct Notification constructor fallback (standard desktop & mobile browsers when SW is not yet active)
+  try {
+    const notification = new Notification(title, {
       body,
       icon,
       badge,
       tag,
       data: { url },
     });
+    notification.onclick = () => {
+      try {
+        window.focus();
+        if (url && typeof window !== 'undefined') {
+          window.location.href = url;
+        }
+        notification.close();
+      } catch {
+        // ignore focus errors
+      }
+    };
     return true;
   } catch {
     return false;

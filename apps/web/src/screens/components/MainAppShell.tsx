@@ -40,7 +40,6 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
     language,
     user,
     isAuthenticated,
-    setLanguage,
     badgeCounts,
     isScrolled,
     activeCalendarDate,
@@ -241,13 +240,13 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
               <button
                 type="button"
                 onClick={openNotificationPanel}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative"
+                className="w-9 h-9 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors relative flex items-center justify-center cursor-pointer"
                 title={language === 'id' ? 'Notifikasi' : 'Notifications'}
-                aria-label="Notifications"
+                aria-label={language === 'id' ? 'Notifikasi' : 'Notifications'}
               >
-                <BellIcon size="xs" />
+                <BellIcon size={18} />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold tabular-nums flex items-center justify-center ring-2 ring-white">
                     {unreadNotificationCount}
                   </span>
                 )}
@@ -286,46 +285,42 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
             ------------------------------------------------------------- */}
         {(isForcedMobile || true) && (
           <header
-            className={`flex items-center justify-between px-4 py-2.5 bg-white border-b sticky top-0 z-30 transition-all ${
-              isForcedMobile ? 'flex' : 'md:hidden'
+            className={`items-center justify-between px-4 py-2.5 bg-white border-b sticky top-0 z-30 transition-all ${
+              isForcedMobile ? 'flex' : 'flex md:hidden'
             } ${
               isScrolled
                 ? 'border-slate-300 shadow-xs bg-white/95 backdrop-blur-md'
                 : 'border-slate-200 shadow-none'
             }`}
           >
-            {/* Brand Wordmark (Standalone & Spacious) */}
-            <Link
-              href="/dashboard"
-              className="flex items-center cursor-pointer py-1"
-              onClick={(e) => safeNavigate('dashboard', e)}
-              aria-label="FoCient Dashboard"
-            >
-              <FoCientWordmark height={16} className="transition-opacity hover:opacity-85" />
-            </Link>
-
-            {/* Mobile Header Actions */}
-            <div className="flex items-center gap-2">
-              {/* Language Switcher */}
-              <button
-                type="button"
-                onClick={() => setLanguage(language === 'en' ? 'id' : 'en')}
-                className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 uppercase"
+            {/* Brand Wordmark + Active Feature Context */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Link
+                href="/dashboard"
+                className="flex items-center cursor-pointer py-1 shrink-0"
+                onClick={(e) => safeNavigate('dashboard', e)}
+                aria-label="FoCient Dashboard"
               >
-                {language}
-              </button>
+                <FoCientWordmark height={16} className="transition-opacity hover:opacity-85" />
+              </Link>
+              <span className="h-3.5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+              <span className="text-xs font-bold text-slate-700 truncate">
+                {getScreenTitle()}
+              </span>
+            </div>
 
-              {/* Mobile Notification Trigger */}
+            {/* Mobile Header Actions: Prominent Notification Bell (Language is strictly managed in Settings) */}
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={openNotificationPanel}
-                className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative min-w-[40px] min-h-[40px] flex items-center justify-center"
+                className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:text-slate-900 hover:bg-slate-100 active:scale-95 transition-all relative flex items-center justify-center shadow-2xs cursor-pointer"
                 title={language === 'id' ? 'Notifikasi' : 'Notifications'}
-                aria-label="Notifications"
+                aria-label={language === 'id' ? 'Notifikasi' : 'Notifications'}
               >
-                <BellIcon size="xs" />
+                <BellIcon size={20} />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute top-1 right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-blue-600 text-white text-[8px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold tabular-nums flex items-center justify-center ring-2 ring-white">
                     {unreadNotificationCount}
                   </span>
                 )}

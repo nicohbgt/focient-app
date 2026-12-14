@@ -179,11 +179,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen: propIsOp
         id: 'action-switch-lang',
         category: 'actions',
         title: copywriting.navigation.switchLanguage,
-        subtitle: locale === 'id' ? 'Saat ini: Bahasa Indonesia' : 'Current: English',
+        subtitle:
+          locale === 'id'
+            ? 'Buka Pengaturan Akun & Bahasa'
+            : 'Open Account & Language Settings',
         icon: <SparklesIcon size="sm" />,
         shortcutBadge: 'L',
         onSelect: () => {
-          store.toggleLanguage();
+          store.safeNavigate('settings');
           handleClose();
         },
       },

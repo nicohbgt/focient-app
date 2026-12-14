@@ -218,6 +218,10 @@ const TaskCoreSchema = z.object({
   isRecurring: z.boolean().optional(),
   recurrencePattern: z.enum(['daily', 'weekdays', 'weekly', 'custom']).nullable().optional(),
   recurrenceDays: z.union([z.array(z.number().int().min(0).max(6)), z.string().max(60)]).nullable().optional(),
+  recurrenceExcludedDates: z
+    .union([z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)), z.string().max(2048)])
+    .nullable()
+    .optional(),
 });
 
 export const CreateTaskSchema = TaskCoreSchema.extend({

@@ -410,7 +410,10 @@ export const TaskListScreen: React.FC = () => {
 
                       <div
                         className="flex-1 cursor-pointer overflow-hidden"
-                        onClick={() => setSelectedTaskForDetail(t)}
+                        onClick={() => {
+                          const selectedDayISO = `${year}-${String(month + 1).padStart(2, '0')}-${String(validSelectedDay).padStart(2, '0')}`;
+                          setSelectedTaskForDetail(t, selectedDayISO);
+                        }}
                       >
                         <div className="flex items-center gap-1.5 flex-wrap mb-1">
                           <span
@@ -548,8 +551,12 @@ export const TaskListScreen: React.FC = () => {
                                   : `Early -${ev.savedMinutes}m`
                                 : ev.outcome === 'late'
                                 ? language === 'id'
-                                  ? `Terlambat +${ev.delayMinutes}m`
-                                  : `Late +${ev.delayMinutes}m`
+                                  ? `Waktu Ekstra +${ev.delayMinutes}m`
+                                  : `Extra +${ev.delayMinutes}m`
+                                : ev.onPlan
+                                ? language === 'id'
+                                  ? 'Sesuai Rencana'
+                                  : 'On Plan'
                                 : language === 'id'
                                 ? 'Tepat Waktu'
                                 : 'On Time'}

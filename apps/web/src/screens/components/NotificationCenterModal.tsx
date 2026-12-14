@@ -47,7 +47,9 @@ export const NotificationCenterModal: React.FC = () => {
 
   if (!isNotificationPanelOpen) return null;
 
-  const filteredNotifications = notifications.filter((n) => {
+  const visibleNotifications = notifications.filter((n) => n.category !== 'workload');
+
+  const filteredNotifications = visibleNotifications.filter((n) => {
     if (filterCategory === 'all') return true;
     return n.category === filterCategory;
   });
@@ -236,7 +238,6 @@ export const NotificationCenterModal: React.FC = () => {
             {[
               { id: 'all', labelEn: 'All', labelId: 'Semua' },
               { id: 'task', labelEn: 'Tasks', labelId: 'Tugas' },
-              { id: 'workload', labelEn: 'Workload', labelId: 'Beban Kerja' },
               { id: 'summary', labelEn: 'Summary', labelId: 'Rangkuman' },
               { id: 'rest', labelEn: 'Rest', labelId: 'Istirahat' },
             ].map((tab) => {

@@ -43,11 +43,13 @@ export const TaskDetailModal: React.FC = () => {
   const {
     tasks,
     selectedTaskForDetail,
+    selectedTaskOccurrenceDate,
     setSelectedTaskForDetail,
     detailModalFocusActualDuration,
     clearDetailModalFocusActualDuration,
     updateTask,
     removeTask,
+    skipRecurringTaskOnDate,
     startTask,
     pauseTask,
     resumeTask,
@@ -192,6 +194,17 @@ export const TaskDetailModal: React.FC = () => {
 
   const handleDeleteDirect = () => {
     removeTask(task.id);
+    setIsConfirmDeleteOpen(false);
+    setIsEditing(false);
+    setSelectedTaskForDetail(null);
+  };
+
+  const handleDeleteSingleOccurrence = () => {
+    const targetISO =
+      selectedTaskOccurrenceDate ||
+      normalizeToISODate(editDate || task.dateDisplay || '') ||
+      normalizeToISODate(formatCurrentDate(new Date(), 'en'));
+    skipRecurringTaskOnDate(task.id, targetISO);
     setIsConfirmDeleteOpen(false);
     setIsEditing(false);
     setSelectedTaskForDetail(null);
@@ -382,7 +395,7 @@ export const TaskDetailModal: React.FC = () => {
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in"
     >
       <div className="bg-white rounded-2xl shadow-focient-4 max-w-lg w-full overflow-hidden border border-slate-200 animate-scale-up max-h-[90vh] flex flex-col">
-        {/* State 1: Guarded Delete Confirmation (only for recurring or linked parent tasks) */}
+        {/* State 1: Guarded Delete Confirmation (recurring single-day vs series, or linked parent tasks) */}
         {isConfirmDeleteOpen ? (
           <div className="p-6 text-center space-y-4 my-auto">
             <div className="w-14 h-14 mx-auto rounded-full bg-red-50 text-red-600 flex items-center justify-center">
@@ -390,35 +403,71 @@ export const TaskDetailModal: React.FC = () => {
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900 mb-1">
-                {language === 'id' ? 'Hapus Tugas Ini?' : 'Delete This Task?'}
+                {task.isRecurring
+                  ? language === 'id'
+                    ? 'Hapus Tugas Berulang'
+                    : 'Delete Recurring Task'
+                  : language === 'id'
+                  ? 'Hapus Tugas Ini?'
+                  : 'Delete This Task?'}
               </h3>
               <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                {dependentChildren.length > 0
+                {task.isRecurring
                   ? language === 'id'
-                    ? `Tugas "${task.title}" memiliki ${dependentChildren.length} tugas lanjutan dalam rangkaiannya. Anda tetap bisa membatalkan penghapusan lewat tombol Urungkan.`
-                    : `"${task.title}" has ${dependentChildren.length} linked follow-up step(s). You can still restore it via Undo.`
+                    ? `Pilih apakah Anda hanya ingin melewati "${task.title}" untuk satu hari ini saja (${formatToDisplayDate(selectedTaskOccurrenceDate || task.dateDisplay)}) atau menghapus seluruh jadwal berulangnya.`
+                    : `Choose whether to remove "${task.title}" for this single day only (${formatToDisplayDate(selectedTaskOccurrenceDate || task.dateDisplay)}) or delete the entire recurring series.`
                   : language === 'id'
-                  ? `Tugas berulang "${task.title}" akan dihapus dari jadwal Anda. Anda tetap bisa membatalkannya lewat tombol Urungkan.`
-                  : `Recurring task "${task.title}" will be removed from your schedule. You can still restore it via Undo.`}
+                  ? `Tugas "${task.title}" memiliki ${dependentChildren.length} tugas lanjutan dalam rangkaiannya. Anda tetap bisa membatalkan penghapusan lewat tombol Urungkan.`
+                  : `"${task.title}" has ${dependentChildren.length} linked follow-up step(s). You can still restore it via Undo.`}
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsConfirmDeleteOpen(false)}
-                className="py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors"
-              >
-                {language === 'id' ? 'Batal' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteDirect}
-                className="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-sm transition-all"
-              >
-                {language === 'id' ? 'Ya, Hapus' : 'Yes, Delete'}
-              </button>
-            </div>
+            {task.isRecurring ? (
+              <div className="space-y-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={handleDeleteSingleOccurrence}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+                >
+                  {language === 'id'
+                    ? `Hapus untuk Hari Ini Saja (${formatToDisplayDate(selectedTaskOccurrenceDate || task.dateDisplay)})`
+                    : `Delete for This Day Only (${formatToDisplayDate(selectedTaskOccurrenceDate || task.dateDisplay)})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteDirect}
+                  className="w-full py-2.5 px-4 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs transition-all cursor-pointer"
+                >
+                  {language === 'id'
+                    ? 'Hapus Semua Jadwal Berulang'
+                    : 'Delete All Recurring Occurrences'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmDeleteOpen(false)}
+                  className="w-full py-2 px-4 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  {language === 'id' ? 'Batal' : 'Cancel'}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsConfirmDeleteOpen(false)}
+                  className="py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors"
+                >
+                  {language === 'id' ? 'Batal' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteDirect}
+                  className="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-sm transition-all"
+                >
+                  {language === 'id' ? 'Ya, Hapus' : 'Yes, Delete'}
+                </button>
+              </div>
+            )}
           </div>
         ) : isEditing ? (
           /* State 2: Unified In-Place Edit Task Sheet (zero double modal hop) */
@@ -1070,8 +1119,12 @@ export const TaskDetailModal: React.FC = () => {
                           : `Early -${executionEval.savedMinutes}m`
                         : executionEval.outcome === 'late'
                         ? language === 'id'
-                          ? `Terlambat +${executionEval.delayMinutes}m`
-                          : `Late +${executionEval.delayMinutes}m`
+                          ? `Waktu Ekstra +${executionEval.delayMinutes}m`
+                          : `Extra +${executionEval.delayMinutes}m`
+                        : executionEval.onPlan
+                        ? language === 'id'
+                          ? 'Sesuai Rencana'
+                          : 'On Plan'
                         : language === 'id'
                         ? 'Tepat Waktu'
                         : 'On Time'
@@ -1198,6 +1251,11 @@ export const TaskDetailModal: React.FC = () => {
                           : `Actual: ${executionEval.actualDurationMinutes ?? executionEval.plannedDurationMinutes}m`}
                       </span>
                     </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                      {language === 'id'
+                        ? 'Toleransi Sesuai Rencana: durasi hingga +15 menit dan geser jam mulai ±15 menit di hari yang sama.'
+                        : 'On-Plan grace: up to +15m duration and ±15m start-time shift on the same day.'}
+                    </p>
 
                     {!isEditingActual ? (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

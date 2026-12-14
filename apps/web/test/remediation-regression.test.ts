@@ -127,6 +127,8 @@ describe('Wave 1-3 Behavioral Remediation Regressions', () => {
   });
 
   it('task-form-utils detects recurring schedule collisions and excludes cyclic link descendants', () => {
+    const tomorrow = new Date(Date.now() + 86400000);
+    const tomorrowISO = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
     const baseTask: MobileTask = {
       id: 'rec-1',
       title: 'Daily Standup',
@@ -148,7 +150,7 @@ describe('Wave 1-3 Behavioral Remediation Regressions', () => {
       id: 'child-1',
       title: 'Follow-up Spec',
       isRecurring: false,
-      dateDisplay: '2026-12-09',
+      dateDisplay: tomorrowISO,
       startHourDisplay: '10:00',
       dependsOnTaskId: 'rec-1',
       linkedGroupId: 'grp_rec-1',
@@ -164,7 +166,7 @@ describe('Wave 1-3 Behavioral Remediation Regressions', () => {
     };
 
     const conflict = findScheduleConflictUsingRecurrence([baseTask, childTask, grandChild], {
-      dateDisplay: '2026-12-09',
+      dateDisplay: tomorrowISO,
       startHourDisplay: '09:15',
       durationMinutes: 30,
     });

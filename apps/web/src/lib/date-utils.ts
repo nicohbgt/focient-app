@@ -429,6 +429,7 @@ export interface TaskRecurrenceInfo {
   isRecurring?: boolean;
   recurrencePattern?: 'daily' | 'weekdays' | 'weekly' | 'custom' | string;
   recurrenceDays?: number[];
+  recurrenceExcludedDates?: string[] | string | null;
 }
 
 /**
@@ -523,6 +524,30 @@ export function isTaskOnDate(
     today.setHours(0, 0, 0, 0);
 
     const targetMidnight = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    const targetISO = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}-${String(targetDate.getDate()).padStart(2, '0')}`;
+
+    // Single-day skipped / deleted occurrences MUST NOT render on that excluded calendar date
+    if (recurrence.recurrenceExcludedDates) {
+      let excludedList: string[] = [];
+      if (Array.isArray(recurrence.recurrenceExcludedDates)) {
+        excludedList = recurrence.recurrenceExcludedDates;
+      } else if (typeof recurrence.recurrenceExcludedDates === 'string') {
+        const rawEx = recurrence.recurrenceExcludedDates.trim();
+        if (rawEx.startsWith('[')) {
+          try {
+            const parsedEx = JSON.parse(rawEx);
+            if (Array.isArray(parsedEx)) excludedList = parsedEx.filter((x) => typeof x === 'string');
+          } catch {
+            // ignore malformed JSON
+          }
+        } else if (rawEx) {
+          excludedList = rawEx.split(',').map((s) => s.trim());
+        }
+      }
+      if (excludedList.some((ex) => normalizeToISODate(ex) === targetISO)) {
+        return false;
+      }
+    }
 
     // Recurring schedules MUST NOT show on past days prior to today
     if (targetMidnight.getTime() < today.getTime()) {

@@ -67,6 +67,8 @@ export default function TaskDetailPage({
     tasks,
     updateTask,
     removeTask,
+    skipRecurringTaskOnDate,
+    selectedTaskOccurrenceDate,
     startTask,
     pauseTask,
     resumeTask,
@@ -86,6 +88,7 @@ export default function TaskDetailPage({
   const task = tasks.find((t) => t.id === taskId);
 
   const [isEditing, setIsEditing] = useState(false);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [isEditingActual, setIsEditingActual] = useState(false);
   const [actualDurationInput, setActualDurationInput] = useState('');
   const [editTitle, setEditTitle] = useState('');
@@ -250,7 +253,27 @@ export default function TaskDetailPage({
   };
 
   const handleDelete = () => {
+    if (task.isRecurring) {
+      setIsConfirmDeleteOpen(true);
+      return;
+    }
     removeTask(task.id);
+    router.push('/tasks');
+  };
+
+  const handleDeleteSeries = () => {
+    removeTask(task.id);
+    setIsConfirmDeleteOpen(false);
+    router.push('/tasks');
+  };
+
+  const handleDeleteSingleDay = () => {
+    const targetISO =
+      selectedTaskOccurrenceDate ||
+      normalizeToISODate(editDate || task.dateDisplay || '') ||
+      normalizeToISODate(formatCurrentDate(new Date(), 'en'));
+    skipRecurringTaskOnDate(task.id, targetISO);
+    setIsConfirmDeleteOpen(false);
     router.push('/tasks');
   };
 
@@ -291,6 +314,43 @@ export default function TaskDetailPage({
 
       {/* Main Unified Task Card */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+        {isConfirmDeleteOpen && task.isRecurring && (
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs animate-fade-in">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {language === 'id' ? 'Hapus Tugas Berulang' : 'Delete Recurring Task'}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                {language === 'id'
+                  ? `Pilih untuk melewati "${task.title}" pada satu hari saja (${formatToDisplayDate(selectedTaskOccurrenceDate || task.dateDisplay)}) atau menghapus seluruh rangkaian berulangnya.`
+                  : `Choose to skip "${task.title}" for this single day only (${formatToDisplayDate(selectedTaskOccurrenceDate || task.dateDisplay)}) or delete the entire recurring series.`}
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDeleteSingleDay}
+                className="px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs cursor-pointer"
+              >
+                {language === 'id' ? 'Hapus untuk Hari Ini Saja' : 'Delete for This Day Only'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSeries}
+                className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs cursor-pointer"
+              >
+                {language === 'id' ? 'Hapus Semua Jadwal Berulang' : 'Delete All Occurrences'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsConfirmDeleteOpen(false)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-semibold text-xs cursor-pointer"
+              >
+                {language === 'id' ? 'Batal' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        )}
         {editError && (
           <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
             {editError}
@@ -700,7 +760,9 @@ export default function TaskDetailPage({
                       {executionEval.outcome === 'early'
                         ? language === 'id' ? `Lebih Cepat -${executionEval.savedMinutes}m` : `Early -${executionEval.savedMinutes}m`
                         : executionEval.outcome === 'late'
-                        ? language === 'id' ? `Terlambat +${executionEval.delayMinutes}m` : `Late +${executionEval.delayMinutes}m`
+                        ? language === 'id' ? `Waktu Ekstra +${executionEval.delayMinutes}m` : `Extra +${executionEval.delayMinutes}m`
+                        : executionEval.onPlan
+                        ? language === 'id' ? 'Sesuai Rencana' : 'On Plan'
                         : language === 'id' ? 'Tepat Waktu' : 'On Time'}
                     </span>
                   )}

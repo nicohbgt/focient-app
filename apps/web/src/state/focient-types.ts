@@ -63,6 +63,8 @@ export interface MobileTask {
   isRecurring?: boolean;
   recurrencePattern?: RecurrencePattern;
   recurrenceDays?: number[];
+  /** ISO calendar dates ('YYYY-MM-DD') skipped/deleted for this single occurrence without deleting the recurring series. */
+  recurrenceExcludedDates?: string[];
   /** Snapshot of original planned schedule when created (for Plan vs Actual evaluation). */
   plannedDateDisplay?: string;
   plannedStartHourDisplay?: string;
@@ -285,6 +287,7 @@ export interface FocientContextType {
   addTask: (task: Omit<MobileTask, 'id'> & { id?: string }) => boolean;
   updateTask: (task: MobileTask) => boolean;
   removeTask: (id: string) => void;
+  skipRecurringTaskOnDate: (id: string, dateISO?: string) => boolean;
   startTask: (id: string) => void;
   pauseTask: (id: string) => void;
   resumeTask: (id: string) => void;
@@ -296,7 +299,8 @@ export interface FocientContextType {
   setSelectedCalendarDay: (day: number) => void;
   selectedDateTitle: string;
   selectedTaskForDetail: MobileTask | null;
-  setSelectedTaskForDetail: (task: MobileTask | null) => void;
+  selectedTaskOccurrenceDate: string;
+  setSelectedTaskForDetail: (task: MobileTask | null, occurrenceDateISO?: string) => void;
   detailModalFocusActualDuration: boolean;
   openTaskDetailForDurationEdit: (task: MobileTask) => void;
   clearDetailModalFocusActualDuration: () => void;

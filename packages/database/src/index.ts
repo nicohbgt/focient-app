@@ -105,6 +105,11 @@ export const SCHEMA_COLUMN_REQUIREMENTS: readonly SchemaColumnRequirement[] = [
     ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrenceDays" TEXT`,
   },
   {
+    table: 'tasks',
+    column: 'recurrenceExcludedDates',
+    ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrenceExcludedDates" TEXT`,
+  },
+  {
     table: 'categories',
     column: 'scheduleWindow',
     ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "scheduleWindow" TEXT NOT NULL DEFAULT 'active_hours'`,

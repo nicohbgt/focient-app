@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useFocient } from '../../state/focient-store';
-import { ArrowLeftIcon, AlertCircleIcon, EyeIcon, EyeOffIcon } from '../../components/icons';
+import { AlertCircleIcon, EyeIcon, EyeOffIcon } from '../../components/icons';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { authClient } from '../../lib/auth-client';
 
@@ -57,17 +57,6 @@ export const LoginScreen: React.FC = () => {
 
   return (
     <div className="min-h-full flex flex-col justify-center px-4 py-8 max-w-[420px] mx-auto w-full animate-fade-in font-sans">
-      {/* Top Back Nav */}
-      <div className="mb-4">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors"
-        >
-          <ArrowLeftIcon size="xs" />
-          <span>{language === 'id' ? 'Kembali' : 'Back'}</span>
-        </Link>
-      </div>
-
       {/* Single Authentication Card */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
         <div className="mb-6">

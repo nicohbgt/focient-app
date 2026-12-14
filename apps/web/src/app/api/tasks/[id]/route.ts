@@ -198,6 +198,33 @@ export async function PUT(
             : JSON.stringify(body.recurrenceDays).slice(0, 128);
       }
     }
+    if (body.recurrenceExcludedDates !== undefined) {
+      if (body.recurrenceExcludedDates === null || body.recurrenceExcludedDates === '') {
+        patch.recurrenceExcludedDates = null;
+      } else {
+        const rawArr = Array.isArray(body.recurrenceExcludedDates)
+          ? body.recurrenceExcludedDates
+          : typeof body.recurrenceExcludedDates === 'string' && body.recurrenceExcludedDates.trim().startsWith('[')
+          ? (() => {
+              try {
+                const p = JSON.parse(body.recurrenceExcludedDates);
+                return Array.isArray(p) ? p : [];
+              } catch {
+                return [];
+              }
+            })()
+          : [];
+        const cleanDates = Array.from(
+          new Set(
+            rawArr
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => normalizeToISODate(item.trim()))
+              .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso))
+          )
+        ).slice(0, 180);
+        patch.recurrenceExcludedDates = cleanDates.length > 0 ? JSON.stringify(cleanDates) : null;
+      }
+    }
     if (body.startHourDisplay !== undefined) {
       const rawTime = typeof body.startHourDisplay === 'string' ? body.startHourDisplay.trim() : '';
       if (rawTime !== '' && !isValidTime24(rawTime)) {

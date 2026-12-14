@@ -25,8 +25,12 @@ export const Step3TimeScreen: React.FC = () => {
   const [localEnd, setLocalEnd] = useState(endHour || '00:00');
 
   // Quiet Hours (Jam Tenang untuk istirahat tanpa tugas)
-  const [localQuietStart, setLocalQuietStart] = useState(quietHourStart || '00:00');
-  const [localQuietEnd, setLocalQuietEnd] = useState(quietHourEnd || '00:00');
+  const hasSavedCustomQuiet =
+    Boolean(quietHourStart && quietHourEnd) &&
+    quietHourStart !== quietHourEnd &&
+    !(quietHourStart === '00:00' && quietHourEnd === '00:00');
+  const [localQuietStart, setLocalQuietStart] = useState(hasSavedCustomQuiet ? quietHourStart : '22:00');
+  const [localQuietEnd, setLocalQuietEnd] = useState(hasSavedCustomQuiet ? quietHourEnd : '07:00');
   const [quietEnabled, setQuietEnabled] = useState(Boolean(quietHourEnabled));
 
   // 10m as default rest buffer
@@ -81,6 +85,14 @@ export const Step3TimeScreen: React.FC = () => {
         return;
       }
     }
+    const effectiveQuietStart =
+      quietEnabled && localQuietStart === '00:00' && localQuietEnd === '00:00'
+        ? '22:00'
+        : localQuietStart;
+    const effectiveQuietEnd =
+      quietEnabled && localQuietStart === '00:00' && localQuietEnd === '00:00'
+        ? '07:00'
+        : localQuietEnd;
     setError(null);
     setTimeAllocation(
       localStart,
@@ -88,8 +100,8 @@ export const Step3TimeScreen: React.FC = () => {
       restMinutes,
       undefined,
       undefined,
-      localQuietStart,
-      localQuietEnd,
+      effectiveQuietStart,
+      effectiveQuietEnd,
       quietEnabled
     );
     setOnboardingStep(4);

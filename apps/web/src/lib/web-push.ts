@@ -347,10 +347,10 @@ export async function sendWebPushBroadcast(
   const payloadString = JSON.stringify({
     title: payload.title,
     body: payload.body,
-    icon: payload.icon || '/brand/focient-logo.png',
-    badge: payload.badge || '/brand/focient-logo.png',
+    icon: payload.icon || '/icons/icon-192x192.png',
+    badge: payload.badge || '/icons/icon-192x192.png',
     url: payload.url || '/dashboard',
-    tag: payload.tag || 'focient-notification',
+    tag: payload.tag || `focient-notification-${Date.now()}`,
     timestamp: payload.timestamp || Date.now(),
   });
 
@@ -406,10 +406,10 @@ export async function sendWebPushToUser(
   const payloadString = JSON.stringify({
     title: payload.title,
     body: payload.body,
-    icon: payload.icon || '/brand/focient-logo.png',
-    badge: payload.badge || '/brand/focient-logo.png',
+    icon: payload.icon || '/icons/icon-192x192.png',
+    badge: payload.badge || '/icons/icon-192x192.png',
     url: payload.url || '/dashboard',
-    tag: payload.tag || 'focient-notification',
+    tag: payload.tag || `focient-notification-${Date.now()}`,
     timestamp: payload.timestamp || Date.now(),
   });
 

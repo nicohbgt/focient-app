@@ -3,7 +3,7 @@
  * Handles background push notifications, notification clicks, and responsive reminders.
  */
 
-const CACHE_NAME = 'focient-pwa-assets-v2';
+const CACHE_NAME = 'focient-pwa-assets-v3';
 const PRECACHE_ASSETS = [
   '/manifest.json',
   '/icons/icon-192x192.png',
@@ -11,6 +11,7 @@ const PRECACHE_ASSETS = [
   '/icons/icon-maskable-192x192.png',
   '/icons/icon-maskable-512x512.png',
   '/apple-touch-icon.png',
+  '/brand/focient-logo.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -33,7 +34,12 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.json' || url.pathname === '/apple-touch-icon.png') {
+  if (
+    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/brand/') ||
+    url.pathname === '/manifest.json' ||
+    url.pathname === '/apple-touch-icon.png'
+  ) {
     event.respondWith(
       caches.match(event.request).then((cached) => cached || fetch(event.request))
     );
@@ -45,8 +51,8 @@ self.addEventListener('push', (event) => {
   let data = {
     title: 'FoCient Focus Reminder',
     body: 'Time to calibrate your focus rhythm.',
-    icon: '/brand/focient-logo.png',
-    badge: '/brand/focient-logo.png',
+    icon: '/icons/icon-192x192.png',
+    badge: '/icons/icon-192x192.png',
     url: '/dashboard',
     tag: 'focient-notification',
   };
@@ -61,9 +67,10 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: data.icon || '/brand/focient-logo.png',
-    badge: data.badge || '/brand/focient-logo.png',
-    tag: data.tag || 'focient-notification',
+    icon: data.icon || '/icons/icon-192x192.png',
+    badge: data.badge || '/icons/icon-192x192.png',
+    tag: data.tag || `focient-notification-${Date.now()}`,
+    renotify: true,
     data: {
       url: data.url || '/dashboard',
     },
@@ -107,9 +114,10 @@ self.addEventListener('message', (event) => {
     const { title, body, url, tag, icon } = event.data;
     self.registration.showNotification(title, {
       body,
-      icon: icon || '/brand/focient-logo.png',
-      badge: '/brand/focient-logo.png',
-      tag: tag || 'focient-reminder',
+      icon: icon || '/icons/icon-192x192.png',
+      badge: '/icons/icon-192x192.png',
+      tag: tag || `focient-reminder-${Date.now()}`,
+      renotify: true,
       data: { url: url || '/dashboard' },
       vibrate: [80, 40, 80],
     });

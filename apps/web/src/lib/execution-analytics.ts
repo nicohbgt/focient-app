@@ -9,6 +9,16 @@ import type { MobileTask, WorkspaceCategory } from '../state/focient-types.js';
 
 export type TaskExecutionOutcome = 'early' | 'on_time' | 'late' | 'in_progress' | 'pending';
 
+/** Grace window (minutes) for same-day start-time adjustments that still count as adhering to plan. */
+export const ON_PLAN_START_TOLERANCE_MINUTES = 15;
+
+/** Default grace window (minutes) over planned duration before a task is treated as needing extra time. */
+export const ON_PLAN_DURATION_TOLERANCE_MINUTES = 15;
+
+export function getTaskDurationGraceMinutes(plannedDurationMinutes: number): number {
+  return plannedDurationMinutes >= 90 ? 20 : ON_PLAN_DURATION_TOLERANCE_MINUTES;
+}
+
 export interface TaskExecutionEvaluation {
   taskId: string;
   plannedDate: string;
@@ -105,17 +115,27 @@ export function evaluateTaskExecution(task: MobileTask): TaskExecutionEvaluation
       ? Math.round(task.actualDurationMinutes)
       : null;
 
-  const startChanged =
-    Boolean(task.plannedStartHourDisplay) &&
-    Boolean(task.startHourDisplay) &&
-    task.plannedStartHourDisplay !== task.startHourDisplay;
+  const plannedStartMin = parseTime24ToMinutes(task.plannedStartHourDisplay);
+  const currentStartMin = parseTime24ToMinutes(task.startHourDisplay);
+  const hasBothValidStarts = plannedStartMin !== null && currentStartMin !== null;
+  const startShiftMinutes = hasBothValidStarts ? Math.abs(currentStartMin - plannedStartMin) : 0;
+
+  const startChangedBeyondGrace = hasBothValidStarts
+    ? startShiftMinutes > ON_PLAN_START_TOLERANCE_MINUTES
+    : Boolean(
+        task.plannedStartHourDisplay &&
+          task.startHourDisplay &&
+          task.plannedStartHourDisplay !== task.startHourDisplay
+      );
   const dateChanged =
     Boolean(task.plannedDateDisplay) &&
     Boolean(task.dateDisplay) &&
     normalizeToISODate(task.plannedDateDisplay) !== normalizeToISODate(task.dateDisplay);
   const explicitReschedules = Math.max(0, Math.round(task.rescheduleCount ?? 0));
-  const wasRescheduled = explicitReschedules > 0 || startChanged || dateChanged;
-  const rescheduleCount = Math.max(explicitReschedules, wasRescheduled ? 1 : 0);
+  const wasRescheduled = hasBothValidStarts
+    ? dateChanged || startChangedBeyondGrace
+    : explicitReschedules > 0 || startChangedBeyondGrace || dateChanged;
+  const rescheduleCount = wasRescheduled ? Math.max(1, explicitReschedules) : 0;
 
   if (task.status !== 'completed') {
     return {
@@ -136,16 +156,24 @@ export function evaluateTaskExecution(task: MobileTask): TaskExecutionEvaluation
 
   const durationDeltaMinutes =
     actualDurationMinutes !== null ? actualDurationMinutes - plannedDurationMinutes : null;
+  const durationGrace = getTaskDurationGraceMinutes(plannedDurationMinutes);
 
+  let completedOnLaterDay = false;
   let finishDeltaMinutes: number | null = null;
   if (task.completedAt) {
     const completedDate = new Date(task.completedAt);
-    const plannedEnd = parseLocalPlannedEnd(plannedDate, plannedStart, plannedDurationMinutes);
-    if (!Number.isNaN(completedDate.getTime()) && plannedEnd) {
-      const diffMins = Math.round((completedDate.getTime() - plannedEnd.getTime()) / 60000);
-      // Only treat same-day or within +/- 12h as meaningful clock delta (avoid skew from marking old backlog days later)
-      if (Math.abs(diffMins) <= 720) {
-        finishDeltaMinutes = diffMins;
+    if (!Number.isNaN(completedDate.getTime())) {
+      const plannedIso = normalizeToISODate(plannedDate);
+      const completedIso = `${completedDate.getFullYear()}-${String(completedDate.getMonth() + 1).padStart(2, '0')}-${String(completedDate.getDate()).padStart(2, '0')}`;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(plannedIso) && completedIso > plannedIso) {
+        completedOnLaterDay = true;
+      }
+      const plannedEnd = parseLocalPlannedEnd(plannedDate, plannedStart, plannedDurationMinutes);
+      if (plannedEnd) {
+        const diffMins = Math.round((completedDate.getTime() - plannedEnd.getTime()) / 60000);
+        if (Math.abs(diffMins) <= 720) {
+          finishDeltaMinutes = diffMins;
+        }
       }
     }
   }
@@ -155,29 +183,21 @@ export function evaluateTaskExecution(task: MobileTask): TaskExecutionEvaluation
   let delayMinutes = 0;
 
   if (durationDeltaMinutes !== null) {
-    if (durationDeltaMinutes > 10 || (finishDeltaMinutes !== null && finishDeltaMinutes > 15)) {
+    if (durationDeltaMinutes > durationGrace) {
       outcome = 'late';
-      delayMinutes = Math.max(
-        1,
-        durationDeltaMinutes > 0 ? durationDeltaMinutes : 0,
-        finishDeltaMinutes !== null && finishDeltaMinutes > 0 ? finishDeltaMinutes : 0
-      );
+      delayMinutes = Math.max(1, durationDeltaMinutes);
     } else if (durationDeltaMinutes <= -5) {
       outcome = 'early';
       savedMinutes = Math.abs(durationDeltaMinutes);
     } else {
+      // Within [-4m, +durationGrace] (e.g. 1 - 15 minutes over estimate) is calmly counted as On Time & On Plan
       outcome = 'on_time';
     }
-  } else if (finishDeltaMinutes !== null) {
-    if (finishDeltaMinutes > 15) {
-      outcome = 'late';
-      delayMinutes = finishDeltaMinutes;
-    } else if (finishDeltaMinutes <= -5) {
-      outcome = 'early';
-      savedMinutes = Math.min(Math.round(plannedDurationMinutes * 0.5), Math.abs(finishDeltaMinutes));
-    } else {
-      outcome = 'on_time';
-    }
+  } else if (completedOnLaterDay) {
+    outcome = 'late';
+    delayMinutes = Math.max(15, finishDeltaMinutes !== null && finishDeltaMinutes > 0 ? finishDeltaMinutes : 15);
+  } else {
+    outcome = 'on_time';
   }
 
   const onPlan = !wasRescheduled && (outcome === 'on_time' || outcome === 'early');

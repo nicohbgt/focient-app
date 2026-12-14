@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { useFoCientI18n, LanguageSwitcher } from '../i18n/I18nContext.js';
+import { useFoCientI18n } from '../i18n/I18nContext.js';
 import { Badge } from '../primitive/Badge.js';
 import { SearchIcon, BellIcon, SunIcon, PlusIcon } from '../icons/index.js';
 import { FoCientLogo } from '../brand/FoCientLogo.js';
@@ -127,7 +127,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
         </div>
       )}
 
-      {/* Right: Notifications + Avatar + Lang Switcher */}
+      {/* Right: Notifications + Avatar (Language is configured exclusively in Settings) */}
       <div className="focient-top-nav-right">
         {/* Adaptive Notification Bell */}
         <button
@@ -139,9 +139,6 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
         >
           <BellIcon size="xs" />
         </button>
-
-        {/* Language Switcher */}
-        <LanguageSwitcher />
 
         {/* Theme Toggle (Optional) */}
         {onThemeToggle && (

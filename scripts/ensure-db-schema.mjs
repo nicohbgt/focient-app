@@ -53,6 +53,7 @@ const REQUIREMENTS = [
   { table: 'tasks', column: 'isRecurring', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "isRecurring" BOOLEAN NOT NULL DEFAULT false` },
   { table: 'tasks', column: 'recurrencePattern', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrencePattern" TEXT` },
   { table: 'tasks', column: 'recurrenceDays', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrenceDays" TEXT` },
+  { table: 'tasks', column: 'recurrenceExcludedDates', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "recurrenceExcludedDates" TEXT` },
   { table: 'categories', column: 'scheduleWindow', ddl: `ALTER TABLE "categories" ADD COLUMN IF NOT EXISTS "scheduleWindow" TEXT NOT NULL DEFAULT 'active_hours'` },
   { table: 'tasks', column: 'plannedDateDisplay', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "plannedDateDisplay" TEXT` },
   { table: 'tasks', column: 'plannedStartHourDisplay', ddl: `ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "plannedStartHourDisplay" TEXT` },

@@ -38,6 +38,9 @@ export const SettingsScreen: React.FC = () => {
     showToast,
     updateSettings,
     notificationPrefs,
+    pwaPermission,
+    requestPwaPermission,
+    triggerWebPushTest,
     selectedRhythm,
     selectedStyle,
     restMinutesPerTask,
@@ -1285,6 +1288,10 @@ export const SettingsScreen: React.FC = () => {
               setRippleSuggestions={setRippleSuggestions}
               dailySummary={dailySummary}
               setDailySummary={setDailySummary}
+              pwaPermission={pwaPermission}
+              onRequestPushPermission={requestPwaPermission}
+              onSendTestPush={triggerWebPushTest}
+              onNotifyToast={showToast}
             />
           )}
 

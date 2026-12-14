@@ -170,8 +170,8 @@ export const DashboardScreen: React.FC = () => {
         schedulingStyle: activeStyle,
         workHourStart: activeWorkStart,
         workHourEnd: activeWorkEnd,
-        quietHourStart: quietHourStart || user?.quietHourStart || '',
-        quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
+        quietHourStart: quietHourStart || user?.quietHourStart || '22:00',
+        quietHourEnd: quietHourEnd || user?.quietHourEnd || '07:00',
         quietHourEnabled,
         defaultRestMinutes: configuredRestMinutes,
         language,
@@ -1180,15 +1180,15 @@ export const DashboardScreen: React.FC = () => {
                     : `Early -${ev.savedMinutes}m`
                   : ev.outcome === 'late'
                   ? language === 'id'
-                    ? `Terlambat +${ev.delayMinutes}m`
-                    : `Late +${ev.delayMinutes}m`
+                    ? `Waktu Ekstra +${ev.delayMinutes}m`
+                    : `Extra +${ev.delayMinutes}m`
                   : ev.wasRescheduled
                   ? language === 'id'
                     ? 'Disesuaikan'
                     : 'Adjusted'
                   : language === 'id'
-                  ? 'Tepat Waktu'
-                  : 'On Time';
+                  ? 'Sesuai Rencana'
+                  : 'On Plan';
               const badgeClass =
                 ev.outcome === 'early'
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'

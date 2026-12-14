@@ -154,6 +154,38 @@ export function formatMinutesToTime24(totalMinutes: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+function formatEndMinutesToTime24(endMinutes: number): string {
+  if (Math.round(endMinutes) >= 1440) {
+    return '23:59';
+  }
+  return formatMinutesToTime24(endMinutes);
+}
+
+/**
+ * Resolves effective Quiet Hours cleanly across all scheduling engines.
+ * When `quietHourEnabled` is true and explicit hours were left empty or at the '00:00'/'00:00'
+ * unset placeholder, defaults to the canonical '22:00' - '07:00' protection window so 00:00
+ * midnight is never leaked as an open slot.
+ */
+export function resolveEffectiveQuietHours(
+  options: Pick<EnergyScheduleOptions, 'quietHourStart' | 'quietHourEnd' | 'quietHourEnabled'>
+): { enabled: boolean; start: string; end: string } {
+  if (!options.quietHourEnabled) {
+    return { enabled: false, start: '', end: '' };
+  }
+  const rawStart = options.quietHourStart?.trim() || '';
+  const rawEnd = options.quietHourEnd?.trim() || '';
+  const hasExplicitWindow =
+    Boolean(rawStart && rawEnd) &&
+    rawStart !== rawEnd &&
+    !(rawStart === '00:00' && rawEnd === '00:00');
+  return {
+    enabled: true,
+    start: hasExplicitWindow ? rawStart : '22:00',
+    end: hasExplicitWindow ? rawEnd : '07:00',
+  };
+}
+
 export function normalizeRhythm(rhythm?: string | null): EnergyRhythmType {
   if (!rhythm) return 'Steady Pacer';
   const lower = rhythm.toLowerCase();
@@ -620,15 +652,14 @@ export function computeEnergyAlignmentScore(
     }
 
     // Check Quiet Hours violation (applies across all zones)
+    const effectiveQuiet = resolveEffectiveQuietHours(options);
     if (
-      options.quietHourEnabled &&
-      options.quietHourStart &&
-      options.quietHourEnd &&
+      effectiveQuiet.enabled &&
       isTimeOverlappingQuietHours(
         formatMinutesToTime24(cur.startMin),
         cur.duration,
-        options.quietHourStart,
-        options.quietHourEnd,
+        effectiveQuiet.start,
+        effectiveQuiet.end,
         true
       )
     ) {
@@ -725,8 +756,16 @@ export function generateEnergyAlignedSchedule(
   const rawWorkEnd = parseTime24ToMinutes(options.workHourEnd) ?? 17 * 60;
   const workEnd = rawWorkEnd > workStart ? rawWorkEnd : Math.min(23 * 60 + 45, workStart + 480);
 
+  const effectiveQuiet = resolveEffectiveQuietHours(options);
+  const normalizedOptions: EnergyScheduleOptions = {
+    ...options,
+    quietHourStart: effectiveQuiet.start,
+    quietHourEnd: effectiveQuiet.end,
+    quietHourEnabled: effectiveQuiet.enabled,
+  };
+
   const activeTasks = tasks.filter((t) => !t.isBacklog && t.status !== 'completed');
-  const currentStats = computeEnergyAlignmentScore(activeTasks, options);
+  const currentStats = computeEnergyAlignmentScore(activeTasks, normalizedOptions);
 
   if (activeTasks.length === 0) {
     return {
@@ -892,11 +931,21 @@ export function generateEnergyAlignedSchedule(
 
   const buildOutsideActiveRangesForSpan = (spanMinutes: number): Array<[number, number]> => {
     const r: Array<[number, number]> = [];
-    if (workStart >= spanMinutes) {
-      r.push([0, workStart]);
-    }
-    if (24 * 60 - workEnd >= spanMinutes) {
-      r.push([workEnd, 24 * 60]);
+    if (effectiveQuiet.enabled) {
+      if (workStart >= spanMinutes) {
+        r.push([0, workStart]);
+      }
+      if (24 * 60 - workEnd >= spanMinutes) {
+        r.push([workEnd, 24 * 60]);
+      }
+    } else {
+      // When Quiet Hours are turned off, prefer post-work evening slots before pre-dawn 00:00
+      if (24 * 60 - workEnd >= spanMinutes) {
+        r.push([workEnd, 24 * 60]);
+      }
+      if (workStart >= spanMinutes) {
+        r.push([0, workStart]);
+      }
     }
     return r;
   };
@@ -952,9 +1001,9 @@ export function generateEnergyAlignedSchedule(
               dur,
               rest,
               occupiedToday,
-              options.quietHourStart,
-              options.quietHourEnd,
-              options.quietHourEnabled
+              effectiveQuiet.start,
+              effectiveQuiet.end,
+              effectiveQuiet.enabled
             )
           ) {
             allFree = false;
@@ -982,9 +1031,9 @@ export function generateEnergyAlignedSchedule(
             rEnd,
             steps,
             occupiedToday,
-            options.quietHourStart,
-            options.quietHourEnd,
-            options.quietHourEnabled
+            effectiveQuiet.start,
+            effectiveQuiet.end,
+            effectiveQuiet.enabled
           );
           if (found) {
             chosenStarts = found;
@@ -1002,9 +1051,9 @@ export function generateEnergyAlignedSchedule(
               rEnd,
               steps,
               occupiedTomorrow,
-              options.quietHourStart,
-              options.quietHourEnd,
-              options.quietHourEnabled
+              effectiveQuiet.start,
+              effectiveQuiet.end,
+              effectiveQuiet.enabled
             );
             if (found) {
               chosenStarts = found;
@@ -1014,22 +1063,62 @@ export function generateEnergyAlignedSchedule(
           }
         }
 
-        // Fallback: place steps strictly sequentially so order is never violated even if span > work window
+        // Fallback: place steps strictly sequentially outside Quiet Hours so 00:00 / Quiet Hours is never leaked
         if (!chosenStarts) {
-          proposedDateOffsetDays = options.isToday && minTodayStart >= workEnd ? 1 : 0;
-          const targetOccupied = proposedDateOffsetDays === 1 ? occupiedTomorrow : occupiedToday;
-          let cursor =
-            unit.windowMode === 'outside_active_hours'
-              ? workEnd
-              : proposedDateOffsetDays === 1
-              ? workStart
-              : Math.max(workStart, minTodayStart);
-          cursor = targetOccupied.reduce((max, b) => Math.max(max, b.end), cursor);
-          chosenStarts = [];
-          for (const step of steps) {
-            const safeStart = Math.min(23 * 60 + 59 - step.duration, cursor);
-            chosenStarts.push(safeStart);
-            cursor = safeStart + step.duration + step.rest;
+          const nonQuietToday = findFirstAvailableChainInRange(
+            minTodayStart,
+            24 * 60,
+            steps,
+            occupiedToday,
+            effectiveQuiet.start,
+            effectiveQuiet.end,
+            effectiveQuiet.enabled
+          );
+          if (nonQuietToday) {
+            chosenStarts = nonQuietToday;
+            proposedDateOffsetDays = 0;
+          } else {
+            const nonQuietTomorrow =
+              findFirstAvailableChainInRange(
+                0,
+                24 * 60,
+                steps,
+                occupiedTomorrow,
+                effectiveQuiet.start,
+                effectiveQuiet.end,
+                effectiveQuiet.enabled
+              ) ??
+              findFirstAvailableChainInRange(
+                workStart,
+                24 * 60,
+                steps,
+                [],
+                effectiveQuiet.start,
+                effectiveQuiet.end,
+                effectiveQuiet.enabled
+              );
+            proposedDateOffsetDays = 1;
+            if (nonQuietTomorrow) {
+              chosenStarts = nonQuietTomorrow;
+            } else {
+              let cursor = workStart;
+              chosenStarts = [];
+              for (const step of steps) {
+                const safeStart =
+                  findFirstAvailableSlotInRange(
+                    cursor,
+                    24 * 60,
+                    step.duration,
+                    0,
+                    [],
+                    effectiveQuiet.start,
+                    effectiveQuiet.end,
+                    effectiveQuiet.enabled
+                  ) ?? Math.min(Math.max(0, 23 * 60 + 55 - step.duration), cursor);
+                chosenStarts.push(safeStart);
+                cursor = safeStart + step.duration + step.rest;
+              }
+            }
           }
         }
       }
@@ -1050,7 +1139,7 @@ export function generateEnergyAlignedSchedule(
             ? formatMinutesToTime24(prevMin)
             : task.startHourDisplay || '-';
         const proposedStart = formatMinutesToTime24(chosenStart);
-        const proposedEnd = formatMinutesToTime24(chosenStart + duration);
+        const proposedEnd = formatEndMinutesToTime24(chosenStart + duration);
         const changed =
           proposedDateOffsetDays === 1 ||
           prevMin === null ||
@@ -1113,8 +1202,8 @@ export function generateEnergyAlignedSchedule(
     const prevFormatted = prevMin !== null && prevMin !== undefined ? formatMinutesToTime24(prevMin) : (task.startHourDisplay || '-');
     const collided = hadCollision(task);
     const quietViolated =
-      Boolean(options.quietHourEnabled && options.quietHourStart && options.quietHourEnd && prevMin !== null && prevMin !== undefined) &&
-      isTimeOverlappingQuietHours(prevFormatted, duration, options.quietHourStart, options.quietHourEnd, true);
+      Boolean(effectiveQuiet.enabled && prevMin !== null && prevMin !== undefined) &&
+      isTimeOverlappingQuietHours(prevFormatted, duration, effectiveQuiet.start, effectiveQuiet.end, true);
     const wasOutsideWorkHours =
       prevMin !== null &&
       prevMin !== undefined &&
@@ -1153,9 +1242,9 @@ export function generateEnergyAlignedSchedule(
           duration,
           rest,
           occupiedToday,
-          options.quietHourStart,
-          options.quietHourEnd,
-          options.quietHourEnabled
+          effectiveQuiet.start,
+          effectiveQuiet.end,
+          effectiveQuiet.enabled
         )
       ) {
         chosenStart = prevMin;
@@ -1172,9 +1261,9 @@ export function generateEnergyAlignedSchedule(
             duration,
             rest,
             occupiedToday,
-            options.quietHourStart,
-            options.quietHourEnd,
-            options.quietHourEnabled
+            effectiveQuiet.start,
+            effectiveQuiet.end,
+            effectiveQuiet.enabled
           );
           if (slot !== null) {
             chosenStart = slot;
@@ -1193,9 +1282,9 @@ export function generateEnergyAlignedSchedule(
               duration,
               rest,
               occupiedTomorrow,
-              options.quietHourStart,
-              options.quietHourEnd,
-              options.quietHourEnabled
+              effectiveQuiet.start,
+              effectiveQuiet.end,
+              effectiveQuiet.enabled
             );
             if (slot !== null) {
               chosenStart = slot;
@@ -1219,9 +1308,9 @@ export function generateEnergyAlignedSchedule(
           duration,
           rest,
           occupiedToday,
-          options.quietHourStart,
-          options.quietHourEnd,
-          options.quietHourEnabled
+          effectiveQuiet.start,
+          effectiveQuiet.end,
+          effectiveQuiet.enabled
         );
         if (slot !== null) {
           chosenStart = slot;
@@ -1241,9 +1330,9 @@ export function generateEnergyAlignedSchedule(
             duration,
             rest,
             occupiedTomorrow,
-            options.quietHourStart,
-            options.quietHourEnd,
-            options.quietHourEnabled
+            effectiveQuiet.start,
+            effectiveQuiet.end,
+            effectiveQuiet.enabled
           );
           if (slot !== null) {
             chosenStart = slot;
@@ -1254,18 +1343,56 @@ export function generateEnergyAlignedSchedule(
       }
     }
 
-    // Ultimate fallback if even tomorrow's primary window is full
+    // Ultimate fallback if even tomorrow's primary window is full: strictly honor Quiet Hours (never leak 00:00 in Quiet Hours!)
     if (chosenStart === null) {
-      proposedDateOffsetDays = options.isToday && minTodayStart >= workEnd ? 1 : 0;
-      const targetOccupied = proposedDateOffsetDays === 1 ? occupiedTomorrow : occupiedToday;
-      const fallbackBase =
-        windowMode === 'outside_active_hours'
-          ? workEnd
-          : proposedDateOffsetDays === 1
-          ? workStart
-          : Math.max(workStart, minTodayStart);
-      const latestEnd = targetOccupied.reduce((max, b) => Math.max(max, b.end), fallbackBase);
-      chosenStart = Math.min(23 * 60 + 59 - duration, latestEnd);
+      const safeToday = findFirstAvailableSlotInRange(
+        Math.max(workStart, minTodayStart),
+        24 * 60,
+        duration,
+        0,
+        occupiedToday,
+        effectiveQuiet.start,
+        effectiveQuiet.end,
+        effectiveQuiet.enabled
+      );
+      if (safeToday !== null) {
+        chosenStart = safeToday;
+        proposedDateOffsetDays = 0;
+      } else {
+        proposedDateOffsetDays = 1;
+        const safeTomorrow =
+          findFirstAvailableSlotInRange(
+            workStart,
+            24 * 60,
+            duration,
+            0,
+            occupiedTomorrow,
+            effectiveQuiet.start,
+            effectiveQuiet.end,
+            effectiveQuiet.enabled
+          ) ??
+          findFirstAvailableSlotInRange(
+            0,
+            24 * 60,
+            duration,
+            0,
+            occupiedTomorrow,
+            effectiveQuiet.start,
+            effectiveQuiet.end,
+            effectiveQuiet.enabled
+          ) ??
+          findFirstAvailableSlotInRange(
+            workStart,
+            24 * 60,
+            duration,
+            0,
+            [],
+            effectiveQuiet.start,
+            effectiveQuiet.end,
+            effectiveQuiet.enabled
+          );
+        chosenStart = safeTomorrow ?? workStart;
+      }
     }
 
     if (proposedDateOffsetDays === 1) {
@@ -1277,7 +1404,7 @@ export function generateEnergyAlignedSchedule(
     }
 
     const proposedStart = formatMinutesToTime24(chosenStart);
-    const proposedEnd = formatMinutesToTime24(chosenStart + duration);
+    const proposedEnd = formatEndMinutesToTime24(chosenStart + duration);
     const changed =
       proposedDateOffsetDays === 1 || prevMin === null || prevMin === undefined || prevMin !== chosenStart;
     const exceedsWorkWindow = chosenStart < workStart || chosenStart + duration > workEnd;
@@ -1499,7 +1626,8 @@ function buildZoneRangesForCandidate(
   },
   profile: EnergyRhythmProfile,
   workStart: number,
-  workEnd: number
+  workEnd: number,
+  quietActive = true
 ): Array<[number, number]> {
   const duration = Math.max(5, candidate.durationMinutes || 30);
   const ft = candidate.focusType || 'Medium';
@@ -1510,11 +1638,20 @@ function buildZoneRangesForCandidate(
   if (candidate.scheduleWindow === 'outside_active_hours') {
     // Strictly ONLY the pre-work gap [0, workStart] and post-work gap [workEnd, 1440]
     // (Quiet Hours inside these ranges are excluded by isSlotFree).
-    if (workStart >= duration) {
-      ranges.push([0, workStart]);
-    }
-    if (24 * 60 - workEnd >= duration) {
-      ranges.push([workEnd, 24 * 60]);
+    if (quietActive) {
+      if (workStart >= duration) {
+        ranges.push([0, workStart]);
+      }
+      if (24 * 60 - workEnd >= duration) {
+        ranges.push([workEnd, 24 * 60]);
+      }
+    } else {
+      if (24 * 60 - workEnd >= duration) {
+        ranges.push([workEnd, 24 * 60]);
+      }
+      if (workStart >= duration) {
+        ranges.push([0, workStart]);
+      }
     }
     return ranges;
   }
@@ -1556,11 +1693,7 @@ function buildOccupiedBlocks(
 }
 
 function isEffectiveQuietHoursActive(options: EnergyScheduleOptions): boolean {
-  if (!options.quietHourEnabled) return false;
-  if (!options.quietHourStart || !options.quietHourEnd) return false;
-  if (options.quietHourStart === '00:00' && options.quietHourEnd === '00:00') return false;
-  if (options.quietHourStart === options.quietHourEnd) return false;
-  return true;
+  return resolveEffectiveQuietHours(options).enabled;
 }
 
 function findSlotInZoneOnSingleDay(
@@ -1583,8 +1716,8 @@ function findSlotInZoneOnSingleDay(
   const duration = Math.max(5, candidate.durationMinutes || 30);
   const rest = candidate.restMinutes ?? options.defaultRestMinutes ?? 10;
   const occupied = buildOccupiedBlocks(existingSameDayTasks, options.defaultRestMinutes ?? 10, candidate.excludeTaskId);
-  const quietActive = isEffectiveQuietHoursActive(options);
-  const zoneRanges = buildZoneRangesForCandidate(candidate, profile, workStart, workEnd);
+  const effectiveQuiet = resolveEffectiveQuietHours(options);
+  const zoneRanges = buildZoneRangesForCandidate(candidate, profile, workStart, workEnd, effectiveQuiet.enabled);
 
   // First try with full rest buffer; if tight, allow exact task duration without trailing rest blocking the edge
   for (const effectiveRest of rest > 0 ? [rest, 0] : [0]) {
@@ -1597,9 +1730,9 @@ function findSlotInZoneOnSingleDay(
         duration,
         effectiveRest,
         occupied,
-        options.quietHourStart,
-        options.quietHourEnd,
-        quietActive,
+        effectiveQuiet.start,
+        effectiveQuiet.end,
+        effectiveQuiet.enabled,
         5
       );
       if (slot !== null) {
@@ -1740,18 +1873,41 @@ export function suggestOptimalSlotForTask(
 
   // Pass 3: Safe non-quiet, conflict-free fallback anywhere outside Quiet Hours (never returns Quiet Hours!)
   const occupied = buildOccupiedBlocks(existingSameDayTasks, options.defaultRestMinutes ?? 10, candidate.excludeTaskId);
-  const quietActive = isEffectiveQuietHoursActive(options);
+  const effectiveQuiet = resolveEffectiveQuietHours(options);
   const duration = Math.max(5, candidate.durationMinutes || 30);
+  const workStart = parseTime24ToMinutes(options.workHourStart) ?? 9 * 60;
   const safeSlot =
+    findFirstAvailableSlotInRange(
+      Math.max(workStart, minStart),
+      24 * 60,
+      duration,
+      0,
+      occupied,
+      effectiveQuiet.start,
+      effectiveQuiet.end,
+      effectiveQuiet.enabled,
+      5
+    ) ??
     findFirstAvailableSlotInRange(
       minStart,
       24 * 60,
       duration,
       0,
       occupied,
-      options.quietHourStart,
-      options.quietHourEnd,
-      quietActive,
+      effectiveQuiet.start,
+      effectiveQuiet.end,
+      effectiveQuiet.enabled,
+      5
+    ) ??
+    findFirstAvailableSlotInRange(
+      workStart,
+      24 * 60,
+      duration,
+      0,
+      [],
+      effectiveQuiet.start,
+      effectiveQuiet.end,
+      effectiveQuiet.enabled,
       5
     ) ??
     findFirstAvailableSlotInRange(
@@ -1760,9 +1916,9 @@ export function suggestOptimalSlotForTask(
       duration,
       0,
       [],
-      options.quietHourStart,
-      options.quietHourEnd,
-      quietActive,
+      effectiveQuiet.start,
+      effectiveQuiet.end,
+      effectiveQuiet.enabled,
       5
     );
 

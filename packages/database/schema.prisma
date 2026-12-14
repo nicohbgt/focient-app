@@ -149,6 +149,7 @@ model Task {
   isRecurring         Boolean               @default(false)
   recurrencePattern   String?
   recurrenceDays      String?
+  recurrenceExcludedDates String?
   categoryName        String?
   categoryColor       String?
   dateDisplay             String?

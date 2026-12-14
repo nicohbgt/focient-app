@@ -343,8 +343,8 @@ export const InsightsScreen: React.FC = () => {
               schedulingStyle: activeStyle,
               workHourStart: activeWorkStart,
               workHourEnd: activeWorkEnd,
-              quietHourStart: quietHourStart || user?.quietHourStart || '',
-              quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
+              quietHourStart: quietHourStart || user?.quietHourStart || '22:00',
+              quietHourEnd: quietHourEnd || user?.quietHourEnd || '07:00',
               quietHourEnabled,
               defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
               language,
@@ -627,15 +627,15 @@ export const InsightsScreen: React.FC = () => {
                 label={language === 'id' ? 'Tentang evaluasi rencana dan realisasi' : 'About plan vs actual'}
                 text={
                   language === 'id'
-                    ? 'Membandingkan waktu rencana awal dengan realisasi pengerjaan (tepat waktu, lebih cepat, terlambat, dan penyesuaian jadwal) untuk memberi umpan balik yang realistis.'
-                    : 'Compares original schedule estimates against real completion (on-time, early, late, and schedule shifts) to provide calm, realistic feedback.'
+                    ? 'Membandingkan rencana awal dengan realisasi pengerjaan. Tugas dihitung Sesuai Rencana bila tuntas di hari terjadwal dengan toleransi durasi +15 menit dan pergeseran jam mulai hingga ±15 menit.'
+                    : 'Compares original schedule estimates against real completion. Tasks count as On Plan when finished on the scheduled day within +15m duration grace and ±15m start-time shift.'
                 }
               />
             </div>
             <p className="text-xs text-slate-500">
               {language === 'id'
-                ? 'Pantau ketepatan estimasi, keterlambatan, dan perubahan jadwal tanpa rasa bersalah.'
-                : 'See estimate accuracy, delays, and schedule adjustments clearly without guilt.'}
+                ? 'Toleransi wajar: selisih durasi hingga +15 menit dan geser mulai ±15 menit tetap dihitung Sesuai Rencana.'
+                : 'Realistic grace window: up to +15m extra duration and ±15m start shift still count as On Plan.'}
             </p>
           </div>
           {executionInsights.estimationAccuracyPct !== null && (
@@ -675,7 +675,7 @@ export const InsightsScreen: React.FC = () => {
           </div>
           <div className="shrink-0 px-3 py-2 rounded-xl bg-amber-50/70 border border-amber-200 min-w-[110px]">
             <span className="block text-[10px] font-semibold text-amber-800">
-              {language === 'id' ? 'Selesai Terlambat' : 'Finished Late'}
+              {language === 'id' ? 'Waktu Ekstra' : 'Extra Time'}
             </span>
             <span className="text-base font-extrabold text-amber-900 tabular-nums">
               {executionInsights.lateCount}
@@ -1138,15 +1138,15 @@ export const InsightsScreen: React.FC = () => {
                         : `Early -${ev.savedMinutes}m`
                       : ev.outcome === 'late'
                       ? language === 'id'
-                        ? `Terlambat +${ev.delayMinutes}m`
-                        : `Late +${ev.delayMinutes}m`
+                        ? `Waktu Ekstra +${ev.delayMinutes}m`
+                        : `Extra +${ev.delayMinutes}m`
                       : ev.wasRescheduled
                       ? language === 'id'
                         ? `Disesuaikan ${ev.rescheduleCount}x`
                         : `Adjusted ${ev.rescheduleCount}x`
                       : language === 'id'
-                      ? 'Tepat Waktu'
-                      : 'On Time';
+                      ? 'Sesuai Rencana'
+                      : 'On Plan';
                   const outcomeClass =
                     ev.outcome === 'early'
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
