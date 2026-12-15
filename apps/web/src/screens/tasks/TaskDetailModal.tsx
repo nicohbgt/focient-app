@@ -411,7 +411,7 @@ export const TaskDetailModal: React.FC = () => {
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in"
     >
-      <div className="bg-white rounded-2xl shadow-focient-4 max-w-lg w-full overflow-hidden border border-slate-200 animate-scale-up max-h-[90vh] flex flex-col">
+      <div className="bg-white rounded-2xl shadow-focient-4 w-full max-w-[560px] overflow-hidden overflow-x-hidden box-border border border-slate-200 animate-scale-up max-h-[90vh] flex flex-col">
         {/* State 1: Guarded Delete Confirmation (recurring single-day vs series, or linked parent tasks) */}
         {isConfirmDeleteOpen ? (
           <div className="p-6 text-center space-y-4 my-auto">
@@ -510,10 +510,10 @@ export const TaskDetailModal: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="p-6 overflow-y-auto space-y-4 text-xs flex-1">
-              <fieldset disabled={isTaskCompleted} className="space-y-4">
+            <form onSubmit={handleSaveEdit} className="w-full min-w-0 max-w-full p-6 overflow-y-auto overflow-x-hidden box-border space-y-4 text-xs flex-1">
+              <fieldset disabled={isTaskCompleted} className="w-full min-w-0 max-w-full space-y-4">
               {editError && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
+                <div className="w-full min-w-0 max-w-full box-border break-words p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
                   <p>{editError}</p>
                   {editSuggestedSlot && (
                     <div className="pt-2 flex items-center justify-between border-t border-red-200/60">
@@ -542,7 +542,7 @@ export const TaskDetailModal: React.FC = () => {
               )}
 
               {/* Task Title */}
-              <div>
+              <div className="w-full min-w-0 max-w-full">
                 <label className="block font-semibold text-slate-700 mb-1">
                   {language === 'id' ? 'Nama Tugas *' : 'Task Name *'}
                 </label>
@@ -554,16 +554,16 @@ export const TaskDetailModal: React.FC = () => {
                     setEditError(null);
                   }}
                   placeholder={language === 'id' ? 'Tulis nama tugas di sini...' : 'Enter task title...'}
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
+                  className="w-full min-w-0 max-w-full box-border h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
                 />
               </div>
 
               {/* Category Chips */}
-              <div>
+              <div className="w-full min-w-0 max-w-full">
                 <label className="block font-semibold text-slate-700 mb-1.5">
                   {language === 'id' ? 'Kategori Tugas *' : 'Category *'}
                 </label>
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
+                <div className="flex flex-wrap gap-2 w-full pb-1">
                   {categories.map((cat) => {
                     const isSelected = editCategory === cat.name;
                     return (
@@ -605,7 +605,7 @@ export const TaskDetailModal: React.FC = () => {
               </div>
 
               {/* Duration Presets + Custom */}
-              <div>
+              <div className="w-full min-w-0 max-w-full">
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block font-semibold text-slate-700">
                     {language === 'id' ? 'Durasi Fokus *' : 'Focus Duration *'}
@@ -614,7 +614,7 @@ export const TaskDetailModal: React.FC = () => {
                     {editDuration} {language === 'id' ? 'Menit' : 'Minutes'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
+                <div className="flex flex-wrap gap-2 w-full pb-1">
                   {TASK_DURATION_PRESETS.map((d) => (
                     <button
                       key={d}
@@ -651,7 +651,7 @@ export const TaskDetailModal: React.FC = () => {
                   </button>
                 </div>
                 {isCustomDuration && (
-                  <div className="mt-2 flex items-center gap-2 animate-fade-in">
+                  <div className="mt-2 flex items-center gap-2 w-full min-w-0 max-w-full animate-fade-in">
                     <input
                       type="number"
                       min="1"
@@ -663,7 +663,7 @@ export const TaskDetailModal: React.FC = () => {
                         if (!isNaN(parsed) && parsed >= 1 && parsed <= 720) setEditDuration(parsed);
                       }}
                       placeholder="30"
-                      className="w-32 h-9 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      className="w-full min-w-0 max-w-full box-border h-9 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                     />
                     <span className="text-xs text-slate-500 font-medium">
                       {language === 'id' ? 'Menit (1 - 720)' : 'Minutes (1 - 720)'}
@@ -673,11 +673,11 @@ export const TaskDetailModal: React.FC = () => {
               </div>
 
               {/* Task Intensity */}
-              <div>
+              <div className="w-full min-w-0 max-w-full">
                 <label className="block font-semibold text-slate-700 mb-1.5">
                   {language === 'id' ? 'Intensitas Fokus *' : 'Task Intensity *'}
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-wrap gap-2 w-full">
                   {[
                     { type: 'Low' as FocusType, label: language === 'id' ? 'Rendah' : 'Low', active: 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20 shadow-xs' },
                     { type: 'Medium' as FocusType, label: language === 'id' ? 'Sedang' : 'Medium', active: 'border-sky-600 bg-sky-50 text-sky-900 ring-2 ring-sky-500/20 shadow-xs' },
@@ -689,7 +689,7 @@ export const TaskDetailModal: React.FC = () => {
                         key={opt.type}
                         type="button"
                         onClick={() => setEditFocusType(opt.type)}
-                        className={`py-2 px-2 rounded-xl border font-bold text-center transition-all ${
+                        className={`flex-1 min-w-[84px] py-2 px-2 rounded-xl border font-bold text-center transition-all ${
                           isSelected ? opt.active : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                         }`}
                       >
@@ -702,8 +702,8 @@ export const TaskDetailModal: React.FC = () => {
 
               {/* Date & Start Hour + Pick Best Time */}
               {!editIsBacklog && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div className="min-w-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full pt-1">
+                  <div className="min-w-0 w-full box-border">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {language === 'id' ? 'Tanggal *' : 'Date *'}
                     </label>
@@ -715,9 +715,10 @@ export const TaskDetailModal: React.FC = () => {
                       }}
                       language={language}
                       size="lg"
+                      className="w-full min-w-0 box-border"
                     />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 w-full box-border">
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <label className="block text-xs font-semibold text-slate-700 shrink-0">
                         {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
@@ -777,19 +778,20 @@ export const TaskDetailModal: React.FC = () => {
                       }}
                       language={language}
                       size="lg"
+                      className="w-full min-w-0 box-border"
                     />
                   </div>
                 </div>
               )}
 
               {/* Backlog Task Checkbox */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <label className="flex items-center justify-between cursor-pointer">
-                  <div>
+              <div className="w-full max-w-full box-border p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <label className="flex items-center justify-between gap-3 w-full max-w-full box-border cursor-pointer">
+                  <div className="min-w-0 flex-1 break-words">
                     <span className="font-semibold text-slate-800 block">
                       {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save for Later'}
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-slate-500 break-words">
                       {language === 'id' ? 'Simpan untuk nanti tanpa jadwal pasti' : 'Save for later without fixed scheduling'}
                     </span>
                   </div>
@@ -803,13 +805,13 @@ export const TaskDetailModal: React.FC = () => {
               </div>
 
               {/* Rest Buffer */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <label className="flex items-center justify-between cursor-pointer">
-                  <div>
+              <div className="w-full max-w-full box-border p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <label className="flex items-center justify-between gap-3 w-full max-w-full box-border cursor-pointer">
+                  <div className="min-w-0 flex-1 break-words">
                     <span className="font-semibold text-slate-800 block">
                       {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Break After Task'}
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-slate-500 break-words">
                       {language === 'id'
                         ? `Jeda ${editNeedRest ? editRestDuration : 0} menit setelah tugas untuk memulihkan energi`
                         : `${editNeedRest ? editRestDuration : 0}-min break after this task to recharge`}
@@ -830,8 +832,8 @@ export const TaskDetailModal: React.FC = () => {
                 </label>
 
                 {editNeedRest && (
-                  <div className="pt-2 border-t border-slate-200/80 space-y-2 animate-fade-in">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar whitespace-nowrap">
+                  <div className="w-full min-w-0 max-w-full pt-2 border-t border-slate-200/80 space-y-2 animate-fade-in">
+                    <div className="flex flex-wrap gap-2 w-full pb-1">
                       {REST_BUFFER_PRESETS.filter((r) => r > 0).map((r) => (
                         <button
                           key={r}
@@ -868,7 +870,7 @@ export const TaskDetailModal: React.FC = () => {
                       </button>
                     </div>
                     {isCustomRest && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 w-full min-w-0 max-w-full">
                         <input
                           type="number"
                           min="0"
@@ -879,7 +881,7 @@ export const TaskDetailModal: React.FC = () => {
                             const parsed = parseInt(e.target.value, 10);
                             if (!isNaN(parsed) && parsed >= 0) setEditRestDuration(parsed);
                           }}
-                          className="w-28 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 tabular-nums"
+                          className="w-full min-w-0 max-w-full box-border h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900 tabular-nums"
                         />
                         <span className="text-[11px] text-slate-500">{language === 'id' ? 'Menit' : 'Minutes'}</span>
                       </div>
@@ -890,12 +892,12 @@ export const TaskDetailModal: React.FC = () => {
 
               {/* Linked Task Sequence */}
               {!editIsBacklog && (
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <div>
+                <div className="w-full max-w-full box-border p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="min-w-0 w-full break-words">
                     <span className="font-semibold text-slate-800 block">
                       {language === 'id' ? 'Bagian dari Rangkaian Tugas (Opsional)' : 'Linked Task Sequence (Optional)'}
                     </span>
-                    <span className="text-[11px] text-slate-500 block">
+                    <span className="text-[11px] text-slate-500 block break-words">
                       {language === 'id'
                         ? 'Menjaga urutan rangkaian saat penjadwalan otomatis berjalan.'
                         : 'Preserves task step order during automatic rescheduling.'}
@@ -907,7 +909,7 @@ export const TaskDetailModal: React.FC = () => {
                       setEditDependsOnTaskId(e.target.value);
                       setEditError(null);
                     }}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full min-w-0 max-w-full box-border h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                   >
                     <option value="">
                       {language === 'id' ? 'Tugas mandiri (tidak terkait)' : 'Standalone task (not linked)'}
@@ -923,13 +925,13 @@ export const TaskDetailModal: React.FC = () => {
               )}
 
               {/* Recurrence */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <label className="flex items-center justify-between cursor-pointer">
-                  <div>
+              <div className="w-full max-w-full box-border p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <label className="flex items-center justify-between gap-3 w-full max-w-full box-border cursor-pointer">
+                  <div className="min-w-0 flex-1 break-words">
                     <span className="font-semibold text-slate-800 block">
                       {language === 'id' ? 'Tugas Berulang' : 'Recurring Task'}
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-slate-500 break-words">
                       {language === 'id'
                         ? 'Diulang otomatis sesuai jadwal agar Anda tidak perlu mengisinya ulang'
                         : 'Repeats automatically on schedule'}
@@ -944,8 +946,8 @@ export const TaskDetailModal: React.FC = () => {
                 </label>
 
                 {editIsRecurring && (
-                  <div className="pt-2 border-t border-slate-200/80 space-y-2 animate-fade-in">
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar whitespace-nowrap">
+                  <div className="w-full min-w-0 max-w-full pt-2 border-t border-slate-200/80 space-y-2 animate-fade-in">
+                    <div className="flex flex-wrap gap-2 w-full pb-1">
                       {[
                         { key: 'daily' as RecurrencePattern, label: language === 'id' ? 'Setiap Hari' : 'Daily' },
                         { key: 'weekdays' as RecurrencePattern, label: language === 'id' ? 'Hari Kerja' : 'Weekdays' },
@@ -967,7 +969,7 @@ export const TaskDetailModal: React.FC = () => {
                       ))}
                     </div>
                     {editRecurrencePattern === 'custom' && (
-                      <div className="flex items-center gap-1.5 pt-1">
+                      <div className="flex flex-wrap gap-2 w-full pt-1">
                         {(weekStartDay === 'sunday'
                           ? [
                               { day: 0, id: 'Min', en: 'S' },
@@ -1019,11 +1021,11 @@ export const TaskDetailModal: React.FC = () => {
               </div>
 
               {masterTask.isRecurring && (
-                <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
+                <div className="w-full max-w-full box-border break-words p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
                   <div className="text-xs font-bold text-slate-800">
                     {language === 'id' ? 'Cakupan Perubahan Tugas Berulang' : 'Recurring Edit Scope'}
                   </div>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 break-words">
                     {language === 'id'
                       ? 'Riwayat masa lalu dan tugas yang sudah selesai tidak akan pernah diubah.'
                       : 'Past occurrences and completed tasks are always preserved.'}
