@@ -1,6 +1,14 @@
 import { NextResponse } from 'next/server';
-import { extractTokenFromRequest, verifySession } from '../../../../lib/auth-server';
-import { sendWebPushToUser } from '../../../../lib/web-push';
+import {
+  extractTokenFromRequest,
+  saveNotificationToLocalDb,
+  verifySession,
+} from '../../../../lib/auth-server';
+import {
+  getUserPushSubscriptions,
+  getVapidDiagnosticStatus,
+  sendWebPushToUser,
+} from '../../../../lib/web-push';
 import {
   checkRateLimit,
   clampString,
@@ -80,6 +88,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const vapidDiagnostic = getVapidDiagnosticStatus();
+
     // 2. Always scope strictly to authenticated user's own devices (never trust client-supplied user IDs)
     const pushResult = await sendWebPushToUser(user.id, {
       title,
@@ -94,7 +104,10 @@ export async function POST(request: Request) {
       console.warn('[POST /api/notifications/push] Push dispatch issues:', pushResult.errors);
     }
 
+    const activeSubscriptions = await getUserPushSubscriptions(user.id);
+
     // 3. Record in in-app notification DB scoped strictly to user.id
+    const nowIso = new Date().toISOString();
     try {
       if (process.env.DATABASE_URL) {
         await prisma.notification.create({
@@ -106,6 +119,16 @@ export async function POST(request: Request) {
             isRead: false,
           },
         });
+      } else {
+        saveNotificationToLocalDb({
+          id: `notif_push_${Date.now()}`,
+          userId: user.id,
+          title,
+          message: pushBody,
+          type: mapCategoryToPrismaType(safeCategory),
+          isRead: false,
+          createdAt: nowIso,
+        });
       }
     } catch {
       // ignore if DB unavailable in offline dev
@@ -114,12 +137,16 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: pushResult.success,
       sentCount: pushResult.sentCount,
+      registeredDeviceCount: activeSubscriptions.length,
       removedExpiredCount: pushResult.removedExpiredCount,
+      vapidConfigured: vapidDiagnostic.configured,
+      vapidWarning: vapidDiagnostic.warning,
       errors: pushResult.errors,
-      message:
-        pushResult.sentCount > 0
-          ? `Notifikasi Web Push terkirim ke ${pushResult.sentCount} perangkat Anda.`
-          : 'Belum ada perangkat aktif yang berlangganan notifikasi pada akun Anda.',
+      message: !vapidDiagnostic.configured
+        ? vapidDiagnostic.warning
+        : pushResult.sentCount > 0
+        ? `Notifikasi Web Push terkirim ke ${pushResult.sentCount} perangkat Anda.`
+        : 'Belum ada perangkat aktif yang berlangganan notifikasi pada akun Anda.',
     });
   } catch (error) {
     console.error('[WebPush POST] Error:', error);

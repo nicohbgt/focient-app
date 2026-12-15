@@ -149,10 +149,11 @@ export async function GET(request: Request) {
         isOnboardingCompleted: Boolean(dbUser.isOnboardingCompleted),
       },
       preferences: dbUser.notificationPreference || {
-        focusReminders: true,
+        focusReminders: localUser?.focusReminders ?? true,
         capacityAlerts: true,
         rippleSuggestions: true,
         dailySummary: true,
+        pushNotifications: localUser?.pushNotifications ?? true,
         quietHoursStart: quietStart,
         quietHoursEnd: quietEnd,
         quietHourEnabled: resolvedQuietEnabled,
@@ -301,6 +302,12 @@ export async function PUT(request: Request) {
       }
       if (quietHourEnabled !== undefined) {
         localUser.quietHourEnabled = quietHourEnabled;
+      }
+      if (typeof preferences?.focusReminders === 'boolean') {
+        localUser.focusReminders = preferences.focusReminders;
+      }
+      if (typeof preferences?.pushNotifications === 'boolean') {
+        localUser.pushNotifications = preferences.pushNotifications;
       }
       saveUserToLocalDb(localUser);
     } else {

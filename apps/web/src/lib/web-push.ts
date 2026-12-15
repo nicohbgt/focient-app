@@ -21,6 +21,35 @@ let vapidConfigured = false;
 let lastAppliedPrivateKey = '';
 
 /**
+ * Non-logging diagnostic check for VAPID server configuration status (used by Settings diagnostics).
+ */
+export function getVapidDiagnosticStatus(): { configured: boolean; warning: string | null } {
+  const publicKey =
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
+    process.env.VAPID_PUBLIC_KEY ||
+    VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY || VAPID_PRIVATE_KEY;
+  const subject = process.env.VAPID_SUBJECT || VAPID_SUBJECT;
+
+  if (!publicKey || !privateKey) {
+    return {
+      configured: false,
+      warning:
+        'VAPID_PRIVATE_KEY belum dikonfigurasi di server. Tambahkan VAPID_PUBLIC_KEY dan VAPID_PRIVATE_KEY pada environment server agar Web Push latar belakang aktif.',
+    };
+  }
+
+  if (!/^(mailto:|https:\/\/)/i.test(subject)) {
+    return {
+      configured: false,
+      warning: `VAPID_SUBJECT belum menggunakan format mailto: atau https://.`,
+    };
+  }
+
+  return { configured: true, warning: null };
+}
+
+/**
  * Validates and initializes VAPID credentials for `web-push`, logging clear diagnostics on missing or malformed keys.
  */
 export function ensureVapidConfigured(): { configured: boolean; error?: string } {

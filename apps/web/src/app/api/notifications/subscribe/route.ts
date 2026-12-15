@@ -3,6 +3,7 @@ import { extractTokenFromRequest, verifySession } from '../../../../lib/auth-ser
 import {
   savePushSubscription,
   getUserPushSubscriptions,
+  getVapidDiagnosticStatus,
   removePushSubscription,
 } from '../../../../lib/web-push';
 import { isSafePushEndpoint, validateOriginForMutation } from '../../../../lib/security';
@@ -28,11 +29,15 @@ export async function GET(request: Request) {
     }
 
     const subscriptions = await getUserPushSubscriptions(user.id);
+    const vapidDiagnostic = getVapidDiagnosticStatus();
 
     return NextResponse.json({
       success: true,
       hasActiveSubscription: subscriptions.length > 0,
       subscriptionCount: subscriptions.length,
+      registeredDeviceCount: subscriptions.length,
+      vapidConfigured: vapidDiagnostic.configured,
+      vapidWarning: vapidDiagnostic.warning,
     });
   } catch (error) {
     console.error('[WebPush Subscribe GET] Error:', error);

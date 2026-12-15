@@ -50,6 +50,7 @@ import {
   clearActiveFocusNotification,
   subscribeToWebPush,
   syncPushSubscriptionIfGranted,
+  fetchPushDiagnosticStatus,
   triggerServerWebPush,
   buildTaskReminderCopy,
   buildTaskLeadReminderCopy,
@@ -6429,24 +6430,43 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
   );
 
   const triggerWebPushTest = useCallback(
-    async (): Promise<{ success: boolean; sentCount?: number; message?: string }> => {
-      if (getNotificationPermission() === 'default') {
-        const granted = await requestPwaPermission();
-        if (granted !== 'granted') {
-          return {
-            success: false,
-            sentCount: 0,
-            message:
-              language === 'id'
-                ? 'Izin push notifikasi belum diberikan oleh browser.'
-                : 'Push notification permission was not granted.',
-          };
-        }
+    async (): Promise<{
+      success: boolean;
+      sentCount?: number;
+      registeredDeviceCount?: number;
+      browserPermission?: NotificationPermission;
+      vapidConfigured?: boolean;
+      vapidWarning?: string | null;
+      localFallbackShown?: boolean;
+      message?: string;
+    }> => {
+      const authToken = authClient.getToken() || undefined;
+      let currentPerm = getNotificationPermission();
+
+      if (currentPerm === 'default') {
+        currentPerm = await requestPwaPermission();
+      }
+
+      if (currentPerm !== 'granted') {
+        const diag = await fetchPushDiagnosticStatus(authToken);
+        return {
+          success: false,
+          sentCount: 0,
+          registeredDeviceCount: diag.registeredDeviceCount,
+          browserPermission: currentPerm,
+          vapidConfigured: diag.vapidConfigured,
+          vapidWarning: diag.vapidWarning,
+          localFallbackShown: false,
+          message:
+            language === 'id'
+              ? 'Izin notifikasi belum diaktifkan di browser Anda.'
+              : 'Push notification permission is not enabled in your browser.',
+        };
       }
 
       try {
         await registerPwaServiceWorker();
-        await subscribeToWebPush();
+        await subscribeToWebPush(authToken);
       } catch {
         // subscription error fallback
       }
@@ -6461,12 +6481,15 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           : 'Push notifications are active and ready for your focus schedule.';
       const tag = `focient-push-test-${Date.now()}`;
 
-      const result = await triggerServerWebPush({
-        title,
-        body,
-        url: '/dashboard',
-        tag,
-      });
+      const result = await triggerServerWebPush(
+        {
+          title,
+          body,
+          url: '/dashboard',
+          tag,
+        },
+        authToken
+      );
 
       addAppNotification({
         title,
@@ -6489,6 +6512,11 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       return {
         success: Boolean(result.success && (result.sentCount ?? 0) > 0) || localShown,
         sentCount: result.sentCount || (localShown ? 1 : 0),
+        registeredDeviceCount: result.registeredDeviceCount ?? 0,
+        browserPermission: getNotificationPermission(),
+        vapidConfigured: result.vapidConfigured ?? true,
+        vapidWarning: result.vapidWarning ?? null,
+        localFallbackShown: localShown,
         message: result.message,
       };
     },

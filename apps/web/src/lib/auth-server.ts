@@ -121,6 +121,8 @@ export interface LocalUserRecord {
   quietHourStart?: string;
   quietHourEnd?: string;
   quietHourEnabled?: boolean;
+  focusReminders?: boolean;
+  pushNotifications?: boolean;
   weekStartDay?: string;
   timezone?: string;
   adaptiveRescheduleMode?: 'ask_confirmation' | 'auto_shift_non_top3' | string;
@@ -170,6 +172,8 @@ export interface LocalTaskRecord {
   isRecurring?: boolean;
   recurrencePattern?: string | null;
   recurrenceDays?: number[] | string | null;
+  recurrenceExcludedDates?: string[] | string | null;
+  completedAt?: string | null;
   createdAt: string;
 }
 

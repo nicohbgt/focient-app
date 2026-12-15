@@ -167,6 +167,61 @@ export async function syncPushSubscriptionIfGranted(authToken?: string): Promise
   return result.success;
 }
 
+export interface WebPushDiagnosticReport {
+  success: boolean;
+  sentCount?: number;
+  registeredDeviceCount?: number;
+  browserPermission?: NotificationPermission;
+  vapidConfigured?: boolean;
+  vapidWarning?: string | null;
+  localFallbackShown?: boolean;
+  message?: string;
+}
+
+/**
+ * Queries `GET /api/notifications/subscribe` to retrieve current registered PWA device count
+ * and server VAPID configuration status for Settings diagnostics.
+ */
+export async function fetchPushDiagnosticStatus(authToken?: string): Promise<{
+  registeredDeviceCount: number;
+  vapidConfigured: boolean;
+  vapidWarning: string | null;
+}> {
+  try {
+    const headers: Record<string, string> = {};
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
+    const res = await fetch('/api/notifications/subscribe', {
+      method: 'GET',
+      credentials: 'include',
+      headers,
+    });
+    if (!res.ok) {
+      return { registeredDeviceCount: 0, vapidConfigured: true, vapidWarning: null };
+    }
+    const data = (await res.json()) as {
+      registeredDeviceCount?: number;
+      subscriptionCount?: number;
+      vapidConfigured?: boolean;
+      vapidWarning?: string | null;
+    };
+    const count =
+      typeof data.registeredDeviceCount === 'number'
+        ? data.registeredDeviceCount
+        : typeof data.subscriptionCount === 'number'
+        ? data.subscriptionCount
+        : 0;
+    return {
+      registeredDeviceCount: count,
+      vapidConfigured: data.vapidConfigured !== false,
+      vapidWarning: data.vapidWarning ?? null,
+    };
+  } catch {
+    return { registeredDeviceCount: 0, vapidConfigured: true, vapidWarning: null };
+  }
+}
+
 /**
  * Triggers a real server-side Web Push notification to all of the user's active devices
  */
@@ -179,7 +234,15 @@ export async function triggerServerWebPush(
     category?: 'task' | 'workload' | 'summary' | 'rest';
   },
   authToken?: string
-): Promise<{ success: boolean; sentCount?: number; message?: string }> {
+): Promise<{
+  success: boolean;
+  sentCount?: number;
+  registeredDeviceCount?: number;
+  vapidConfigured?: boolean;
+  vapidWarning?: string | null;
+  errors?: string[];
+  message?: string;
+}> {
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -195,8 +258,9 @@ export async function triggerServerWebPush(
       body: JSON.stringify(payload),
     });
     return await res.json();
-  } catch (err: any) {
-    return { success: false, message: err.message };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Tidak dapat menghubungi endpoint push.';
+    return { success: false, message: msg };
   }
 }
 

@@ -487,5 +487,14 @@ export interface FocientContextType {
   ) => Promise<boolean>;
   triggerDailySummary: (completedCount: number, restMinutes: number) => Promise<boolean>;
   triggerRestBufferAlert: (restMinutes: number) => Promise<boolean>;
-  triggerWebPushTest: () => Promise<{ success: boolean; sentCount?: number; message?: string }>;
+  triggerWebPushTest: () => Promise<{
+    success: boolean;
+    sentCount?: number;
+    registeredDeviceCount?: number;
+    browserPermission?: NotificationPermission;
+    vapidConfigured?: boolean;
+    vapidWarning?: string | null;
+    localFallbackShown?: boolean;
+    message?: string;
+  }>;
 }

@@ -1289,6 +1289,9 @@ export const SettingsScreen: React.FC = () => {
               dailySummary={dailySummary}
               setDailySummary={setDailySummary}
               pwaPermission={pwaPermission}
+              testPushButtonLabel={
+                language === 'id' ? 'Kirim Notifikasi Uji Coba' : 'Send Test Notification'
+              }
               onRequestPushPermission={requestPwaPermission}
               onSendTestPush={triggerWebPushTest}
               onNotifyToast={showToast}
