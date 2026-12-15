@@ -411,7 +411,7 @@ export const TaskDetailModal: React.FC = () => {
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in"
     >
-      <div className="bg-white rounded-2xl shadow-focient-4 w-full max-w-[560px] overflow-hidden overflow-x-hidden box-border border border-slate-200 animate-scale-up max-h-[90vh] flex flex-col">
+      <div className="bg-white rounded-2xl shadow-focient-4 w-full max-w-[560px] max-h-[90vh] flex flex-col overflow-hidden overflow-x-hidden box-border border border-slate-200 animate-scale-up">
         {/* State 1: Guarded Delete Confirmation (recurring single-day vs series, or linked parent tasks) */}
         {isConfirmDeleteOpen ? (
           <div className="p-6 text-center space-y-4 my-auto">
@@ -574,14 +574,14 @@ export const TaskDetailModal: React.FC = () => {
                           setEditCategory(cat.name);
                           setEditFocusType(resolveCategoryFocusType(cat));
                         }}
-                        className={`inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium border transition-all ${
+                        className={`inline-flex min-w-0 max-w-full items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium border transition-all ${
                           isSelected
                             ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm ring-1 ring-blue-600/20'
                             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                         }`}
                       >
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.colorHex }} />
-                        <span>{cat.name}</span>
+                        <span className="break-words">{cat.name}</span>
                       </button>
                     );
                   })}
@@ -702,8 +702,8 @@ export const TaskDetailModal: React.FC = () => {
 
               {/* Date & Start Hour + Pick Best Time */}
               {!editIsBacklog && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full pt-1">
-                  <div className="min-w-0 w-full box-border">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full pt-1 animate-fade-in">
+                  <div className="min-w-0 w-full max-w-full box-border">
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {language === 'id' ? 'Tanggal *' : 'Date *'}
                     </label>
@@ -715,10 +715,10 @@ export const TaskDetailModal: React.FC = () => {
                       }}
                       language={language}
                       size="lg"
-                      className="w-full min-w-0 box-border"
+                      className="w-full min-w-0 max-w-full box-border"
                     />
                   </div>
-                  <div className="min-w-0 w-full box-border">
+                  <div className="min-w-0 w-full max-w-full box-border">
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <label className="block text-xs font-semibold text-slate-700 shrink-0">
                         {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
@@ -778,7 +778,7 @@ export const TaskDetailModal: React.FC = () => {
                       }}
                       language={language}
                       size="lg"
-                      className="w-full min-w-0 box-border"
+                      className="w-full min-w-0 max-w-full box-border"
                     />
                   </div>
                 </div>
