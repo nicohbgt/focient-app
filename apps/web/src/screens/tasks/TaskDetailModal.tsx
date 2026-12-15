@@ -610,7 +610,7 @@ export const TaskDetailModal: React.FC = () => {
                     {editDuration} {language === 'id' ? 'Menit' : 'Minutes'}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-2 w-full pb-1">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
                   {TASK_DURATION_PRESETS.map((d) => (
                     <button
                       key={d}
@@ -829,7 +829,7 @@ export const TaskDetailModal: React.FC = () => {
 
                 {editNeedRest && (
                   <div className="w-full min-w-0 max-w-full pt-2 border-t border-slate-200/80 space-y-2 animate-fade-in">
-                    <div className="flex flex-wrap gap-2 w-full pb-1">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
                       {REST_BUFFER_PRESETS.filter((r) => r > 0).map((r) => (
                         <button
                           key={r}
