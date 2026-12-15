@@ -12,6 +12,9 @@ import {
   buildWorkloadWarningCopy,
   buildDailySummaryCopy,
   buildRestBufferCopy,
+  ACTIVE_FOCUS_NOTIFICATION_TAG,
+  buildActiveFocusNotificationCopy,
+  computeTargetFinishTimeHHmm,
   isNotificationSupported,
   getNotificationPermission,
 } from '../src/lib/pwa-notifications.ts';
@@ -509,5 +512,141 @@ describe('FoCient PWA & Web Notification System Test Suite', () => {
     const diffDispatch = simulateAddNotification(differentCopy, 2100);
     assert.equal(diffDispatch, true);
     assert.equal(notificationsState.length, 2);
+  });
+
+  it('15. Active Focus Session Notification builds media-player persistent copy & actions with zero punitive words', () => {
+    assert.equal(ACTIVE_FOCUS_NOTIFICATION_TAG, 'focient-active-focus');
+
+    const baseDate = new Date(2026, 11, 15, 10, 0, 0); // 10:00 local
+    const finishHHmm = computeTargetFinishTimeHHmm(45, 0, baseDate);
+    assert.equal(finishHHmm, '10:45');
+
+    // Resumed after 15m elapsed -> 30m remaining -> 10:30
+    const resumedHHmm = computeTargetFinishTimeHHmm(45, 15 * 60, baseDate);
+    assert.equal(resumedHHmm, '10:30');
+
+    const idCopy = buildActiveFocusNotificationCopy('Desain Sistem Arsitektur', '10:45', 'id');
+    assert.equal(idCopy.title, 'Sedang Fokus: Desain Sistem Arsitektur');
+    assert.equal(
+      idCopy.body,
+      'Target selesai pukul 10:45 • Ritme tenang tanpa gangguan'
+    );
+    assert.deepEqual(idCopy.actions, [
+      { action: 'complete_task', title: '✓ Selesai' },
+      { action: 'snooze_task', title: '+15 Menit' },
+    ]);
+    assert.equal(/terlambat|overdue|gagal|failed/i.test(`${idCopy.title} ${idCopy.body}`), false);
+
+    const enCopy = buildActiveFocusNotificationCopy('System Architecture Design', '10:45', 'en');
+    assert.equal(enCopy.title, 'Focusing: System Architecture Design');
+    assert.equal(enCopy.body, 'Target finish at 10:45 • Calm uninterrupted rhythm');
+    assert.deepEqual(enCopy.actions, [
+      { action: 'complete_task', title: '✓ Complete' },
+      { action: 'snooze_task', title: '+15 Minutes' },
+    ]);
+  });
+
+  it('16. Service Worker, MainAppShell, and Store wire auto-sync PushSubscription and persistent focient-active-focus lifecycle', () => {
+    const swSrc = fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
+    const pwaSrc = fs.readFileSync(new URL('../src/lib/pwa-notifications.ts', import.meta.url), 'utf8');
+    const shellSrc = fs.readFileSync(
+      new URL('../src/screens/components/MainAppShell.tsx', import.meta.url),
+      'utf8'
+    );
+    const storeSrc = fs.readFileSync(
+      new URL('../src/state/focient-store.tsx', import.meta.url),
+      'utf8'
+    );
+
+    // 1. Auto registration & PushSubscription sync when permission === 'granted'
+    assert.ok(pwaSrc.includes("navigator.serviceWorker.register('/sw.js'"));
+    assert.ok(pwaSrc.includes('reg.pushManager.getSubscription()'));
+    assert.ok(pwaSrc.includes("fetch('/api/notifications/subscribe'"));
+    assert.ok(pwaSrc.includes('export async function syncPushSubscriptionIfGranted'));
+    assert.ok(shellSrc.includes('syncPushSubscriptionIfGranted'));
+    assert.ok(storeSrc.includes('syncPushSubscriptionIfGranted'));
+
+    // 2. Active Focus notification config & cleanup on complete/pause/stop/delete
+    assert.ok(pwaSrc.includes("tag: ACTIVE_FOCUS_NOTIFICATION_TAG"));
+    assert.ok(pwaSrc.includes('renotify: false'));
+    assert.ok(pwaSrc.includes('requireInteraction: true'));
+    assert.ok(pwaSrc.includes('getNotifications({'));
+    assert.ok(pwaSrc.includes('notification.close()'));
+    assert.ok(storeSrc.includes('showActiveFocusNotification({'));
+    assert.ok(storeSrc.includes('clearActiveFocusNotification()'));
+
+    // 3. Service Worker push waitUntil + notificationclick actions (complete_task, snooze_task, /today focus)
+    assert.ok(swSrc.includes("const ACTIVE_FOCUS_TAG = 'focient-active-focus'"));
+    assert.ok(swSrc.includes('event.waitUntil(showNotificationWithFallback('));
+    assert.ok(swSrc.includes("action === 'complete_task'"));
+    assert.ok(swSrc.includes("action === 'snooze_task'"));
+    assert.ok(swSrc.includes("notifData.url || '/today'"));
+  });
+
+  it('17. Server Web Push validates VAPID clearly and auto-prunes expired HTTP 404 / 410 device tokens', async () => {
+    const {
+      ensureVapidConfigured,
+      getUserPushSubscriptions,
+      savePushSubscription,
+      sendWebPushToUser,
+    } = await import('../src/lib/web-push.ts');
+
+    // Without VAPID_PRIVATE_KEY configured in test env, ensureVapidConfigured reports clear diagnostic
+    const prevPriv = process.env.VAPID_PRIVATE_KEY;
+    delete process.env.VAPID_PRIVATE_KEY;
+    const vapidDiagnostic = ensureVapidConfigured();
+    assert.equal(vapidDiagnostic.configured, false);
+    assert.ok(vapidDiagnostic.error && vapidDiagnostic.error.includes('VAPID_PRIVATE_KEY'));
+    if (prevPriv !== undefined) {
+      process.env.VAPID_PRIVATE_KEY = prevPriv;
+    }
+
+    // Seed 3 subscriptions for a test user: 1 healthy (201), 1 expired (410), 1 not found (404)
+    const testUserId = `usr_push_prune_${Date.now()}`;
+    const healthyEndpoint = `https://fcm.googleapis.com/fcm/send/healthy_${Date.now()}`;
+    const gone410Endpoint = `https://fcm.googleapis.com/fcm/send/gone410_${Date.now()}`;
+    const missing404Endpoint = `https://fcm.googleapis.com/fcm/send/missing404_${Date.now()}`;
+    const dummyKeys = {
+      p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+      auth: 'tBHItJI5svbpez7KI4CCXg',
+    };
+
+    await savePushSubscription(testUserId, { endpoint: healthyEndpoint, keys: dummyKeys });
+    await savePushSubscription(testUserId, { endpoint: gone410Endpoint, keys: dummyKeys });
+    await savePushSubscription(testUserId, { endpoint: missing404Endpoint, keys: dummyKeys });
+
+    const beforeSubs = await getUserPushSubscriptions(testUserId);
+    assert.equal(beforeSubs.length, 3);
+
+    const mockSender = async (sub: { endpoint: string }) => {
+      if (sub.endpoint === gone410Endpoint) {
+        const err = Object.assign(new Error('Subscription expired'), { statusCode: 410 });
+        throw err;
+      }
+      if (sub.endpoint === missing404Endpoint) {
+        const err = Object.assign(new Error('Subscription not found'), { statusCode: 404 });
+        throw err;
+      }
+      return { statusCode: 201 };
+    };
+
+    const result = await sendWebPushToUser(
+      testUserId,
+      {
+        title: 'Sedang Fokus: Tinjauan Kode',
+        body: 'Target selesai pukul 11:00 • Ritme tenang tanpa gangguan',
+        url: '/today',
+        tag: 'focient-active-focus',
+      },
+      mockSender
+    );
+
+    assert.equal(result.success, true);
+    assert.equal(result.sentCount, 1);
+    assert.equal(result.removedExpiredCount, 2);
+
+    const remainingSubs = await getUserPushSubscriptions(testUserId);
+    assert.equal(remainingSubs.length, 1);
+    assert.equal(remainingSubs[0].endpoint, healthyEndpoint);
   });
 });

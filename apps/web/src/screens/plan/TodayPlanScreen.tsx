@@ -7,7 +7,16 @@ import {
   MobileTask,
   resolveCategoryScheduleWindow,
 } from '../../state/focient-store';
-import { isTaskOnDate, formatCurrentDate, normalizeToISODate, getWeekRangeBadge, getWeekDayDate, parseTime24ToMinutes } from '../../lib/date-utils';
+import {
+  isTaskOnDate,
+  formatCurrentDate,
+  formatDateToLocalISO,
+  normalizeToISODate,
+  getWeekRangeBadge,
+  getWeekDayDate,
+  parseTime24ToMinutes,
+  projectTaskForDate,
+} from '../../lib/date-utils';
 import {
   generateEnergyAlignedSchedule,
   getLocalizedRhythmLabel,
@@ -63,7 +72,10 @@ export const TodayPlanScreen: React.FC = () => {
   };
 
   const today = new Date();
-  const rawTodayTasks = tasks.filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t));
+  const todayIso = formatDateToLocalISO(today);
+  const rawTodayTasks = tasks
+    .filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t))
+    .map((t) => projectTaskForDate(t, today));
 
   const activeRhythm = user?.workingRhythm || selectedRhythm || 'Steady Pacer';
   const activeRhythmLabel = getLocalizedRhythmLabel(activeRhythm, language);
@@ -329,19 +341,21 @@ export const TodayPlanScreen: React.FC = () => {
               return (
                 <div
                   key={task.id}
+                  draggable={false}
+                  data-immutable={isCompleted ? 'true' : undefined}
                   onClick={() => setSelectedTaskForDetail(task)}
                   className={`p-3.5 rounded-xl transition-all duration-150 flex items-center justify-between gap-3 cursor-pointer ${
                     isTop3
                       ? 'border-2 border-[#2563EB] bg-blue-50/20 shadow-sm'
                       : 'border border-slate-200 bg-white hover:border-slate-300'
-                  } ${isCompleted ? 'opacity-60' : 'opacity-100'}`}
+                  } ${isCompleted ? 'opacity-60 resize-none' : 'opacity-100'}`}
                 >
                   <div className="flex items-center gap-3 overflow-hidden min-w-0">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        toggleTaskComplete(task.id);
+                        toggleTaskComplete(task.id, { occurrenceDateISO: todayIso });
                       }}
                       className={`w-5 h-5 rounded-md flex items-center justify-center transition-all duration-150 border shrink-0 ${
                         isCompleted
@@ -425,7 +439,7 @@ export const TodayPlanScreen: React.FC = () => {
                       onClick={(e) => {
                         e.stopPropagation();
                         if (isRunning) {
-                          toggleTaskComplete(task.id);
+                          toggleTaskComplete(task.id, { occurrenceDateISO: todayIso });
                         } else if (isPausedOrSaved) {
                           resumeTask(task.id);
                         } else {

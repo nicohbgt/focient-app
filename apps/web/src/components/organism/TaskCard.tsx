@@ -111,6 +111,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
   // Automatic completed style if completed prop is true
   const activeVariant = completed ? 'completed' : variant;
+  const isImmutableCompleted = completed || activeVariant === 'completed';
+  const canDragCard = draggable && !isImmutableCompleted;
 
   /* =========================================================================
      VARIANT 1: SINGLE-TASK FOCUS CARD (Top of interface, active focus)
@@ -118,9 +120,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   if (activeVariant === 'single-focus') {
     return (
       <div
-        draggable={draggable}
-        onDragStart={draggable ? handleDragStart : undefined}
-        onDragEnd={draggable ? handleDragEnd : undefined}
+        draggable={canDragCard}
+        onDragStart={canDragCard ? handleDragStart : undefined}
+        onDragEnd={canDragCard ? handleDragEnd : undefined}
         className={[
           'focient-task-card',
           'focient-card--single-focus',
@@ -201,9 +203,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   if (activeVariant === 'reschedule') {
     return (
       <div
-        draggable={draggable}
-        onDragStart={draggable ? handleDragStart : undefined}
-        onDragEnd={draggable ? handleDragEnd : undefined}
+        draggable={canDragCard}
+        onDragStart={canDragCard ? handleDragStart : undefined}
+        onDragEnd={canDragCard ? handleDragEnd : undefined}
         className={[
           'focient-task-card',
           'focient-card--reschedule',
@@ -270,11 +272,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
   return (
     <div
-      draggable={draggable}
-      onDragStart={draggable ? handleDragStart : undefined}
-      onDragEnd={draggable ? handleDragEnd : undefined}
+      draggable={canDragCard}
+      onDragStart={canDragCard ? handleDragStart : undefined}
+      onDragEnd={canDragCard ? handleDragEnd : undefined}
       className={cardClasses}
-      data-completed={completed ? 'true' : undefined}
+      data-completed={isImmutableCompleted ? 'true' : undefined}
+      data-immutable={isImmutableCompleted ? 'true' : undefined}
+      style={isImmutableCompleted ? { resize: 'none' } : undefined}
     >
       {/* Checkbox (or Rank Indicator for Top 3) */}
       <Checkbox
@@ -324,8 +328,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           </Badge>
         )}
 
+        {isImmutableCompleted && (
+          <Badge variant="neutral" size="xs">
+            Selesai • Arsip Final
+          </Badge>
+        )}
+
         {/* Backlog action: [+ Hari Ini / + Today] */}
-        {activeVariant === 'backlog' && onAddToToday && (
+        {!isImmutableCompleted && activeVariant === 'backlog' && onAddToToday && (
           <Button
             variant="ghost"
             size="sm"
@@ -338,7 +348,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         )}
 
         {/* Scheduled action: [Sesuaikan / Adjust] */}
-        {activeVariant === 'scheduled' && onAdjust && (
+        {!isImmutableCompleted && activeVariant === 'scheduled' && onAdjust && (
           <Button
             variant="ghost"
             size="sm"
@@ -350,8 +360,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           </Button>
         )}
 
-        {/* Standard edit button */}
-        {onEdit && activeVariant !== 'scheduled' && activeVariant !== 'backlog' && (
+        {/* Standard edit button (strictly hidden on COMPLETED tasks) */}
+        {!isImmutableCompleted && onEdit && activeVariant !== 'scheduled' && activeVariant !== 'backlog' && (
           <Button
             variant="ghost"
             size="sm"

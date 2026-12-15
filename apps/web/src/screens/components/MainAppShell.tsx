@@ -26,6 +26,11 @@ import { calculateCapacityMinutes } from '../../lib/date-utils.js';
 import { FoCientWordmark } from '../../components/brand/FoCientWordmark.js';
 import { getAvatarInitial } from '../../lib/utils.js';
 import { authClient } from '../../lib/auth-client.js';
+import {
+  getNotificationPermission,
+  registerPwaServiceWorker,
+  syncPushSubscriptionIfGranted,
+} from '../../lib/pwa-notifications.js';
 
 export interface MainAppShellProps {
   children: React.ReactNode;
@@ -67,6 +72,34 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
     });
     return () => registerRouteNavigator(null);
   }, [registerRouteNavigator, router]);
+
+  // Automatic PWA Service Worker registration & PushSubscription sync (including standalone Android/iOS Home Screen launches)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncSwAndPush = () => {
+      registerPwaServiceWorker();
+      if (!isAuthenticated) return;
+      const activeUser = user || authClient.getUser();
+      const isGuest =
+        Boolean(activeUser?.id && activeUser.id.startsWith('guest')) ||
+        activeUser?.provider === 'guest';
+      if (!isGuest && getNotificationPermission() === 'granted') {
+        const token = authClient.getToken() || undefined;
+        syncPushSubscriptionIfGranted(token).catch(() => {});
+      }
+    };
+
+    syncSwAndPush();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncSwAndPush();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isAuthenticated, user?.id]);
 
   // Auth guard: If user is unauthenticated inside MainAppShell, redirect cleanly to /login
   React.useEffect(() => {
@@ -417,7 +450,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
           >
             <SparklesIcon size="sm" />
             {badgeCounts.todayPlan > 0 && (
-              <span className="absolute -top-0.5 right-0.5 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[15px] h-[15px] flex items-center justify-center leading-none">
+              <span className="absolute -top-0.5 -right-0.5 bg-blue-600 text-white text-[9px] font-bold tabular-nums shrink-0 px-1 rounded-full min-w-[16px] h-[16px] flex items-center justify-center leading-none ring-2 ring-white">
                 {badgeCounts.todayPlan}
               </span>
             )}
@@ -442,7 +475,7 @@ export const MainAppShell: React.FC<MainAppShellProps> = ({ children }) => {
           >
             <CalendarIcon size="sm" />
             {badgeCounts.tasks > 0 && (
-              <span className="absolute -top-0.5 right-0.5 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[15px] h-[15px] flex items-center justify-center leading-none">
+              <span className="absolute -top-0.5 -right-0.5 bg-blue-600 text-white text-[9px] font-bold tabular-nums shrink-0 px-1 rounded-full min-w-[16px] h-[16px] flex items-center justify-center leading-none ring-2 ring-white">
                 {badgeCounts.tasks}
               </span>
             )}

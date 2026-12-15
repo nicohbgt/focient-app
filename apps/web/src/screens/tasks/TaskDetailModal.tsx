@@ -6,6 +6,7 @@ import {
   MobileTask,
   FocusType,
   RecurrencePattern,
+  RecurringEditScope,
   resolveCategoryFocusType,
   resolveCategoryScheduleWindow,
 } from '../../state/focient-store';
@@ -28,6 +29,7 @@ import {
   normalizeTime24Input,
   normalizeToISODate,
   parseTime24ToMinutes,
+  projectTaskForDate,
 } from '../../lib/date-utils';
 import { evaluateTaskExecution } from '../../lib/execution-analytics';
 import {
@@ -91,6 +93,7 @@ export const TaskDetailModal: React.FC = () => {
   const [editIsRecurring, setEditIsRecurring] = useState(false);
   const [editRecurrencePattern, setEditRecurrencePattern] = useState<RecurrencePattern>('daily');
   const [editRecurrenceDays, setEditRecurrenceDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [recurringEditScope, setRecurringEditScope] = useState<RecurringEditScope>('this_occurrence');
   const [editDependsOnTaskId, setEditDependsOnTaskId] = useState<string>('');
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuggestedSlot, setEditSuggestedSlot] = useState<{
@@ -142,6 +145,7 @@ export const TaskDetailModal: React.FC = () => {
     setEditIsRecurring(source.isRecurring || false);
     setEditRecurrencePattern(source.recurrencePattern || 'daily');
     setEditRecurrenceDays(source.recurrenceDays || [1, 2, 3, 4, 5]);
+    setRecurringEditScope('this_occurrence');
     setEditDependsOnTaskId(source.dependsOnTaskId || '');
     setEditError(null);
     setEditSuggestedSlot(null);
@@ -160,20 +164,29 @@ export const TaskDetailModal: React.FC = () => {
     }
   }, [selectedTaskForDetail?.id]);
 
-  // Open inline Actual Duration editor cleanly when requested via toast action
+  // Open inline Actual Duration editor cleanly when requested via toast action (disabled for COMPLETED immutable tasks)
   useEffect(() => {
-    if (selectedTaskForDetail && detailModalFocusActualDuration) {
+    if (
+      selectedTaskForDetail &&
+      detailModalFocusActualDuration &&
+      selectedTaskForDetail.status !== 'completed'
+    ) {
       setIsEditingActual(true);
       setActualDurationInput(
         String(selectedTaskForDetail.actualDurationMinutes || selectedTaskForDetail.durationMinutes || 30)
       );
       clearDetailModalFocusActualDuration();
+    } else if (detailModalFocusActualDuration) {
+      clearDetailModalFocusActualDuration();
     }
-  }, [selectedTaskForDetail?.id, detailModalFocusActualDuration, clearDetailModalFocusActualDuration]);
+  }, [selectedTaskForDetail?.id, selectedTaskForDetail?.status, detailModalFocusActualDuration, clearDetailModalFocusActualDuration]);
 
   if (!selectedTaskForDetail) return null;
 
-  const task = tasks.find((t) => t.id === selectedTaskForDetail.id) || selectedTaskForDetail;
+  const masterTask = tasks.find((t) => t.id === selectedTaskForDetail.id) || selectedTaskForDetail;
+  const activeOccurrenceDate = selectedTaskOccurrenceDate || masterTask.dateDisplay;
+  const task = projectTaskForDate(masterTask, activeOccurrenceDate);
+  const isTaskCompleted = task.status === 'completed';
   const executionEval = evaluateTaskExecution(task);
   const linkedChainMembers = task.linkedGroupId
     ? tasks
@@ -221,12 +234,14 @@ export const TaskDetailModal: React.FC = () => {
   };
 
   const handleOpenInPlaceEdit = () => {
+    if (isTaskCompleted) return;
     hydrateEditForm(task);
     setIsEditing(true);
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isTaskCompleted) return;
     if (!editTitle.trim()) {
       setEditError(language === 'id' ? 'Nama tugas wajib diisi' : 'Task name is required');
       return;
@@ -357,7 +372,7 @@ export const TaskDetailModal: React.FC = () => {
     const resolvedFocusType = editFocusType || (catObj ? resolveCategoryFocusType(catObj) : 'Medium');
 
     const updatedTask: MobileTask = {
-      ...task,
+      ...masterTask,
       title: editTitle.trim(),
       categoryName: editCategory,
       categoryColor,
@@ -380,9 +395,11 @@ export const TaskDetailModal: React.FC = () => {
       ...resolvedLinkedFields,
     };
 
-    const saved = updateTask(updatedTask);
+    const saved = updateTask(updatedTask, {
+      recurringEditScope,
+      occurrenceDateISO: normalizeToISODate(activeOccurrenceDate || '') || undefined,
+    });
     if (!saved) return;
-    setSelectedTaskForDetail(updatedTask);
     setIsEditing(false);
     setEditError(null);
     setEditSuggestedSlot(null);
@@ -470,12 +487,19 @@ export const TaskDetailModal: React.FC = () => {
             )}
           </div>
         ) : isEditing ? (
-          /* State 2: Unified In-Place Edit Task Sheet (zero double modal hop) */
+          /* State 2: Unified In-Place Edit Task Sheet (locked read-only if COMPLETED) */
           <>
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
-              <h2 className="text-lg font-bold text-slate-900">
-                {language === 'id' ? 'Ubah Tugas' : 'Edit Task'}
-              </h2>
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {language === 'id' ? 'Ubah Tugas' : 'Edit Task'}
+                </h2>
+                {isTaskCompleted && (
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    {language === 'id' ? 'Selesai • Arsip Final' : 'Completed • Final Archive'}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleClose}
@@ -487,6 +511,7 @@ export const TaskDetailModal: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveEdit} className="p-6 overflow-y-auto space-y-4 text-xs flex-1">
+              <fieldset disabled={isTaskCompleted} className="space-y-4">
               {editError && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
                   <p>{editError}</p>
@@ -992,18 +1017,78 @@ export const TaskDetailModal: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {masterTask.isRecurring && (
+                <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
+                  <div className="text-xs font-bold text-slate-800">
+                    {language === 'id' ? 'Cakupan Perubahan Tugas Berulang' : 'Recurring Edit Scope'}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {language === 'id'
+                      ? 'Riwayat masa lalu dan tugas yang sudah selesai tidak akan pernah diubah.'
+                      : 'Past occurrences and completed tasks are always preserved.'}
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setRecurringEditScope('this_occurrence')}
+                      className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
+                        recurringEditScope === 'this_occurrence'
+                          ? 'border-blue-600 bg-white text-blue-800 ring-1 ring-blue-600/30 font-semibold'
+                          : 'border-slate-200 bg-white/80 text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="font-bold">
+                        {language === 'id' ? 'Hanya tugas hari ini' : 'This task only'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-normal mt-0.5">
+                        {language === 'id'
+                          ? 'Memisahkan jadwal tanggal ini menjadi tugas mandiri tanpa mengubah hari lain.'
+                          : 'Detaches this date as an independent task without changing other days.'}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRecurringEditScope('this_and_future')}
+                      className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
+                        recurringEditScope === 'this_and_future'
+                          ? 'border-blue-600 bg-white text-blue-800 ring-1 ring-blue-600/30 font-semibold'
+                          : 'border-slate-200 bg-white/80 text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="font-bold">
+                        {language === 'id'
+                          ? 'Tugas ini dan jadwal mendatang (yang belum selesai)'
+                          : 'This and upcoming uncompleted tasks'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-normal mt-0.5">
+                        {language === 'id'
+                          ? 'Menerapkan perubahan mulai tanggal ini ke depan tanpa menyentuh hari sebelumnya.'
+                          : 'Applies changes from this date forward while keeping earlier days untouched.'}
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
+              </fieldset>
             </form>
 
             {/* Footer */}
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
-              <button
-                type="button"
-                onClick={handleDeleteRequest}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors"
-              >
-                <TrashIcon size="xs" />
-                <span>{language === 'id' ? 'Hapus Tugas' : 'Delete Task'}</span>
-              </button>
+              {!isTaskCompleted ? (
+                <button
+                  type="button"
+                  onClick={handleDeleteRequest}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors"
+                >
+                  <TrashIcon size="xs" />
+                  <span>{language === 'id' ? 'Hapus Tugas' : 'Delete Task'}</span>
+                </button>
+              ) : (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                  {language === 'id' ? 'Selesai • Arsip Final' : 'Completed • Final Archive'}
+                </span>
+              )}
 
               <div className="flex items-center gap-2">
                 <button
@@ -1015,15 +1100,17 @@ export const TaskDetailModal: React.FC = () => {
                   }}
                   className="py-2 px-3.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-100 transition-colors"
                 >
-                  {language === 'id' ? 'Batal' : 'Cancel'}
+                  {language === 'id' ? 'Tutup' : 'Close'}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleSaveEdit}
-                  className="py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all text-center"
-                >
-                  {language === 'id' ? 'Simpan' : 'Save'}
-                </button>
+                {!isTaskCompleted && (
+                  <button
+                    type="button"
+                    onClick={handleSaveEdit}
+                    className="py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all text-center"
+                  >
+                    {language === 'id' ? 'Simpan Perubahan' : 'Save Changes'}
+                  </button>
+                )}
               </div>
             </div>
           </>
@@ -1036,6 +1123,11 @@ export const TaskDetailModal: React.FC = () => {
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                   {language === 'id' ? 'Detail Tugas' : 'Task Detail'}
                 </span>
+                {isTaskCompleted && (
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    {language === 'id' ? 'Selesai • Arsip Final' : 'Completed • Final Archive'}
+                  </span>
+                )}
                 {task.priority === 'top3' && (
                   <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
                     {language === 'id' ? 'Prioritas Utama' : 'Top 3'}
@@ -1155,7 +1247,7 @@ export const TaskDetailModal: React.FC = () => {
                         <>
                           <button
                             type="button"
-                            onClick={() => toggleTaskComplete(task.id)}
+                            onClick={() => toggleTaskComplete(task.id, { occurrenceDateISO: activeOccurrenceDate })}
                             className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
                           >
                             {language === 'id' ? 'Selesai Sekarang' : 'Finish Now'}
@@ -1179,7 +1271,7 @@ export const TaskDetailModal: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => toggleTaskComplete(task.id)}
+                            onClick={() => toggleTaskComplete(task.id, { occurrenceDateISO: activeOccurrenceDate })}
                             className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
                           >
                             {language === 'id' ? 'Tandai Selesai' : 'Mark Complete'}
@@ -1205,7 +1297,7 @@ export const TaskDetailModal: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => toggleTaskComplete(task.id)}
+                            onClick={() => toggleTaskComplete(task.id, { occurrenceDateISO: activeOccurrenceDate })}
                             className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors"
                           >
                             {language === 'id' ? 'Tandai Selesai' : 'Mark Complete'}
@@ -1256,90 +1348,13 @@ export const TaskDetailModal: React.FC = () => {
                         ? 'Toleransi Sesuai Rencana: durasi hingga +15 menit dan geser jam mulai ±15 menit di hari yang sama.'
                         : 'On-Plan grace: up to +15m duration and ±15m start-time shift on the same day.'}
                     </p>
-
-                    {!isEditingActual ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActualDurationInput(
-                              String(task.actualDurationMinutes ?? task.durationMinutes ?? 30)
-                            );
-                            setIsEditingActual(true);
-                          }}
-                          className="text-[11px] font-bold text-blue-600 hover:underline"
-                        >
-                          {language === 'id'
-                            ? 'Sesuaikan durasi aktual (jika lupa klik Mulai)'
-                            : 'Adjust actual duration (if you forgot Start)'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleTaskComplete(task.id)}
-                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-700"
-                        >
-                          {language === 'id' ? 'Buka Kembali' : 'Reopen'}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-2 pt-1">
-                        {/* Quick delta chips + custom input */}
-                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none no-scrollbar whitespace-nowrap">
-                          {[
-                            { label: language === 'id' ? 'Sesuai Rencana' : 'As Planned', val: executionEval.plannedDurationMinutes },
-                            { label: '-15m', val: Math.max(5, executionEval.plannedDurationMinutes - 15) },
-                            { label: '+15m', val: executionEval.plannedDurationMinutes + 15 },
-                          ].map((preset) => (
-                            <button
-                              key={preset.label}
-                              type="button"
-                              onClick={() => {
-                                updateTaskActualDuration(task.id, preset.val);
-                                setActualDurationInput(String(preset.val));
-                                setIsEditingActual(false);
-                              }}
-                              className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-blue-300 hover:text-blue-700 text-[11px] font-bold text-slate-700 tabular-nums transition-colors"
-                            >
-                              {preset.label} ({preset.val}m)
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min={1}
-                            max={720}
-                            autoFocus
-                            value={actualDurationInput}
-                            onChange={(e) => setActualDurationInput(e.target.value)}
-                            className="w-24 h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900 tabular-nums"
-                          />
-                          <span className="text-[11px] text-slate-500">
-                            {language === 'id' ? 'mnt' : 'min'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const parsed = parseInt(actualDurationInput, 10);
-                              if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 720) {
-                                updateTaskActualDuration(task.id, parsed);
-                                setIsEditingActual(false);
-                              }
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold"
-                          >
-                            {language === 'id' ? 'Simpan' : 'Save'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setIsEditingActual(false)}
-                            className="px-2 py-1 rounded-lg text-slate-500 hover:bg-slate-200 text-[11px] font-semibold"
-                          >
-                            {language === 'id' ? 'Batal' : 'Cancel'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                    <div className="pt-1.5 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-teal-700">
+                        {language === 'id'
+                          ? 'Tugas yang sudah selesai bersifat final dan tidak dapat diubah.'
+                          : 'Completed tasks are final and cannot be modified.'}
+                      </span>
+                    </div>
                   </div>
                 )}
 
@@ -1459,25 +1474,42 @@ export const TaskDetailModal: React.FC = () => {
               )}
             </div>
 
-            {/* Footer: 1-Click Delete (with Undo) & In-Place Edit */}
+            {/* Footer: Read-Only Final Archive Lock for COMPLETED tasks; 1-Click Delete & In-Place Edit for active tasks */}
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
-              <button
-                type="button"
-                onClick={handleDeleteRequest}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors"
-              >
-                <TrashIcon size="xs" />
-                <span>{language === 'id' ? 'Hapus Tugas' : 'Delete Task'}</span>
-              </button>
+              {isTaskCompleted ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    {language === 'id' ? 'Selesai • Arsip Final' : 'Completed • Final Archive'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-all"
+                  >
+                    <span>{language === 'id' ? 'Tutup' : 'Close'}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDeleteRequest}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors"
+                  >
+                    <TrashIcon size="xs" />
+                    <span>{language === 'id' ? 'Hapus Tugas' : 'Delete Task'}</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={handleOpenInPlaceEdit}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold shadow-sm transition-all"
-              >
-                <PencilIcon size="xs" />
-                <span>{language === 'id' ? 'Ubah Tugas' : 'Edit Task'}</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenInPlaceEdit}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold shadow-sm transition-all"
+                  >
+                    <PencilIcon size="xs" />
+                    <span>{language === 'id' ? 'Ubah Tugas' : 'Edit Task'}</span>
+                  </button>
+                </>
+              )}
             </div>
           </>
         )}

@@ -14,10 +14,18 @@ export interface PwaNotificationPayload {
   data?: Record<string, unknown>;
 }
 
+export interface NotificationActionOption {
+  action: 'complete_task' | 'snooze_task' | string;
+  title: string;
+}
+
+export const ACTIVE_FOCUS_NOTIFICATION_TAG = 'focient-active-focus';
+
 let swRegistration: ServiceWorkerRegistration | null = null;
+let fallbackActiveFocusNotification: Notification | null = null;
 
 /**
- * Registers the FoCient PWA Service Worker in client environments
+ * Registers the FoCient PWA Service Worker automatically in browser tabs and standalone Home Screen PWAs (Android & iOS).
  */
 export async function registerPwaServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
@@ -27,10 +35,11 @@ export async function registerPwaServiceWorker(): Promise<ServiceWorkerRegistrat
   try {
     const registration = await navigator.serviceWorker.register('/sw.js', {
       scope: '/',
+      updateViaCache: 'none',
     });
     swRegistration = registration;
     return registration;
-  } catch (err) {
+  } catch {
     // Graceful fallback for local or restricted environments
     return null;
   }
@@ -67,7 +76,8 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 /**
- * Subscribes the current PWA browser instance to Web Push and registers it on the server
+ * Registers or synchronizes the current PWA PushSubscription with `POST /api/notifications/subscribe`
+ * so `device_tokens` stays populated across reloads and standalone Android/iOS Home Screen launches.
  */
 export async function subscribeToWebPush(authToken?: string): Promise<{
   success: boolean;
@@ -79,30 +89,35 @@ export async function subscribeToWebPush(authToken?: string): Promise<{
   }
 
   try {
+    await registerPwaServiceWorker();
     const reg = await navigator.serviceWorker.ready;
+    swRegistration = reg;
     if (!reg.pushManager) {
       return { success: false, error: 'PushManager is not available.' };
     }
 
-    // 1. Fetch VAPID public key from backend
-    const vapidRes = await fetch('/api/notifications/vapid-key');
-    const vapidData = await vapidRes.json();
-    const publicKey = vapidData.publicKey;
-
-    if (!publicKey) {
-      return { success: false, error: 'Failed to retrieve VAPID public key from server.' };
-    }
-
-    // 2. Check if already subscribed
+    // 1. Check existing PushManager subscription first
     let subscription = await reg.pushManager.getSubscription();
+
+    // 2. If not yet subscribed, fetch VAPID public key and create subscription
     if (!subscription) {
+      const vapidRes = await fetch('/api/notifications/vapid-key', {
+        credentials: 'include',
+      });
+      const vapidData = (await vapidRes.json()) as { publicKey?: string };
+      const publicKey = vapidData?.publicKey;
+
+      if (!publicKey) {
+        return { success: false, error: 'Failed to retrieve VAPID public key from server.' };
+      }
+
       subscription = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(publicKey) as unknown as BufferSource,
       });
     }
 
-    // 3. Register subscription on backend (relies on HttpOnly cookie via credentials: 'include')
+    // 3. Synchronize subscription to POST /api/notifications/subscribe so device_tokens is always populated
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -121,14 +136,35 @@ export async function subscribeToWebPush(authToken?: string): Promise<{
       }),
     });
 
-    const regData = await regRes.json();
-    return {
-      success: regData.success !== false,
-      subscription,
+    const regData = (await regRes.json().catch(() => ({ success: false }))) as {
+      success?: boolean;
+      error?: string;
     };
-  } catch (err: any) {
-    return { success: false, error: err.message || 'Subscription failed' };
+    return {
+      success: regRes.ok && regData.success !== false,
+      subscription,
+      ...(regRes.ok ? {} : { error: regData.error || `HTTP ${regRes.status}` }),
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Subscription failed';
+    return { success: false, error: message };
   }
+}
+
+/**
+ * Automatically registers `/sw.js` and syncs any active or newly created PushSubscription
+ * whenever `Notification.permission === 'granted'`.
+ */
+export async function syncPushSubscriptionIfGranted(authToken?: string): Promise<boolean> {
+  const reg = await registerPwaServiceWorker();
+  if (!isNotificationSupported() || Notification.permission !== 'granted') {
+    return false;
+  }
+  if (!reg && typeof window !== 'undefined' && !('serviceWorker' in navigator)) {
+    return false;
+  }
+  const result = await subscribeToWebPush(authToken);
+  return result.success;
 }
 
 /**
@@ -523,6 +559,200 @@ export function buildTaskAddedCopy(
       ? `Task "${taskTitle}" scheduled for ${dateOrTime}.`
       : `Task "${taskTitle}" added to your task list.`,
   };
+}
+
+/**
+ * Computes the projected 24-hour target completion time (`HH:mm`) for an active focus session.
+ */
+export function computeTargetFinishTimeHHmm(
+  durationMinutes: number,
+  elapsedSeconds: number = 0,
+  nowDate: Date = new Date()
+): string {
+  const plannedSeconds = Math.max(60, Math.round((durationMinutes || 25) * 60));
+  const remainingSeconds = Math.max(60, plannedSeconds - Math.max(0, Math.floor(elapsedSeconds)));
+  const finishDate = new Date(nowDate.getTime() + remainingSeconds * 1000);
+  const hh = String(finishDate.getHours()).padStart(2, '0');
+  const mm = String(finishDate.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Builds calm, media-player-style persistent Active Focus notification copy and OS action buttons.
+ */
+export function buildActiveFocusNotificationCopy(
+  taskTitle: string,
+  targetEndHHmm: string,
+  locale: 'id' | 'en' = 'id'
+): {
+  title: string;
+  body: string;
+  actions: NotificationActionOption[];
+} {
+  const cleanTitle = taskTitle.trim() || (locale === 'en' ? 'Active Task' : 'Tugas Aktif');
+  const safeTarget = /^\d{2}:\d{2}$/.test(targetEndHHmm.trim()) ? targetEndHHmm.trim() : '10:00';
+
+  if (locale === 'en') {
+    return {
+      title: `Focusing: ${cleanTitle}`,
+      body: `Target finish at ${safeTarget} • Calm uninterrupted rhythm`,
+      actions: [
+        { action: 'complete_task', title: '✓ Complete' },
+        { action: 'snooze_task', title: '+15 Minutes' },
+      ],
+    };
+  }
+
+  return {
+    title: `Sedang Fokus: ${cleanTitle}`,
+    body: `Target selesai pukul ${safeTarget} • Ritme tenang tanpa gangguan`,
+    actions: [
+      { action: 'complete_task', title: '✓ Selesai' },
+      { action: 'snooze_task', title: '+15 Menit' },
+    ],
+  };
+}
+
+/**
+ * Displays or updates the persistent OS-level Active Focus Session notification (`tag: 'focient-active-focus'`)
+ * via Service Worker (`renotify: false`, `requireInteraction: true`, `silent: true` on subsequent updates).
+ */
+export async function showActiveFocusNotification(params: {
+  taskId: string;
+  taskTitle: string;
+  durationMinutes: number;
+  elapsedSeconds?: number;
+  startHourDisplay?: string;
+  targetEndHHmm?: string;
+  isUpdate?: boolean;
+  locale?: 'id' | 'en';
+}): Promise<boolean> {
+  if (!isNotificationSupported() || Notification.permission !== 'granted') {
+    return false;
+  }
+
+  const locale = params.locale || 'id';
+  const targetEndHHmm =
+    params.targetEndHHmm ||
+    computeTargetFinishTimeHHmm(params.durationMinutes, params.elapsedSeconds ?? 0);
+  const copy = buildActiveFocusNotificationCopy(params.taskTitle, targetEndHHmm, locale);
+
+  try {
+    let reg = swRegistration;
+    if (!reg && 'serviceWorker' in navigator) {
+      reg = (await navigator.serviceWorker.getRegistration()) || (await registerPwaServiceWorker());
+      swRegistration = reg;
+    }
+
+    if (reg && 'showNotification' in reg) {
+      let alreadyVisible = false;
+      if (typeof reg.getNotifications === 'function') {
+        const existing = await reg.getNotifications({ tag: ACTIVE_FOCUS_NOTIFICATION_TAG });
+        alreadyVisible = existing.length > 0;
+      }
+      const isSilentUpdate = Boolean(params.isUpdate) || alreadyVisible;
+      const baseOptions: NotificationOptions & {
+        renotify?: boolean;
+        requireInteraction?: boolean;
+        silent?: boolean;
+        vibrate?: number[];
+        actions?: NotificationActionOption[];
+      } = {
+        body: copy.body,
+        icon: '/icons/icon-192x192.png',
+        badge: '/icons/icon-192x192.png',
+        tag: ACTIVE_FOCUS_NOTIFICATION_TAG,
+        renotify: false,
+        requireInteraction: true,
+        silent: isSilentUpdate,
+        ...(isSilentUpdate ? {} : { vibrate: [80, 40, 80] }),
+        actions: copy.actions,
+        data: {
+          url: '/today',
+          taskId: params.taskId,
+          taskTitle: params.taskTitle.trim(),
+          startHourDisplay: params.startHourDisplay || '',
+          targetEndHHmm,
+          locale,
+        },
+      };
+
+      try {
+        await reg.showNotification(copy.title, baseOptions);
+      } catch {
+        const { actions: _omitActions, ...fallbackWithoutActions } = baseOptions;
+        await reg.showNotification(copy.title, fallbackWithoutActions);
+      }
+      return true;
+    }
+  } catch {
+    // Fall through to foreground Notification constructor
+  }
+
+  try {
+    if (fallbackActiveFocusNotification) {
+      fallbackActiveFocusNotification.close();
+    }
+    const notif = new Notification(copy.title, {
+      body: copy.body,
+      icon: '/icons/icon-192x192.png',
+      badge: '/icons/icon-192x192.png',
+      tag: ACTIVE_FOCUS_NOTIFICATION_TAG,
+      requireInteraction: true,
+      silent: Boolean(params.isUpdate),
+      data: { url: '/today', taskId: params.taskId },
+    });
+    notif.onclick = () => {
+      try {
+        window.focus();
+        window.location.href = '/today';
+      } catch {
+        // ignore
+      }
+    };
+    fallbackActiveFocusNotification = notif;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Immediately clears the persistent `'focient-active-focus'` notification from the OS notification shade
+ * whenever an active task is completed, paused, stopped, or deleted.
+ */
+export async function clearActiveFocusNotification(): Promise<void> {
+  if (fallbackActiveFocusNotification) {
+    try {
+      fallbackActiveFocusNotification.close();
+    } catch {
+      // ignore
+    }
+    fallbackActiveFocusNotification = null;
+  }
+
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return;
+  }
+
+  try {
+    const reg = swRegistration || (await navigator.serviceWorker.getRegistration());
+    if (reg) {
+      if (typeof reg.getNotifications === 'function') {
+        const activeNotifications = await reg.getNotifications({
+          tag: ACTIVE_FOCUS_NOTIFICATION_TAG,
+        });
+        for (const notification of activeNotifications) {
+          notification.close();
+        }
+      }
+      if (reg.active) {
+        reg.active.postMessage({ type: 'CLEAR_ACTIVE_FOCUS_NOTIFICATION' });
+      }
+    }
+  } catch {
+    // ignore cleanup errors in unsupported environments
+  }
 }
 
 /**

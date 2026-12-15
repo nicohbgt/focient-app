@@ -65,6 +65,8 @@ export interface MobileTask {
   recurrenceDays?: number[];
   /** ISO calendar dates ('YYYY-MM-DD') skipped/deleted for this single occurrence without deleting the recurring series. */
   recurrenceExcludedDates?: string[];
+  /** ISO calendar dates ('YYYY-MM-DD') completed independently for this recurring task without marking future days complete. */
+  recurrenceCompletedDates?: string[];
   /** Snapshot of original planned schedule when created (for Plan vs Actual evaluation). */
   plannedDateDisplay?: string;
   plannedStartHourDisplay?: string;
@@ -285,7 +287,13 @@ export interface FocientContextType {
   // Tasks
   tasks: MobileTask[];
   addTask: (task: Omit<MobileTask, 'id'> & { id?: string }) => boolean;
-  updateTask: (task: MobileTask) => boolean;
+  updateTask: (
+    task: MobileTask,
+    options?: {
+      recurringEditScope?: 'this_occurrence' | 'this_and_future';
+      occurrenceDateISO?: string;
+    }
+  ) => boolean;
   removeTask: (id: string) => void;
   skipRecurringTaskOnDate: (id: string, dateISO?: string) => boolean;
   startTask: (id: string) => void;
@@ -294,7 +302,10 @@ export interface FocientContextType {
   stopFocusSession: (id: string) => void;
   quickShiftTask: (id: string, mode: 'plus15m' | 'tomorrow') => boolean;
   updateTaskActualDuration: (id: string, actualMinutes: number) => void;
-  toggleTaskComplete: (id: string, options?: { actualDurationMinutes?: number }) => void;
+  toggleTaskComplete: (
+    id: string,
+    options?: { actualDurationMinutes?: number; occurrenceDateISO?: string }
+  ) => void;
   selectedCalendarDay: number;
   setSelectedCalendarDay: (day: number) => void;
   selectedDateTitle: string;

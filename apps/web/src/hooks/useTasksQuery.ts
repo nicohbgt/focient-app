@@ -112,19 +112,33 @@ interface UpdateMutationContext {
 export function useUpdateTaskMutation() {
   const queryClient = useQueryClient();
   return useMutation<TaskResponseDto, { id: string; data: UpdateTaskDto }, UpdateMutationContext>({
-    mutationFn: ({ id, data }: { id: string; data: UpdateTaskDto }) =>
-      apiClient<TaskResponseDto>(API_ROUTES.TASKS.BY_ID(id), {
+    mutationFn: ({ id, data }: { id: string; data: UpdateTaskDto }) => {
+      const existing = (
+        queryClient.getQueryData<TaskResponseDto[]>(TASKS_QUERY_KEY) || getStoredTasks()
+      ).find((t) => t.id === id);
+      if (existing?.status === 'COMPLETED' && data.status !== 'TODO') {
+        return Promise.reject(
+          new Error('Tugas yang sudah selesai bersifat final dan tidak dapat diubah.')
+        );
+      }
+      return apiClient<TaskResponseDto>(API_ROUTES.TASKS.BY_ID(id), {
         method: 'PUT',
         body: JSON.stringify(data),
-      }),
+      });
+    },
     onMutate: async ({ id, data }: { id: string; data: UpdateTaskDto }): Promise<UpdateMutationContext> => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previousTasks =
         queryClient.getQueryData<TaskResponseDto[]>(TASKS_QUERY_KEY) || getStoredTasks();
 
-      const updated = previousTasks.map((t: TaskResponseDto) =>
-        t.id === id ? { ...t, ...data } : t
-      );
+      const updated = previousTasks.map((t: TaskResponseDto) => {
+        if (t.id !== id) return t;
+        // Completed Task Immutability: reject optimistic modification unless pure reopen (`status: 'TODO'`)
+        if (t.status === 'COMPLETED' && data.status !== 'TODO') {
+          return t;
+        }
+        return { ...t, ...data };
+      });
       queryClient.setQueryData<TaskResponseDto[]>(TASKS_QUERY_KEY, updated);
       setStoredTasks(updated);
 

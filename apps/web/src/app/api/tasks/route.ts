@@ -4,6 +4,7 @@ import {
   isValidTime24,
   normalizeToISODate,
   parseTime24ToMinutes,
+  serializeRecurrenceDateMarkers,
 } from '@/lib/date-utils';
 import { clampString, validateOriginForMutation } from '@/lib/security';
 import {
@@ -220,28 +221,12 @@ export async function POST(request: Request) {
           : JSON.stringify(body.recurrenceDays).slice(0, 128))
       : null;
     const safeRecurrenceExcludedDates = (() => {
-      if (!body.recurrenceExcludedDates) return null;
-      const arr = Array.isArray(body.recurrenceExcludedDates)
-        ? body.recurrenceExcludedDates
-        : typeof body.recurrenceExcludedDates === 'string' && body.recurrenceExcludedDates.trim().startsWith('[')
-        ? (() => {
-            try {
-              const p = JSON.parse(body.recurrenceExcludedDates);
-              return Array.isArray(p) ? p : [];
-            } catch {
-              return [];
-            }
-          })()
-        : [];
-      const clean = Array.from(
-        new Set(
-          arr
-            .filter((item): item is string => typeof item === 'string')
-            .map((item) => normalizeToISODate(item.trim()))
-            .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso))
-        )
-      ).slice(0, 180);
-      return clean.length > 0 ? JSON.stringify(clean) : null;
+      if (!body.recurrenceExcludedDates && !body.recurrenceCompletedDates) return null;
+      const merged = serializeRecurrenceDateMarkers(
+        body.recurrenceExcludedDates,
+        body.recurrenceCompletedDates
+      ).slice(0, 365);
+      return merged.length > 0 ? JSON.stringify(merged) : null;
     })();
     const safeNotes = body.notes ? clampString(body.notes, 2000) || null : null;
     const safeLinkedGroupId =
@@ -352,6 +337,35 @@ export async function POST(request: Request) {
       }
     }
 
+    const rawStatus = String(body.status || 'TODO').toUpperCase();
+    const safeStatus: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' =
+      rawStatus === 'COMPLETED'
+        ? 'COMPLETED'
+        : rawStatus === 'IN_PROGRESS' || rawStatus === 'INPROGRESS'
+          ? 'IN_PROGRESS'
+          : 'TODO';
+    const safeCompletedAt: Date | null = (() => {
+      if (safeStatus !== 'COMPLETED') return null;
+      if (typeof body.completedAt === 'string' && body.completedAt.trim()) {
+        const dt = new Date(body.completedAt.trim());
+        if (!Number.isNaN(dt.getTime())) return dt;
+      }
+      return new Date();
+    })();
+    const parsedActualDuration =
+      body.actualDurationMinutes !== undefined &&
+      body.actualDurationMinutes !== null &&
+      body.actualDurationMinutes !== ''
+        ? Number(body.actualDurationMinutes)
+        : null;
+    const safeActualDurationMinutes =
+      parsedActualDuration !== null &&
+      Number.isFinite(parsedActualDuration) &&
+      parsedActualDuration >= 1 &&
+      parsedActualDuration <= 1440
+        ? Math.round(parsedActualDuration)
+        : null;
+
     const taskPayload = {
       id: safeId,
       userId: user.id,
@@ -367,17 +381,18 @@ export async function POST(request: Request) {
       restMinutes: safeRest,
       needRestAfter: Boolean(body.needRestAfter !== undefined ? body.needRestAfter : true),
       isBacklog: Boolean(body.isBacklog),
-      isRecurring: Boolean(body.isRecurring),
-      recurrencePattern: safeRecurrencePattern,
-      recurrenceDays: safeRecurrenceDays,
-      recurrenceExcludedDates: safeRecurrenceExcludedDates,
+      isRecurring: safeStatus === 'COMPLETED' ? false : Boolean(body.isRecurring),
+      recurrencePattern: safeStatus === 'COMPLETED' ? null : safeRecurrencePattern,
+      recurrenceDays: safeStatus === 'COMPLETED' ? null : safeRecurrenceDays,
+      recurrenceExcludedDates: safeStatus === 'COMPLETED' ? null : safeRecurrenceExcludedDates,
       startHourDisplay: normalizedStart.value,
       dateDisplay: normalizedDate,
       plannedDateDisplay,
       plannedStartHourDisplay,
       plannedDurationMinutes,
       startedAt: null,
-      actualDurationMinutes: null,
+      completedAt: safeCompletedAt ? safeCompletedAt.toISOString() : null,
+      actualDurationMinutes: safeActualDurationMinutes,
       rescheduleCount: 0,
       lastRescheduledAt: null,
       linkedGroupId: safeLinkedGroupId,
@@ -387,7 +402,7 @@ export async function POST(request: Request) {
       targetDate: targetDate ? targetDate.toISOString() : null,
       scheduledStart: scheduledStart ? scheduledStart.toISOString() : null,
       scheduledEnd: scheduledEnd ? scheduledEnd.toISOString() : null,
-      status: 'TODO',
+      status: safeStatus,
       createdAt: new Date().toISOString(),
     };
 
@@ -395,8 +410,8 @@ export async function POST(request: Request) {
     if (isDbAvailable()) {
       try {
         await ensureDatabaseSchema();
-        // Enforce Top-3 daily quota (max 3 active TOP_3 tasks per date)
-        if (safePriority === 'TOP_3' && !taskPayload.isBacklog) {
+        // Enforce Top-3 daily quota (max 3 active TOP_3 tasks per date; skip for already-COMPLETED detached history snapshots)
+        if (safePriority === 'TOP_3' && !taskPayload.isBacklog && safeStatus !== 'COMPLETED') {
           if (typeof body.swapWithTaskId === 'string' && body.swapWithTaskId.trim()) {
             await withDbTimeout(
               prisma.task.updateMany({
@@ -466,17 +481,20 @@ export async function POST(request: Request) {
               isRecurring: taskPayload.isRecurring,
               recurrencePattern: taskPayload.recurrencePattern,
               recurrenceDays: taskPayload.recurrenceDays,
+              recurrenceExcludedDates: taskPayload.recurrenceExcludedDates,
               startHourDisplay: taskPayload.startHourDisplay,
               dateDisplay: taskPayload.dateDisplay,
               plannedDateDisplay: taskPayload.plannedDateDisplay,
               plannedStartHourDisplay: taskPayload.plannedStartHourDisplay,
               plannedDurationMinutes: taskPayload.plannedDurationMinutes,
+              completedAt: safeCompletedAt,
+              actualDurationMinutes: safeActualDurationMinutes,
               rescheduleCount: 0,
               linkedGroupId: taskPayload.linkedGroupId,
               linkedGroupTitle: taskPayload.linkedGroupTitle,
               dependsOnTaskId: taskPayload.dependsOnTaskId,
               linkedOrder: taskPayload.linkedOrder,
-              status: 'TODO',
+              status: safeStatus,
             },
           }),
           10000

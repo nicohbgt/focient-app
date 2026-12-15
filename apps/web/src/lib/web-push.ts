@@ -18,13 +18,54 @@ export const VAPID_SUBJECT =
   process.env.VAPID_SUBJECT || 'mailto:support@focient.dev';
 
 let vapidConfigured = false;
-if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
-  try {
-    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-    vapidConfigured = true;
-  } catch (e) {
-    console.warn('[WebPush] Failed to initialize VAPID credentials:', e);
+let lastAppliedPrivateKey = '';
+
+/**
+ * Validates and initializes VAPID credentials for `web-push`, logging clear diagnostics on missing or malformed keys.
+ */
+export function ensureVapidConfigured(): { configured: boolean; error?: string } {
+  const publicKey =
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
+    process.env.VAPID_PUBLIC_KEY ||
+    VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY || VAPID_PRIVATE_KEY;
+  const subject = process.env.VAPID_SUBJECT || VAPID_SUBJECT;
+
+  if (!publicKey || !privateKey) {
+    const missingMsg =
+      'VAPID_PRIVATE_KEY belum dikonfigurasi di server. Set VAPID_PUBLIC_KEY dan VAPID_PRIVATE_KEY untuk pengiriman Web Push latar belakang.';
+    console.warn(`[WebPush VAPID] ${missingMsg}`);
+    vapidConfigured = false;
+    return { configured: false, error: missingMsg };
   }
+
+  if (!/^(mailto:|https:\/\/)/i.test(subject)) {
+    const subjectMsg = `VAPID_SUBJECT tidak valid ("${subject}"). Gunakan format mailto: atau https://.`;
+    console.error(`[WebPush VAPID] ${subjectMsg}`);
+    vapidConfigured = false;
+    return { configured: false, error: subjectMsg };
+  }
+
+  if (vapidConfigured && lastAppliedPrivateKey === privateKey) {
+    return { configured: true };
+  }
+
+  try {
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    vapidConfigured = true;
+    lastAppliedPrivateKey = privateKey;
+    return { configured: true };
+  } catch (e: unknown) {
+    const detail = e instanceof Error ? e.message : String(e);
+    const errMsg = `Konfigurasi VAPID tidak valid: ${detail}`;
+    console.error(`[WebPush VAPID] ${errMsg}`);
+    vapidConfigured = false;
+    return { configured: false, error: errMsg };
+  }
+}
+
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  ensureVapidConfigured();
 }
 
 export interface StoredPushSubscription {
@@ -57,12 +98,27 @@ interface LocalPushDb {
   webPushSubscriptions: LocalPushSubscriptionRecord[];
 }
 
-function getWebPushErrorDetails(err: unknown): { message: string; statusCode?: number } {
+function getWebPushErrorDetails(err: unknown): {
+  message: string;
+  statusCode?: number;
+  body?: string;
+} {
   if (err && typeof err === 'object') {
-    const rec = err as { message?: unknown; statusCode?: unknown };
+    const rec = err as { message?: unknown; statusCode?: unknown; body?: unknown };
+    const statusCode = typeof rec.statusCode === 'number' ? rec.statusCode : undefined;
+    const body = typeof rec.body === 'string' ? rec.body : undefined;
+    const baseMsg = typeof rec.message === 'string' ? rec.message : 'Push delivery failed';
+    if (statusCode === 401 || statusCode === 403 || /vapid/i.test(baseMsg) || (body && /vapid/i.test(body))) {
+      console.error(
+        `[WebPush VAPID] Push service rejected VAPID credentials (HTTP ${statusCode ?? 'unknown'}): ${baseMsg}${
+          body ? ` | ${body}` : ''
+        }`
+      );
+    }
     return {
-      message: typeof rec.message === 'string' ? rec.message : 'Push delivery failed',
-      statusCode: typeof rec.statusCode === 'number' ? rec.statusCode : undefined,
+      message: baseMsg,
+      statusCode,
+      body,
     };
   }
   return { message: 'Push delivery failed' };
@@ -269,8 +325,22 @@ export interface WebPushNotificationPayload {
   url?: string;
   tag?: string;
   category?: 'task' | 'workload' | 'summary' | 'rest';
+  taskId?: string;
+  taskTitle?: string;
+  startHourDisplay?: string;
+  targetEndHHmm?: string;
+  locale?: 'id' | 'en';
+  requireInteraction?: boolean;
+  renotify?: boolean;
+  silent?: boolean;
+  actions?: Array<{ action: string; title: string }>;
   timestamp?: number;
 }
+
+export type PushNotificationSender = (
+  subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
+  payload: string
+) => Promise<unknown>;
 
 /**
  * Retrieves all registered Web Push subscriptions across all users and local guest devices
@@ -337,11 +407,29 @@ export async function getAllPushSubscriptions(): Promise<StoredPushSubscription[
  * Sends a native Web Push notification to all active devices (broadcast / testing).
  */
 export async function sendWebPushBroadcast(
-  payload: WebPushNotificationPayload
-): Promise<{ success: boolean; sentCount: number; errors: string[] }> {
+  payload: WebPushNotificationPayload,
+  customSender?: PushNotificationSender
+): Promise<{
+  success: boolean;
+  sentCount: number;
+  removedExpiredCount: number;
+  errors: string[];
+}> {
+  if (!customSender) {
+    const vapidCheck = ensureVapidConfigured();
+    if (!vapidCheck.configured) {
+      return {
+        success: false,
+        sentCount: 0,
+        removedExpiredCount: 0,
+        errors: [vapidCheck.error || 'VAPID_PRIVATE_KEY belum dikonfigurasi di server.'],
+      };
+    }
+  }
+
   const subscriptions = await getAllPushSubscriptions();
   if (subscriptions.length === 0) {
-    return { success: true, sentCount: 0, errors: [] };
+    return { success: true, sentCount: 0, removedExpiredCount: 0, errors: [] };
   }
 
   const payloadString = JSON.stringify({
@@ -349,17 +437,30 @@ export async function sendWebPushBroadcast(
     body: payload.body,
     icon: payload.icon || '/icons/icon-192x192.png',
     badge: payload.badge || '/icons/icon-192x192.png',
-    url: payload.url || '/dashboard',
+    url: payload.url || '/today',
     tag: payload.tag || `focient-notification-${Date.now()}`,
+    taskId: payload.taskId,
+    taskTitle: payload.taskTitle,
+    startHourDisplay: payload.startHourDisplay,
+    targetEndHHmm: payload.targetEndHHmm,
+    locale: payload.locale,
+    requireInteraction: payload.requireInteraction,
+    renotify: payload.renotify,
+    silent: payload.silent,
+    actions: payload.actions,
     timestamp: payload.timestamp || Date.now(),
   });
 
+  const dispatch: PushNotificationSender =
+    customSender || ((sub, body) => webpush.sendNotification(sub, body));
+
   let sentCount = 0;
+  let removedExpiredCount = 0;
   const errors: string[] = [];
 
   for (const sub of subscriptions) {
     try {
-      await webpush.sendNotification(
+      await dispatch(
         {
           endpoint: sub.endpoint,
           keys: sub.keys,
@@ -371,36 +472,52 @@ export async function sendWebPushBroadcast(
       const details = getWebPushErrorDetails(err);
       errors.push(details.message);
       if (details.statusCode === 404 || details.statusCode === 410) {
+        console.info(
+          `[WebPush] Removing expired push token (HTTP ${details.statusCode}): ${sub.endpoint}`
+        );
         await removePushSubscription(sub.endpoint);
+        removedExpiredCount++;
       }
     }
   }
 
   return {
-    success: sentCount > 0 || subscriptions.length === 0,
+    success: sentCount > 0 || subscriptions.length === removedExpiredCount,
     sentCount,
+    removedExpiredCount,
     errors,
   };
 }
 
 /**
  * Sends a native Web Push notification to all active devices of a user.
- * Even if the browser or PWA is completely closed, the OS will receive the push!
+ * Automatically cleans up expired tokens returning HTTP 404 or 410 from `device_tokens`.
  */
 export async function sendWebPushToUser(
   userId: string,
-  payload: WebPushNotificationPayload
-): Promise<{ success: boolean; sentCount: number; errors: string[] }> {
-  if (!vapidConfigured) {
-    return {
-      success: false,
-      sentCount: 0,
-      errors: ['VAPID_PRIVATE_KEY belum dikonfigurasi di server.'],
-    };
+  payload: WebPushNotificationPayload,
+  customSender?: PushNotificationSender
+): Promise<{
+  success: boolean;
+  sentCount: number;
+  removedExpiredCount: number;
+  errors: string[];
+}> {
+  if (!customSender) {
+    const vapidCheck = ensureVapidConfigured();
+    if (!vapidCheck.configured) {
+      return {
+        success: false,
+        sentCount: 0,
+        removedExpiredCount: 0,
+        errors: [vapidCheck.error || 'VAPID_PRIVATE_KEY belum dikonfigurasi di server.'],
+      };
+    }
   }
+
   const subscriptions = await getUserPushSubscriptions(userId);
   if (subscriptions.length === 0) {
-    return { success: true, sentCount: 0, errors: [] };
+    return { success: true, sentCount: 0, removedExpiredCount: 0, errors: [] };
   }
 
   const payloadString = JSON.stringify({
@@ -408,17 +525,30 @@ export async function sendWebPushToUser(
     body: payload.body,
     icon: payload.icon || '/icons/icon-192x192.png',
     badge: payload.badge || '/icons/icon-192x192.png',
-    url: payload.url || '/dashboard',
+    url: payload.url || '/today',
     tag: payload.tag || `focient-notification-${Date.now()}`,
+    taskId: payload.taskId,
+    taskTitle: payload.taskTitle,
+    startHourDisplay: payload.startHourDisplay,
+    targetEndHHmm: payload.targetEndHHmm,
+    locale: payload.locale,
+    requireInteraction: payload.requireInteraction,
+    renotify: payload.renotify,
+    silent: payload.silent,
+    actions: payload.actions,
     timestamp: payload.timestamp || Date.now(),
   });
 
+  const dispatch: PushNotificationSender =
+    customSender || ((sub, body) => webpush.sendNotification(sub, body));
+
   let sentCount = 0;
+  let removedExpiredCount = 0;
   const errors: string[] = [];
 
   for (const sub of subscriptions) {
     try {
-      await webpush.sendNotification(
+      await dispatch(
         {
           endpoint: sub.endpoint,
           keys: sub.keys,
@@ -429,16 +559,21 @@ export async function sendWebPushToUser(
     } catch (err: unknown) {
       const details = getWebPushErrorDetails(err);
       errors.push(details.message);
-      // 404 or 410 means subscription expired or uninstalled
+      // 404 or 410 means subscription expired or PWA uninstalled -> purge from device_tokens immediately
       if (details.statusCode === 404 || details.statusCode === 410) {
-        await removePushSubscription(sub.endpoint);
+        console.info(
+          `[WebPush] Removing expired user push token (HTTP ${details.statusCode}): ${sub.endpoint}`
+        );
+        await removePushSubscription(sub.endpoint, userId);
+        removedExpiredCount++;
       }
     }
   }
 
   return {
-    success: sentCount > 0 || subscriptions.length === 0,
+    success: sentCount > 0 || subscriptions.length === removedExpiredCount,
     sentCount,
+    removedExpiredCount,
     errors,
   };
 }

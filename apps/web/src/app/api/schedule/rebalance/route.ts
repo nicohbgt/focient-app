@@ -5,10 +5,12 @@ import { validateOriginForMutation } from '@/lib/security';
 import {
   extractTokenFromRequest,
   verifySession,
+  getTasksFromLocalDb,
   updateTaskInLocalDb,
   safePrismaQuery,
   isDbAvailable,
 } from '@/lib/auth-server';
+import { COMPLETED_TASK_IMMUTABLE_MESSAGE } from '@/lib/task-form-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,22 +111,43 @@ export async function POST(request: Request) {
     }
 
     let persistedCount = 0;
+    let skippedCompletedCount = 0;
+    const effectiveAppliedUpdates: RebalanceUpdateItem[] = [];
     const nowIso = new Date().toISOString();
     const dbOnline = isDbAvailable();
+    const localUserTasks = getTasksFromLocalDb(user.id);
 
     for (const item of batchUpdates) {
-      let existingRow: { dateDisplay: string | null; durationMinutes: number } | null = null;
+      let existingRow: { status?: string | null; dateDisplay: string | null; durationMinutes: number } | null = null;
       if (dbOnline) {
         existingRow = await safePrismaQuery(
           () =>
             prisma.task.findFirst({
               where: { id: item.id, userId: user.id },
-              select: { dateDisplay: true, durationMinutes: true },
+              select: { status: true, dateDisplay: true, durationMinutes: true },
             }),
           () => null,
           5000
         );
       }
+      if (!existingRow) {
+        const localRow = localUserTasks.find((t) => t.id === item.id);
+        if (localRow) {
+          existingRow = {
+            status: localRow.status,
+            dateDisplay: localRow.dateDisplay ?? null,
+            durationMinutes: localRow.durationMinutes ?? 30,
+          };
+        }
+      }
+
+      // Completed Task Immutability: never move, shift, or reschedule a COMPLETED task
+      if (String(existingRow?.status || '').toUpperCase() === 'COMPLETED') {
+        skippedCompletedCount++;
+        continue;
+      }
+
+      effectiveAppliedUpdates.push(item);
 
       const effectiveDate = item.dateDisplay || existingRow?.dateDisplay || '';
       const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)
@@ -151,12 +174,12 @@ export async function POST(request: Request) {
       // 1. Update local persistent store immediately
       updateTaskInLocalDb(user.id, item.id, localPatch);
 
-      // 2. Persist to PostgreSQL with resilient timeout
+      // 2. Persist to PostgreSQL with resilient timeout (strictly excluding COMPLETED tasks)
       if (dbOnline) {
         const res = await safePrismaQuery(
           () =>
             prisma.task.updateMany({
-              where: { id: item.id, userId: user.id },
+              where: { id: item.id, userId: user.id, status: { not: 'COMPLETED' } },
               data: {
                 startHourDisplay: item.startHourDisplay,
                 ...(item.dateDisplay ? { dateDisplay: item.dateDisplay } : {}),
@@ -182,6 +205,17 @@ export async function POST(request: Request) {
       }
     }
 
+    if (batchUpdates.length > 0 && skippedCompletedCount === batchUpdates.length) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: COMPLETED_TASK_IMMUTABLE_MESSAGE,
+          message: COMPLETED_TASK_IMMUTABLE_MESSAGE,
+        },
+        { status: 403 }
+      );
+    }
+
     if (persistedCount > 0 && !isUndoAction) {
       await safePrismaQuery(
         () =>
@@ -201,7 +235,7 @@ export async function POST(request: Request) {
       success: true,
       message: 'Adaptive energy-rhythm schedule applied without penalty',
       shiftedTasksCount: persistedCount,
-      updates: batchUpdates,
+      updates: effectiveAppliedUpdates,
     });
   } catch (error) {
     console.error('POST /api/schedule/rebalance error:', error);

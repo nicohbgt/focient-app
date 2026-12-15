@@ -25,11 +25,14 @@ export const ReschedulingScreen: React.FC = () => {
 
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
 
-  // Dynamic calculation of ripple shifts from REAL user tasks (Zero dummy data)
+  // Dynamic calculation of ripple shifts from REAL user tasks (Zero dummy data; strictly excludes COMPLETED tasks)
   const realProposals = useMemo(() => {
     const list: RebalanceTaskProposal[] = [];
     if (rebalanceProposal && !rescheduleAlertResolved) {
-      list.push(rebalanceProposal);
+      const proposalTask = tasks.find((t) => t.id === rebalanceProposal.id);
+      if (!proposalTask || proposalTask.status !== 'completed') {
+        list.push(rebalanceProposal);
+      }
     }
 
     // Inspect non-completed, scheduled tasks with a valid start time
@@ -108,7 +111,9 @@ export const ReschedulingScreen: React.FC = () => {
   const handleApplyReschedule = () => {
     if (realProposals.length > 0) {
       realProposals.forEach((prop) => {
-        const target = tasks.find((t) => t.id === prop.id || t.title === prop.title);
+        const target = tasks.find(
+          (t) => (t.id === prop.id || t.title === prop.title) && t.status !== 'completed'
+        );
         if (target) {
           const startPart = prop.newSchedule.split('-')[0].trim();
           updateTask({

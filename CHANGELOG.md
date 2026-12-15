@@ -4,6 +4,38 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-14 (Audit Terarah: Notifikasi, Jam Tenang, Toleransi Penyelesaian, Navigasi, dan Tugas Berulang)]
+> Arsip lengkap: [`docs/changelogs/2026-12-14-targeted-audit-and-settings-refactor.md`](docs/changelogs/2026-12-14-targeted-audit-and-settings-refactor.md)
+
+- **Sistem Notifikasi & Push (`focient-store.tsx`, `pwa-notifications.ts`, `sw.js`, `web-push.ts`, `NotificationCenterModal.tsx`, `NotificationsSection.tsx`, `MainAppShell.tsx`):**
+  - Menghentikan spam notifikasi otomatis beban kerja (`high`/`low` workload), saran jadwal harian berulang, pengingat berlapis 6j/3j/1j, serta duplikasi notifikasi saat menambah atau menyelesaikan tugas.
+  - Menyimpan kunci pengingat harian di `localStorage` (`focient_fired_reminders_<userId>_<YYYY-MM-DD>`) agar refresh halaman tidak memicu ulang notifikasi pada hari yang sama, serta menyaring kategori `workload` di pusat notifikasi.
+  - Memperjelas tombol notifikasi mobile (`40x40`, `<BellIcon size={20} />` dengan badge jumlah belum dibaca) di header atas mobile, menyelaraskan ikon push ke `/icons/icon-192x192.png` dengan `renotify: true`, menambahkan fallback ke `new Notification(...)` bila Service Worker belum aktif, serta menambahkan kontrol status & uji push perangkat pada tab Notifikasi di Pengaturan.
+- **Proteksi `00:00` Jam Tenang pada Auto-Scheduling (`energy-scheduler.ts`, `focient-store.tsx`, `Step3TimeScreen.tsx`, `DashboardScreen.tsx`, `TodayPlanScreen.tsx`, `InsightsScreen.tsx`, `ReschedulingScreen.tsx`):**
+  - Menambahkan `resolveEffectiveQuietHours()` agar Jam Tenang aktif secara konsisten (`22:00 - 07:00` sebagai bawaan bila `quietHourEnabled` aktif tetapi jam belum diisi atau masih placeholder `00:00`/`00:00`), memperbaiki fallback akhir penjadwalan dan perhitungan saran bentrok (`% 24`) agar slot `00:00` di dalam Jam Tenang tidak pernah diusulkan.
+- **Toleransi Evaluasi Penyelesaian Tugas (`execution-analytics.ts`, `InsightsScreen.tsx`, `TaskDetailModal.tsx`, `DashboardScreen.tsx`, `TaskListScreen.tsx`, `tasks/[id]/page.tsx`):**
+  - Menerapkan toleransi `±15 menit` untuk pergeseran jam mulai di hari yang sama dan `+15 menit` untuk durasi pengerjaan (`20 menit` untuk tugas >= 90 menit), serta menyelesaikan tugas lewat centang di hari yang sama tetap terhitung **Sesuai Rencana (`onPlan = true`)**.
+  - Menampilkan penjelasan kriteria toleransi langsung di halaman Refleksi dan Detail Tugas serta mengganti label punitif menjadi non-punitif (`Waktu Ekstra +Xm`).
+- **Isolasi Bahasa di Settings & Pembersihan Navigasi Auth (`MainAppShell.tsx`, `NavBar.tsx`, `CommandPalette.tsx`, `LoginScreen.tsx`, `RegisterScreen.tsx`):**
+  - Menghapus pengubah bahasa dari header fitur utama (`MainAppShell`, `TopNavBar`) sehingga pengaturan bahasa terpusat di `Settings -> Account & Language`.
+  - Menghapus tombol `Kembali / Back` menuju landing page (`/`) pada halaman Login dan Register.
+- **Hapus Satu Hari untuk Tugas Berulang (`schema.prisma`, `date-utils.ts`, `/api/tasks`, `/api/tasks/[id]`, `focient-store.tsx`, `TaskDetailModal.tsx`, `AddTaskModal.tsx`, `tasks/[id]/page.tsx`, `TaskListScreen.tsx`):**
+  - Menambahkan kolom `tasks.recurrenceExcludedDates` beserta migrasi `20261214080000_recurring_excluded_dates`, evaluasi pengecualian per tanggal di `isTaskOnDate()`, aksi `skipRecurringTaskOnDate()` dengan Undo 6 detik, serta pilihan **Hapus untuk Hari Ini Saja** vs **Hapus Semua Jadwal Berulang** di seluruh modal/halaman detail tugas.
+- **Pengujian (`audit-dec14-targeted-fixes.test.ts`):** Menambahkan 6 uji regresi baru; total `lint` 0 pelanggaran, `typecheck` 7/7 paket lulus, `test:web` 210/210 lulus, dan `test:server` 101/109 lulus (0 gagal).
+
+---
+
+## [2026-12-09 (Refaktor Workspace Settings, Landing Page, dan CI)]
+> Arsip lengkap: [`docs/changelogs/2026-12-14-targeted-audit-and-settings-refactor.md`](docs/changelogs/2026-12-14-targeted-audit-and-settings-refactor.md)
+
+- **Refaktor Workspace Settings (`SettingsScreen.tsx`, `ProfileRoleSection.tsx`, `AccountLanguageSection.tsx`, `RhythmCapacitySection.tsx`, `CategoriesSection.tsx`, `NotificationsSection.tsx`, `calendar-export.ts`, `DELETE /api/auth/account`):**
+  - Memisahkan tab `Profile & Role` dari `Account & Language` (menghapus duplikasi Connected Account, memusatkan Bahasa, Zona Waktu IANA, ekspor `.ics`/`.csv`, Sign Out, dan Delete Account dengan modal konfirmasi).
+  - Menambahkan guardrail anti-burnout 8 jam (480 menit) dan pilihan **Adaptive Rescheduling Behavior** (`ask_confirmation` vs `auto_shift_non_top3`), dukungan toggle **Deep Focus Category** (`isDeepFocus`) + daftar **Existing Categories** lengkap dengan aksi Edit/Hapus, standarisasi seluruh checkbox notifikasi ke komponen `Toggle`, serta bar *unsaved changes* sticky dengan feedback simpan langsung untuk aksi kategori.
+  - Menambahkan migrasi `20261209150000_settings_reschedule_mode_and_deep_focus` pada `@focient/database` dan pembaruan skema `@focient/contracts`.
+- **Landing Page & CI (`.github/workflows/ci.yml`, `MarketingHeader.tsx`, `LandingPageScreen.tsx`):** Menghapus tombol ganti dark/light mode dari halaman landing/marketing dan mengisolasi `test:web` di CI (`DATABASE_URL: ''`, `DIRECT_URL: ''`) agar uji kontrak web tidak bergantung pada layanan PostgreSQL CI.
+
+---
+
 ## [2026-12-09 (Audit Menyeluruh dan Remediasi Wave 1 sampai Wave 4)]
 - **Infrastruktur dan Skema Basis Data:** Menyelaraskan Dockerfile web dan server, `docker-compose.yml`, serta skrip sinkronisasi skema basis data (11 kolom eksekusi/tautan tugas, indeks, `current_schema()`, dan `db:seed`). Menghapus dependensi `next` yang tidak diperlukan dan direktori `prisma/` root yang tidak terpakai.
 - **Kontrak dan Mesin Kapasitas 3-Zona:** Memperbaiki `UpdateTaskSchema` untuk pembaruan parsial, menyatukan kalkulasi kapasitas 3-zona (`active_hours`, `outside_active_hours`, `quiet_hours`) antara `@focient/engine`, web, dan mobile, serta menyelaraskan token warna mode gelap.

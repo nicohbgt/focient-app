@@ -17,12 +17,15 @@ import {
 import {
   calculateCapacityMinutes,
   formatCurrentDate,
+  formatDateToLocalISO,
   isTaskOnDate,
   isTimeOverlappingQuietHours,
   isValidTime24,
   normalizeTime24Input,
   normalizeToISODate,
+  parseRecurrenceDateMarkers,
   parseTime24ToMinutes,
+  projectTaskForDate,
 } from '../../lib/date-utils';
 import {
   generateEnergyAlignedSchedule,
@@ -124,10 +127,13 @@ export const DashboardScreen: React.FC = () => {
 
   const durations = [10, 15, 20, 25, 30, 45, 60];
 
-  // Workload calculations: strictly filter tasks for TODAY only, respecting Active vs Outside-Active categories
+  // Workload calculations: strictly filter tasks for TODAY only, projecting independent per-date status for recurring tasks
   const today = new Date();
+  const todayIso = formatDateToLocalISO(today);
   const currentTimeMinutes = today.getHours() * 60 + today.getMinutes();
-  const todayTasks = tasks.filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t));
+  const todayTasks = tasks
+    .filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t))
+    .map((t) => projectTaskForDate(t, today));
   const allocatedMinutes = dailyCapacityMetrics.activeCategoryMinutes;
   const overtimeMinutes = dailyCapacityMetrics.overtimeMinutes;
   const outsideCategoryMinutes = dailyCapacityMetrics.outsideCategoryMinutes;
@@ -260,18 +266,34 @@ export const DashboardScreen: React.FC = () => {
   // Complete task visibility & history metrics (Nielsen #1 Visibility of System Status)
   const completedTodayCount = todayTasks.filter((t) => t.status === 'completed').length;
   const activeTodayCount = todayTasks.length - completedTodayCount;
-  const recentCompletedHistory = React.useMemo(() => {
-    return tasks
-      .filter((t) => !t.isBacklog && t.status === 'completed')
-      .sort((a, b) => {
-        const dateA = normalizeToISODate(a.dateDisplay || '');
-        const dateB = normalizeToISODate(b.dateDisplay || '');
-        if (dateA !== dateB) return dateB.localeCompare(dateA);
-        return (parseTime24ToMinutes(b.startHourDisplay) ?? 0) - (parseTime24ToMinutes(a.startHourDisplay) ?? 0);
-      })
-      .slice(0, 8);
+  const completedHistoryEntries = React.useMemo(() => {
+    const entries: MobileTask[] = [];
+    for (const t of tasks) {
+      if (t.isBacklog) continue;
+      if (t.isRecurring) {
+        const { completedDates } = parseRecurrenceDateMarkers(
+          t.recurrenceExcludedDates,
+          t.recurrenceCompletedDates
+        );
+        for (const iso of completedDates) {
+          entries.push(projectTaskForDate(t, iso));
+        }
+      } else if (t.status === 'completed') {
+        entries.push(t);
+      }
+    }
+    return entries.sort((a, b) => {
+      const dateA = normalizeToISODate(a.dateDisplay || '');
+      const dateB = normalizeToISODate(b.dateDisplay || '');
+      if (dateA !== dateB) return dateB.localeCompare(dateA);
+      return (parseTime24ToMinutes(b.startHourDisplay) ?? 0) - (parseTime24ToMinutes(a.startHourDisplay) ?? 0);
+    });
   }, [tasks]);
-  const totalCompletedHistoryCount = tasks.filter((t) => !t.isBacklog && t.status === 'completed').length;
+  const recentCompletedHistory = React.useMemo(
+    () => completedHistoryEntries.slice(0, 8),
+    [completedHistoryEntries]
+  );
+  const totalCompletedHistoryCount = completedHistoryEntries.length;
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -835,7 +857,7 @@ export const DashboardScreen: React.FC = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        toggleTaskComplete(t.id);
+                        toggleTaskComplete(t.id, { occurrenceDateISO: todayIso });
                       }}
                       className={`w-5 h-5 rounded-md border flex items-center justify-center mt-0.5 transition-all ${
                         isCompleted
@@ -933,7 +955,7 @@ export const DashboardScreen: React.FC = () => {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (isRunningNow) {
-                                    toggleTaskComplete(t.id);
+                                    toggleTaskComplete(t.id, { occurrenceDateISO: todayIso });
                                   } else if (isPausedOrSaved) {
                                     resumeTask(t.id);
                                   } else {
@@ -1055,10 +1077,12 @@ export const DashboardScreen: React.FC = () => {
                 return (
                 <React.Fragment key={t.id}>
                   <div
+                    draggable={false}
+                    data-immutable={isDone ? 'true' : undefined}
                     onClick={() => setSelectedTaskForDetail(t)}
                     className={`flex items-center gap-3 p-3 rounded-xl border shadow-2xs cursor-pointer transition-all ${
                       isDone
-                        ? 'border-slate-200 bg-slate-50 opacity-60'
+                        ? 'border-slate-200 bg-slate-50 opacity-60 resize-none'
                         : isRunning
                         ? 'border-teal-200 bg-teal-50/50 hover:border-teal-300'
                         : isPausedOrSaved
@@ -1070,7 +1094,7 @@ export const DashboardScreen: React.FC = () => {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        toggleTaskComplete(t.id);
+                        toggleTaskComplete(t.id, { occurrenceDateISO: todayIso });
                       }}
                       className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all shrink-0 ${
                         isDone
@@ -1112,7 +1136,7 @@ export const DashboardScreen: React.FC = () => {
                         onClick={(e) => {
                           e.stopPropagation();
                           if (isRunning) {
-                            toggleTaskComplete(t.id);
+                            toggleTaskComplete(t.id, { occurrenceDateISO: todayIso });
                           } else if (isPausedOrSaved) {
                             resumeTask(t.id);
                           } else {
@@ -1199,8 +1223,8 @@ export const DashboardScreen: React.FC = () => {
                   : 'bg-teal-50 text-teal-700 border-teal-200';
               return (
                 <div
-                  key={t.id}
-                  onClick={() => setSelectedTaskForDetail(t)}
+                  key={`${t.id}-${t.dateDisplay || ''}`}
+                  onClick={() => setSelectedTaskForDetail(t, t.dateDisplay)}
                   className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-slate-300 cursor-pointer transition-all"
                 >
                   <div className="w-5 h-5 rounded-md bg-emerald-600 text-white flex items-center justify-center shrink-0">

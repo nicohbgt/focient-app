@@ -12,6 +12,7 @@ import {
 } from '../../components/icons';
 import {
   calculateCapacityMinutes,
+  formatDateToLocalISO,
   getWeekDayDate,
   getWeekDayKeys,
   getDayOfWeekName,
@@ -19,6 +20,7 @@ import {
   isTaskOnDate,
   parseTime24ToMinutes,
   normalizeToISODate,
+  projectTaskForDate,
 } from '../../lib/date-utils';
 import {
   computeEnergyAlignmentScore,
@@ -153,12 +155,22 @@ export const InsightsScreen: React.FC = () => {
     return [0, 1, 2, 3, 4, 5, 6].map((i) => getWeekDayDate(i, referenceDate, weekStartDay));
   }, [referenceDate, weekStartDay]);
 
-  // Range-driven user tasks: filter all non-backlog tasks that fall within the 7 calendar days of the selected week
+  // Range-driven user tasks: project each recurring occurrence independently per matching calendar day in the selected week
   const currentRangeTasks = useMemo(() => {
-    return tasks.filter((t) => {
-      if (t.isBacklog) return false;
-      return weekDates.some((dayDate) => isTaskOnDate(t.dateDisplay, dayDate, t));
-    });
+    const expanded: typeof tasks = [];
+    for (const t of tasks) {
+      if (t.isBacklog) continue;
+      if (t.isRecurring) {
+        for (const dayDate of weekDates) {
+          if (isTaskOnDate(t.dateDisplay, dayDate, t)) {
+            expanded.push(projectTaskForDate(t, dayDate));
+          }
+        }
+      } else if (weekDates.some((dayDate) => isTaskOnDate(t.dateDisplay, dayDate, t))) {
+        expanded.push(t);
+      }
+    }
+    return expanded;
   }, [tasks, weekDates]);
 
   const completedTasks = currentRangeTasks.filter((t) => t.status === 'completed');
@@ -179,8 +191,10 @@ export const InsightsScreen: React.FC = () => {
 
     return dayKeys.map((d) => {
       const weekDayDate = getWeekDayDate(d.index, referenceDate, weekStartDay);
+      const weekDayIso = formatDateToLocalISO(weekDayDate);
       const dayTasks = currentRangeTasks.filter((t) => {
         if (t.isBacklog) return false;
+        if (t.isRecurring) return t.dateDisplay === weekDayIso;
         return isTaskOnDate(t.dateDisplay, weekDayDate, t);
       });
 
@@ -307,8 +321,10 @@ export const InsightsScreen: React.FC = () => {
   const weeklyRhythmMetrics = useMemo(() => {
     const days = dayKeys.map((d) => {
       const weekDayDate = getWeekDayDate(d.index, referenceDate, weekStartDay);
+      const weekDayIso = formatDateToLocalISO(weekDayDate);
       const dayTasks = currentRangeTasks.filter((t) => {
         if (t.isBacklog) return false;
+        if (t.isRecurring) return t.dateDisplay === weekDayIso;
         return isTaskOnDate(t.dateDisplay, weekDayDate, t);
       });
 
@@ -1157,8 +1173,8 @@ export const InsightsScreen: React.FC = () => {
                       : 'bg-teal-50 text-teal-700 border-teal-200';
                   return (
                     <div
-                      key={t.id}
-                      onClick={() => setSelectedTaskForDetail(t)}
+                      key={`${t.id}-${t.dateDisplay || ''}`}
+                      onClick={() => setSelectedTaskForDetail(t, t.dateDisplay)}
                       className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-slate-300 cursor-pointer transition-all"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">

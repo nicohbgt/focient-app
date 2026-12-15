@@ -6,6 +6,7 @@ import {
   MobileTask,
   FocusType,
   RecurrencePattern,
+  RecurringEditScope,
   resolveCategoryFocusType,
   resolveCategoryScheduleWindow,
 } from '../../state/focient-store';
@@ -77,6 +78,7 @@ export const AddTaskModal: React.FC = () => {
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>('daily');
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [recurringEditScope, setRecurringEditScope] = useState<RecurringEditScope>('this_occurrence');
   const [dependsOnTaskId, setDependsOnTaskId] = useState<string>('');
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +127,7 @@ export const AddTaskModal: React.FC = () => {
       setIsRecurring(taskToEdit.isRecurring || false);
       setRecurrencePattern(taskToEdit.recurrencePattern || 'daily');
       setRecurrenceDays(taskToEdit.recurrenceDays || [1, 2, 3, 4, 5]);
+      setRecurringEditScope('this_occurrence');
       setDependsOnTaskId(taskToEdit.dependsOnTaskId || '');
     } else {
       setTitle('');
@@ -152,8 +155,11 @@ export const AddTaskModal: React.FC = () => {
 
   if (!isAddTaskModalOpen) return null;
 
+  const isCompletedEditLocked = Boolean(taskToEdit && taskToEdit.status === 'completed');
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCompletedEditLocked) return;
     if (!title.trim()) {
       setError(language === 'id' ? 'Nama tugas wajib diisi' : 'Task name is required');
       return;
@@ -287,24 +293,30 @@ export const AddTaskModal: React.FC = () => {
     });
 
     if (taskToEdit) {
-      const saved = updateTask({
-        ...taskToEdit,
-        title: title.trim(),
-        categoryName: selectedCategory,
-        categoryColor,
-        durationMinutes: effectiveDuration,
-        focusType: resolvedFocusType,
-        energyLevel: (resolvedFocusType === 'High' || resolvedFocusType === 'Deep Focus') ? 'high' : (resolvedFocusType === 'Low' || resolvedFocusType === 'Light') ? 'low' : 'medium',
-        dateDisplay: isBacklog ? '' : dateDisplay,
-        startHourDisplay: isBacklog ? '' : normalizedStartHour,
-        isBacklog,
-        needRestAfter,
-        restMinutes: needRestAfter ? restDuration : 0,
-        isRecurring,
-        recurrencePattern: isRecurring ? recurrencePattern : undefined,
-        recurrenceDays: isRecurring && recurrencePattern === 'custom' ? recurrenceDays : undefined,
-        ...resolvedLinkedFields,
-      });
+      const saved = updateTask(
+        {
+          ...taskToEdit,
+          title: title.trim(),
+          categoryName: selectedCategory,
+          categoryColor,
+          durationMinutes: effectiveDuration,
+          focusType: resolvedFocusType,
+          energyLevel: (resolvedFocusType === 'High' || resolvedFocusType === 'Deep Focus') ? 'high' : (resolvedFocusType === 'Low' || resolvedFocusType === 'Light') ? 'low' : 'medium',
+          dateDisplay: isBacklog ? '' : dateDisplay,
+          startHourDisplay: isBacklog ? '' : normalizedStartHour,
+          isBacklog,
+          needRestAfter,
+          restMinutes: needRestAfter ? restDuration : 0,
+          isRecurring,
+          recurrencePattern: isRecurring ? recurrencePattern : undefined,
+          recurrenceDays: isRecurring && recurrencePattern === 'custom' ? recurrenceDays : undefined,
+          ...resolvedLinkedFields,
+        },
+        {
+          recurringEditScope,
+          occurrenceDateISO: normalizeToISODate(taskToEdit.dateDisplay || dateDisplay || '') || undefined,
+        }
+      );
       if (!saved) return;
     } else {
       const added = addTask({
@@ -427,16 +439,23 @@ export const AddTaskModal: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
-                {taskToEdit
-                  ? language === 'id'
-                    ? 'Ubah Tugas'
-                    : 'Edit Task'
-                  : language === 'id'
-                  ? 'Tambah Tugas Baru'
-                  : 'Add New Task'}
-              </h2>
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {taskToEdit
+                    ? language === 'id'
+                      ? 'Ubah Tugas'
+                      : 'Edit Task'
+                    : language === 'id'
+                    ? 'Tambah Tugas Baru'
+                    : 'Add New Task'}
+                </h2>
+                {isCompletedEditLocked && (
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    {language === 'id' ? 'Selesai • Arsip Final' : 'Completed • Final Archive'}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={closeAddTaskModal}
@@ -447,6 +466,7 @@ export const AddTaskModal: React.FC = () => {
             </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4 text-xs">
+          <fieldset disabled={isCompletedEditLocked} className="space-y-4">
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
               <p>{error}</p>
@@ -1063,10 +1083,45 @@ export const AddTaskModal: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {taskToEdit?.isRecurring && (
+              <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
+                <div className="text-xs font-bold text-slate-800">
+                  {language === 'id' ? 'Cakupan Perubahan Tugas Berulang' : 'Recurring Edit Scope'}
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRecurringEditScope('this_occurrence')}
+                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
+                      recurringEditScope === 'this_occurrence'
+                        ? 'border-blue-600 bg-white text-blue-800 ring-1 ring-blue-600/30 font-semibold'
+                        : 'border-slate-200 bg-white/80 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    {language === 'id' ? 'Hanya tugas hari ini' : 'This task only'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecurringEditScope('this_and_future')}
+                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
+                      recurringEditScope === 'this_and_future'
+                        ? 'border-blue-600 bg-white text-blue-800 ring-1 ring-blue-600/30 font-semibold'
+                        : 'border-slate-200 bg-white/80 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    {language === 'id'
+                      ? 'Tugas ini dan jadwal mendatang (yang belum selesai)'
+                      : 'This and upcoming uncompleted tasks'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
+          </fieldset>
           <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
-            {taskToEdit ? (
+            {taskToEdit && !isCompletedEditLocked ? (
               <button
                 type="button"
                 onClick={() => setIsConfirmDeleteOpen(true)}
@@ -1075,6 +1130,10 @@ export const AddTaskModal: React.FC = () => {
                 <TrashIcon size="xs" />
                 <span>{language === 'id' ? 'Hapus Tugas' : 'Delete Task'}</span>
               </button>
+            ) : isCompletedEditLocked ? (
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                {language === 'id' ? 'Selesai • Arsip Final' : 'Completed • Final Archive'}
+              </span>
             ) : <div />}
 
             <div className="flex items-center gap-2">
@@ -1083,20 +1142,24 @@ export const AddTaskModal: React.FC = () => {
                 onClick={closeAddTaskModal}
                 className="py-2.5 px-4 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 transition-colors"
               >
-                {language === 'id' ? 'Batal' : 'Cancel'}
+                {isCompletedEditLocked
+                  ? language === 'id' ? 'Tutup' : 'Close'
+                  : language === 'id' ? 'Batal' : 'Cancel'}
               </button>
-              <button
-                type="submit"
-                className="py-2.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-sm transition-all text-center"
-              >
-                {taskToEdit
-                  ? language === 'id'
-                    ? 'Simpan'
-                    : 'Save'
+              {!isCompletedEditLocked && (
+                <button
+                  type="submit"
+                  className="py-2.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-sm transition-all text-center"
+                >
+                  {taskToEdit
+                    ? language === 'id'
+                      ? 'Simpan'
+                      : 'Save'
                   : language === 'id'
                   ? 'Tambah Tugas'
                   : 'Add Task'}
-              </button>
+                </button>
+              )}
             </div>
           </div>
         </form>

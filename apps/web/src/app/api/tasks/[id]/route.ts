@@ -3,6 +3,7 @@ import { prisma, ensureDatabaseSchema, TaskPriority, TaskStatus, type Prisma, ty
 import {
   extractTokenFromRequest,
   verifySession,
+  getTasksFromLocalDb,
   updateTaskInLocalDb,
   deleteTaskFromLocalDb,
   isDbAvailable,
@@ -10,7 +11,11 @@ import {
   handleDbError,
 } from '@/lib/auth-server';
 import { clampString, validateOriginForMutation } from '@/lib/security';
-import { isValidTime24, normalizeToISODate } from '@/lib/date-utils';
+import { isValidTime24, normalizeToISODate, serializeRecurrenceDateMarkers } from '@/lib/date-utils';
+import {
+  COMPLETED_TASK_IMMUTABLE_MESSAGE,
+  isMutationBlockedForCompletedTask,
+} from '@/lib/task-form-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,6 +84,43 @@ export async function PUT(
 
     const { id } = await context.params;
     const body = await request.json().catch(() => ({}));
+    const safeBody: Record<string, unknown> =
+      body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+
+    // Completed Task Immutability Guard:
+    // Inspect existing task status in PostgreSQL (or local persistent fallback store) before allowing any field mutation.
+    let existingTaskStatus: string | null = null;
+    if (isDbAvailable()) {
+      try {
+        await ensureDatabaseSchema();
+        const existingRow = await withDbTimeout(
+          prisma.task.findFirst({
+            where: { id, userId: user.id },
+            select: { status: true },
+          }),
+          10000
+        );
+        existingTaskStatus = existingRow?.status ?? null;
+      } catch (dbLookupErr) {
+        handleDbError(dbLookupErr);
+      }
+    }
+    if (!existingTaskStatus) {
+      const localMatch = getTasksFromLocalDb(user.id).find((t) => t.id === id);
+      if (localMatch?.status) {
+        existingTaskStatus = String(localMatch.status);
+      }
+    }
+
+    if (isMutationBlockedForCompletedTask(existingTaskStatus, safeBody)) {
+      return NextResponse.json(
+        {
+          error: COMPLETED_TASK_IMMUTABLE_MESSAGE,
+          message: COMPLETED_TASK_IMMUTABLE_MESSAGE,
+        },
+        { status: 403 }
+      );
+    }
 
     const patch: Prisma.TaskUncheckedUpdateManyInput & {
       dateDisplay?: string;
@@ -198,31 +240,18 @@ export async function PUT(
             : JSON.stringify(body.recurrenceDays).slice(0, 128);
       }
     }
-    if (body.recurrenceExcludedDates !== undefined) {
-      if (body.recurrenceExcludedDates === null || body.recurrenceExcludedDates === '') {
+    if (body.recurrenceExcludedDates !== undefined || body.recurrenceCompletedDates !== undefined) {
+      if (
+        (body.recurrenceExcludedDates === null || body.recurrenceExcludedDates === '') &&
+        !body.recurrenceCompletedDates
+      ) {
         patch.recurrenceExcludedDates = null;
       } else {
-        const rawArr = Array.isArray(body.recurrenceExcludedDates)
-          ? body.recurrenceExcludedDates
-          : typeof body.recurrenceExcludedDates === 'string' && body.recurrenceExcludedDates.trim().startsWith('[')
-          ? (() => {
-              try {
-                const p = JSON.parse(body.recurrenceExcludedDates);
-                return Array.isArray(p) ? p : [];
-              } catch {
-                return [];
-              }
-            })()
-          : [];
-        const cleanDates = Array.from(
-          new Set(
-            rawArr
-              .filter((item): item is string => typeof item === 'string')
-              .map((item) => normalizeToISODate(item.trim()))
-              .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso))
-          )
-        ).slice(0, 180);
-        patch.recurrenceExcludedDates = cleanDates.length > 0 ? JSON.stringify(cleanDates) : null;
+        const merged = serializeRecurrenceDateMarkers(
+          body.recurrenceExcludedDates,
+          body.recurrenceCompletedDates
+        ).slice(0, 365);
+        patch.recurrenceExcludedDates = merged.length > 0 ? JSON.stringify(merged) : null;
       }
     }
     if (body.startHourDisplay !== undefined) {
@@ -394,13 +423,18 @@ export async function PUT(
           : {};
 
     // Attempt PostgreSQL update first
+    const isExplicitReopen = patch.status === 'TODO';
     let dbUpdatedCount: number | null = null;
     if (isDbAvailable()) {
       try {
         await ensureDatabaseSchema();
         const result = await withDbTimeout(
           prisma.task.updateMany({
-            where: { id, userId: user.id },
+            where: {
+              id,
+              userId: user.id,
+              ...(!isExplicitReopen ? { status: { not: 'COMPLETED' } } : {}),
+            },
             data: {
               ...patch,
               ...completedAtPatch,

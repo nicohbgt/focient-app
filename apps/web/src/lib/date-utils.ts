@@ -430,6 +430,91 @@ export interface TaskRecurrenceInfo {
   recurrencePattern?: 'daily' | 'weekdays' | 'weekly' | 'custom' | string;
   recurrenceDays?: number[];
   recurrenceExcludedDates?: string[] | string | null;
+  recurrenceCompletedDates?: string[] | string | null;
+}
+
+export const RECURRENCE_DONE_PREFIX = 'done:';
+
+export function formatDateToLocalISO(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function extractRawMarkerArray(raw?: string[] | string | null): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.filter((x): x is string => typeof x === 'string');
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((x): x is string => typeof x === 'string');
+        }
+      } catch {
+        return [];
+      }
+    }
+    return trimmed.split(',').map((s) => s.trim());
+  }
+  return [];
+}
+
+/**
+ * Splits persisted recurrence date markers into skipped/deleted dates ('YYYY-MM-DD')
+ * and per-date completed occurrence markers ('done:YYYY-MM-DD').
+ */
+export function parseRecurrenceDateMarkers(
+  rawExcluded?: string[] | string | null,
+  rawCompleted?: string[] | string | null
+): { excludedDates: string[]; completedDates: string[] } {
+  const excludedSet = new Set<string>();
+  const completedSet = new Set<string>();
+
+  for (const item of extractRawMarkerArray(rawExcluded)) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    if (trimmed.toLowerCase().startsWith(RECURRENCE_DONE_PREFIX)) {
+      const iso = normalizeToISODate(trimmed.slice(RECURRENCE_DONE_PREFIX.length).trim());
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) completedSet.add(iso);
+    } else {
+      const iso = normalizeToISODate(trimmed);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) excludedSet.add(iso);
+    }
+  }
+
+  for (const item of extractRawMarkerArray(rawCompleted)) {
+    const clean = item.trim().toLowerCase().startsWith(RECURRENCE_DONE_PREFIX)
+      ? item.trim().slice(RECURRENCE_DONE_PREFIX.length).trim()
+      : item.trim();
+    const iso = normalizeToISODate(clean);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) completedSet.add(iso);
+  }
+
+  return {
+    excludedDates: Array.from(excludedSet),
+    completedDates: Array.from(completedSet),
+  };
+}
+
+/**
+ * Encodes skipped dates ('YYYY-MM-DD') and completed dates ('done:YYYY-MM-DD')
+ * into a single string array stored in `tasks.recurrenceExcludedDates` without schema changes.
+ */
+export function serializeRecurrenceDateMarkers(
+  excludedDates?: readonly string[] | string | null,
+  completedDates?: readonly string[] | string | null
+): string[] {
+  const { excludedDates: cleanEx, completedDates: cleanDone } = parseRecurrenceDateMarkers(
+    excludedDates as string[] | string | null,
+    completedDates as string[] | string | null
+  );
+  return [
+    ...cleanEx,
+    ...cleanDone.map((iso) => `${RECURRENCE_DONE_PREFIX}${iso}`),
+  ];
 }
 
 /**
@@ -527,24 +612,10 @@ export function isTaskOnDate(
     const targetISO = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}-${String(targetDate.getDate()).padStart(2, '0')}`;
 
     // Single-day skipped / deleted occurrences MUST NOT render on that excluded calendar date
+    // (Note: 'done:YYYY-MM-DD' markers represent completed occurrences and must remain visible on that date)
     if (recurrence.recurrenceExcludedDates) {
-      let excludedList: string[] = [];
-      if (Array.isArray(recurrence.recurrenceExcludedDates)) {
-        excludedList = recurrence.recurrenceExcludedDates;
-      } else if (typeof recurrence.recurrenceExcludedDates === 'string') {
-        const rawEx = recurrence.recurrenceExcludedDates.trim();
-        if (rawEx.startsWith('[')) {
-          try {
-            const parsedEx = JSON.parse(rawEx);
-            if (Array.isArray(parsedEx)) excludedList = parsedEx.filter((x) => typeof x === 'string');
-          } catch {
-            // ignore malformed JSON
-          }
-        } else if (rawEx) {
-          excludedList = rawEx.split(',').map((s) => s.trim());
-        }
-      }
-      if (excludedList.some((ex) => normalizeToISODate(ex) === targetISO)) {
+      const { excludedDates } = parseRecurrenceDateMarkers(recurrence.recurrenceExcludedDates);
+      if (excludedDates.includes(targetISO)) {
         return false;
       }
     }
@@ -701,4 +772,158 @@ export function isTaskOnDate(
   }
 
   return false;
+}
+
+export interface RecurringTaskStatusShape {
+  status: 'todo' | 'inProgress' | 'completed';
+  dateDisplay?: string;
+  isRecurring?: boolean;
+  recurrenceExcludedDates?: string[] | string | null;
+  recurrenceCompletedDates?: string[] | string | null;
+  completedAt?: string;
+  actualDurationMinutes?: number;
+  startedAt?: string;
+  accumulatedFocusSeconds?: number;
+  isFocusPaused?: boolean;
+}
+
+function resolveTargetDateISO(targetDate: Date | string | undefined | null): string {
+  if (targetDate instanceof Date && !Number.isNaN(targetDate.getTime())) {
+    return formatDateToLocalISO(targetDate);
+  }
+  if (typeof targetDate === 'string' && targetDate.trim()) {
+    const iso = normalizeToISODate(targetDate.trim());
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    const parsed = parseDateString(targetDate.trim());
+    if (parsed) return formatDateToLocalISO(parsed);
+  }
+  return formatDateToLocalISO(new Date());
+}
+
+/**
+ * Determines whether a task (regular or recurring) is completed on a specific calendar date.
+ * For recurring tasks, completion is tracked independently per date so completing today's
+ * occurrence never marks tomorrow's or future occurrences as completed.
+ */
+export function isTaskCompletedOnDate(
+  task: Pick<
+    RecurringTaskStatusShape,
+    'status' | 'isRecurring' | 'recurrenceExcludedDates' | 'recurrenceCompletedDates' | 'completedAt'
+  >,
+  targetDate: Date | string
+): boolean {
+  if (!task.isRecurring) {
+    return task.status === 'completed';
+  }
+  const targetISO = resolveTargetDateISO(targetDate);
+  const { completedDates } = parseRecurrenceDateMarkers(
+    task.recurrenceExcludedDates,
+    task.recurrenceCompletedDates
+  );
+  if (completedDates.includes(targetISO)) {
+    return true;
+  }
+  // Legacy fallback if an unhealed recurring record still has status === 'completed'
+  if (task.status === 'completed') {
+    if (task.completedAt) {
+      const dt = new Date(task.completedAt);
+      if (!Number.isNaN(dt.getTime())) {
+        return formatDateToLocalISO(dt) === targetISO;
+      }
+    }
+    return false;
+  }
+  return false;
+}
+
+/**
+ * Normalizes any legacy recurring task that had its shared master `status` persisted as `'completed'`
+ * into date-scoped `recurrenceCompletedDates` with master `status: 'todo'`.
+ */
+export function healLegacyRecurringTaskState<T extends RecurringTaskStatusShape>(task: T): T {
+  if (!task.isRecurring) return task;
+  const { excludedDates, completedDates } = parseRecurrenceDateMarkers(
+    task.recurrenceExcludedDates,
+    task.recurrenceCompletedDates
+  );
+  const completedSet = new Set<string>(completedDates);
+  let nextStatus = task.status;
+
+  if (task.status === 'completed') {
+    let inferredISO = '';
+    if (task.completedAt) {
+      const dt = new Date(task.completedAt);
+      if (!Number.isNaN(dt.getTime())) {
+        inferredISO = formatDateToLocalISO(dt);
+      }
+    }
+    if (!inferredISO && task.dateDisplay) {
+      const norm = normalizeToISODate(task.dateDisplay);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(norm)) inferredISO = norm;
+    }
+    if (!inferredISO) {
+      inferredISO = formatDateToLocalISO(new Date());
+    }
+    completedSet.add(inferredISO);
+    nextStatus = 'todo';
+  }
+
+  return {
+    ...task,
+    status: nextStatus,
+    recurrenceExcludedDates: excludedDates.length > 0 ? excludedDates : undefined,
+    recurrenceCompletedDates: completedSet.size > 0 ? Array.from(completedSet) : undefined,
+  };
+}
+
+/**
+ * Produces an independent per-date occurrence snapshot for a task (regular or recurring)
+ * without sharing mutable completion state across different calendar dates.
+ */
+export function projectTaskForDate<T extends RecurringTaskStatusShape>(
+  task: T,
+  targetDate: Date | string
+): T {
+  if (!task.isRecurring) {
+    return task;
+  }
+  const targetISO = resolveTargetDateISO(targetDate);
+  const todayISO = formatDateToLocalISO(new Date());
+  const completedOnTarget = isTaskCompletedOnDate(task, targetISO);
+
+  if (completedOnTarget) {
+    let resolvedCompletedAt = `${targetISO}T12:00:00.000Z`;
+    let matchesRecordedTimestampDate = false;
+    if (task.completedAt) {
+      const dt = new Date(task.completedAt);
+      if (!Number.isNaN(dt.getTime()) && formatDateToLocalISO(dt) === targetISO) {
+        resolvedCompletedAt = task.completedAt;
+        matchesRecordedTimestampDate = true;
+      }
+    }
+    return {
+      ...task,
+      dateDisplay: targetISO,
+      status: 'completed',
+      isFocusPaused: false,
+      startedAt: undefined,
+      accumulatedFocusSeconds: undefined,
+      completedAt: resolvedCompletedAt,
+      actualDurationMinutes: matchesRecordedTimestampDate ? task.actualDurationMinutes : undefined,
+    };
+  }
+
+  // Not completed on targetISO: keep active focus timer state ONLY on today's live session;
+  // all future/other occurrences reset cleanly to pending ('todo') with null/undefined completion fields.
+  const isActiveTodaySession = task.status === 'inProgress' && targetISO === todayISO;
+  return {
+    ...task,
+    dateDisplay: targetISO,
+    status: isActiveTodaySession ? 'inProgress' : 'todo',
+    completedAt: undefined,
+    actualDurationMinutes: isActiveTodaySession ? task.actualDurationMinutes : undefined,
+    startedAt: isActiveTodaySession ? task.startedAt : undefined,
+    accumulatedFocusSeconds: isActiveTodaySession ? task.accumulatedFocusSeconds : undefined,
+    isFocusPaused: isActiveTodaySession ? task.isFocusPaused : false,
+  };
 }

@@ -196,9 +196,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen: propIsOp
       id: `task-${task.id}`,
       category: 'tasks',
       title: task.title,
-      subtitle: `${task.categoryName} • ${task.durationMinutes} ${copywriting.capacity.minutesShort} • ${task.dateDisplay}`,
+      subtitle: `${task.categoryName} • ${task.durationMinutes} ${copywriting.capacity.minutesShort} • ${task.dateDisplay}${
+        task.status === 'completed'
+          ? locale === 'id'
+            ? ' • Selesai • Arsip Final'
+            : ' • Completed • Final Archive'
+          : ''
+      }`,
       icon: <SparklesIcon size="sm" />,
-      shortcutBadge: task.priority === 'top3' ? 'Top 3' : undefined,
+      shortcutBadge:
+        task.status === 'completed'
+          ? locale === 'id'
+            ? 'Arsip Final'
+            : 'Final Archive'
+          : task.priority === 'top3'
+            ? 'Top 3'
+            : undefined,
       onSelect: () => {
         store.setSelectedTaskForDetail(task);
         store.safeNavigate('tasks');

@@ -7,6 +7,7 @@ import {
   useFocient,
   FocusType,
   RecurrencePattern,
+  RecurringEditScope,
   resolveCategoryFocusType,
   resolveCategoryScheduleWindow,
 } from '../../../../state/focient-store';
@@ -30,6 +31,7 @@ import {
   normalizeTime24Input,
   normalizeToISODate,
   parseTime24ToMinutes,
+  projectTaskForDate,
 } from '../../../../lib/date-utils';
 import { evaluateTaskExecution } from '../../../../lib/execution-analytics';
 import {
@@ -85,7 +87,10 @@ export default function TaskDetailPage({
     language,
   } = useFocient();
 
-  const task = tasks.find((t) => t.id === taskId);
+  const masterTask = tasks.find((t) => t.id === taskId);
+  const task = masterTask
+    ? projectTaskForDate(masterTask, selectedTaskOccurrenceDate || masterTask.dateDisplay)
+    : undefined;
 
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
@@ -105,6 +110,7 @@ export default function TaskDetailPage({
   const [editIsRecurring, setEditIsRecurring] = useState(false);
   const [editRecurrencePattern, setEditRecurrencePattern] = useState<RecurrencePattern>('daily');
   const [editRecurrenceDays, setEditRecurrenceDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [recurringEditScope, setRecurringEditScope] = useState<RecurringEditScope>('this_occurrence');
   const [editError, setEditError] = useState<string | null>(null);
 
   const configuredRest = restMinutesPerTask || user?.restTimePerTask || 10;
@@ -174,6 +180,7 @@ export default function TaskDetailPage({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCompleted) return;
     if (!editTitle.trim()) {
       setEditError(language === 'id' ? 'Judul tugas tidak boleh kosong' : 'Task title cannot be empty');
       return;
@@ -229,23 +236,31 @@ export default function TaskDetailPage({
       currentTask: task,
     });
 
-    const saved = updateTask({
-      ...task,
-      title: editTitle.trim(),
-      categoryName: editCategory || task.categoryName,
-      categoryColor: catObj?.colorHex || task.categoryColor,
-      durationMinutes: effectiveDur,
-      focusType: editFocusType,
-      energyLevel: editFocusType === 'High' ? 'high' : editFocusType === 'Low' ? 'low' : 'medium',
-      dateDisplay: editDate || task.dateDisplay,
-      startHourDisplay: normStart || task.startHourDisplay,
-      needRestAfter: editNeedRest,
-      restMinutes: editNeedRest ? editRestDuration : 0,
-      isRecurring: editIsRecurring,
-      recurrencePattern: editIsRecurring ? editRecurrencePattern : undefined,
-      recurrenceDays: editIsRecurring && editRecurrencePattern === 'custom' ? editRecurrenceDays : undefined,
-      ...resolvedLinkedFields,
-    });
+    const activeOccISO =
+      normalizeToISODate(selectedTaskOccurrenceDate || task.dateDisplay || '') || undefined;
+    const saved = updateTask(
+      {
+        ...masterTask!,
+        title: editTitle.trim(),
+        categoryName: editCategory || task.categoryName,
+        categoryColor: catObj?.colorHex || task.categoryColor,
+        durationMinutes: effectiveDur,
+        focusType: editFocusType,
+        energyLevel: editFocusType === 'High' ? 'high' : editFocusType === 'Low' ? 'low' : 'medium',
+        dateDisplay: editDate || task.dateDisplay,
+        startHourDisplay: normStart || task.startHourDisplay,
+        needRestAfter: editNeedRest,
+        restMinutes: editNeedRest ? editRestDuration : 0,
+        isRecurring: editIsRecurring,
+        recurrencePattern: editIsRecurring ? editRecurrencePattern : undefined,
+        recurrenceDays: editIsRecurring && editRecurrencePattern === 'custom' ? editRecurrenceDays : undefined,
+        ...resolvedLinkedFields,
+      },
+      {
+        recurringEditScope,
+        occurrenceDateISO: activeOccISO,
+      }
+    );
 
     if (!saved) return;
     setIsEditing(false);
@@ -290,25 +305,33 @@ export default function TaskDetailPage({
         </Link>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setIsEditing(!isEditing);
-              setEditError(null);
-            }}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-          >
-            <PencilIcon size="xs" />
-            <span>{isEditing ? (language === 'id' ? 'Batal' : 'Cancel') : (language === 'id' ? 'Ubah Tugas' : 'Edit')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleDelete}
-            className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-          >
-            <TrashIcon size="xs" />
-            <span>{language === 'id' ? 'Hapus' : 'Delete'}</span>
-          </button>
+          {isCompleted ? (
+            <span className="px-3 py-1.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 text-xs font-bold">
+              {language === 'id' ? 'Selesai • Arsip Final' : 'Completed • Final Archive'}
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditing(!isEditing);
+                  setEditError(null);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <PencilIcon size="xs" />
+                <span>{isEditing ? (language === 'id' ? 'Batal' : 'Cancel') : (language === 'id' ? 'Ubah Tugas' : 'Edit')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <TrashIcon size="xs" />
+                <span>{language === 'id' ? 'Hapus' : 'Delete'}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -359,6 +382,7 @@ export default function TaskDetailPage({
 
         {isEditing ? (
           <form onSubmit={handleSave} className="space-y-4 text-xs">
+            <fieldset disabled={isCompleted} className="space-y-4">
             <div>
               <label className="block font-semibold text-slate-700 mb-1.5">
                 {language === 'id' ? 'Judul Tugas *' : 'Task Title *'}
@@ -648,6 +672,41 @@ export default function TaskDetailPage({
               )}
             </div>
 
+            {masterTask?.isRecurring && (
+              <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
+                <div className="text-xs font-bold text-slate-800">
+                  {language === 'id' ? 'Cakupan Perubahan Tugas Berulang' : 'Recurring Edit Scope'}
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRecurringEditScope('this_occurrence')}
+                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
+                      recurringEditScope === 'this_occurrence'
+                        ? 'border-blue-600 bg-white text-blue-800 ring-1 ring-blue-600/30 font-semibold'
+                        : 'border-slate-200 bg-white/80 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    {language === 'id' ? 'Hanya tugas hari ini' : 'This task only'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecurringEditScope('this_and_future')}
+                    className={`text-left p-2.5 rounded-xl border text-xs transition-all ${
+                      recurringEditScope === 'this_and_future'
+                        ? 'border-blue-600 bg-white text-blue-800 ring-1 ring-blue-600/30 font-semibold'
+                        : 'border-slate-200 bg-white/80 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    {language === 'id'
+                      ? 'Tugas ini dan jadwal mendatang (yang belum selesai)'
+                      : 'This and upcoming uncompleted tasks'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            </fieldset>
             <div className="pt-2 flex justify-end gap-3">
               <button
                 type="button"
@@ -656,12 +715,14 @@ export default function TaskDetailPage({
               >
                 {language === 'id' ? 'Batal' : 'Cancel'}
               </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs"
-              >
-                {language === 'id' ? 'Simpan Perubahan' : 'Save Changes'}
-              </button>
+              {!isCompleted && (
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs"
+                >
+                  {language === 'id' ? 'Simpan Perubahan' : 'Save Changes'}
+                </button>
+              )}
             </div>
           </form>
         ) : (
@@ -684,7 +745,11 @@ export default function TaskDetailPage({
 
               <button
                 type="button"
-                onClick={() => toggleTaskComplete(task.id)}
+                onClick={() =>
+                  toggleTaskComplete(task.id, {
+                    occurrenceDateISO: selectedTaskOccurrenceDate || task.dateDisplay,
+                  })
+                }
                 className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all shrink-0 ${
                   isCompleted
                     ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
@@ -705,7 +770,11 @@ export default function TaskDetailPage({
                       <>
                         <button
                           type="button"
-                          onClick={() => toggleTaskComplete(task.id)}
+                          onClick={() =>
+                  toggleTaskComplete(task.id, {
+                    occurrenceDateISO: selectedTaskOccurrenceDate || task.dateDisplay,
+                  })
+                }
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                         >
                           <ActiveTaskElapsedText
@@ -740,7 +809,11 @@ export default function TaskDetailPage({
                         </button>
                         <button
                           type="button"
-                          onClick={() => toggleTaskComplete(task.id)}
+                          onClick={() =>
+                  toggleTaskComplete(task.id, {
+                    occurrenceDateISO: selectedTaskOccurrenceDate || task.dateDisplay,
+                  })
+                }
                           className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                         >
                           {language === 'id' ? 'Selesai' : 'Finish'}
@@ -795,39 +868,11 @@ export default function TaskDetailPage({
                       ? `Rencana ${executionEval.plannedDurationMinutes}m • Aktual ${executionEval.actualDurationMinutes ?? executionEval.plannedDurationMinutes}m`
                       : `Planned ${executionEval.plannedDurationMinutes}m • Actual ${executionEval.actualDurationMinutes ?? executionEval.plannedDurationMinutes}m`}
                   </span>
-                  {!isEditingActual ? (
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingActual(true)}
-                      className="text-[11px] font-bold text-blue-600 hover:underline"
-                    >
-                      {language === 'id' ? 'Sesuaikan durasi aktual' : 'Adjust actual duration'}
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={1}
-                        max={720}
-                        value={actualDurationInput}
-                        onChange={(e) => setActualDurationInput(e.target.value)}
-                        className="w-20 h-8 px-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold tabular-nums"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const p = parseInt(actualDurationInput, 10);
-                          if (Number.isFinite(p) && p >= 1 && p <= 720) {
-                            updateTaskActualDuration(task.id, p);
-                            setIsEditingActual(false);
-                          }
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold"
-                      >
-                        {language === 'id' ? 'Simpan' : 'Save'}
-                      </button>
-                    </div>
-                  )}
+                  <span className="text-[11px] font-medium text-teal-700">
+                    {language === 'id'
+                      ? 'Selesai • Arsip Final'
+                      : 'Completed • Final Archive'}
+                  </span>
                 </div>
               )}
             </div>

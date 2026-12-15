@@ -64,8 +64,9 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const title = clampString(body?.title, 120);
     const pushBody = clampString(body?.body, 400);
-    const safeUrl = sanitizeInternalPath(body?.url, '/dashboard');
+    const safeUrl = sanitizeInternalPath(body?.url, '/today');
     const safeTag = clampString(body?.tag, 64) || 'focient-alert';
+    const safeTaskId = typeof body?.taskId === 'string' ? clampString(body.taskId, 80) || undefined : undefined;
     const allowedCategories = new Set(['task', 'workload', 'summary', 'rest']);
     const safeCategory =
       typeof body?.category === 'string' && allowedCategories.has(body.category)
@@ -86,7 +87,12 @@ export async function POST(request: Request) {
       url: safeUrl,
       tag: safeTag,
       category: safeCategory,
+      taskId: safeTaskId,
     });
+
+    if (!pushResult.success && pushResult.errors.length > 0) {
+      console.warn('[POST /api/notifications/push] Push dispatch issues:', pushResult.errors);
+    }
 
     // 3. Record in in-app notification DB scoped strictly to user.id
     try {
@@ -108,6 +114,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: pushResult.success,
       sentCount: pushResult.sentCount,
+      removedExpiredCount: pushResult.removedExpiredCount,
       errors: pushResult.errors,
       message:
         pushResult.sentCount > 0
