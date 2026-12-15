@@ -66,6 +66,9 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
 
   const [title, setTitle] = useState(initialTitle);
   const [duration, setDuration] = useState(String(initialDuration));
+  const [isCustomDuration, setIsCustomDuration] = useState(
+    ![10, 15, 30, 45, 50, 60].includes(initialDuration)
+  );
   const [categoryId, setCategoryId] = useState(initialCategoryId);
   const [startTime, setStartTime] = useState(initialStartTime);
   const [priority, setPriority] = useState<'TOP_3' | 'REGULAR'>(initialPriority);
@@ -205,23 +208,83 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
 
       {/* Field 2: Duration (5 to 480 mins) */}
       <div className="w-full min-w-0 max-w-full box-border">
-      <InputField
-        id="task-duration"
-        className="w-full min-w-0 max-w-full box-border"
-        label={copywriting.forms.durationLabel}
-        variant="numeric"
-        unit={copywriting.capacity.minutesShort}
-        value={duration}
-        onChange={(e) => {
-          setDuration(e.target.value);
-          setTouched((prev) => ({ ...prev, duration: true }));
-        }}
-        onBlur={() => setTouched((prev) => ({ ...prev, duration: true }))}
-        isInvalid={isDurationInvalid}
-        isWarning={!isDurationInvalid && isDurationWarning}
-        error={durationError}
-        helperText={!durationError ? copywriting.forms.realisticDurationHelper : undefined}
-      />
+        <div className="flex items-center justify-between mb-1.5">
+          <label htmlFor="task-duration" className="block font-semibold text-slate-700">
+            {locale === 'id' ? 'Durasi Tugas *' : 'Task Duration *'}
+          </label>
+          <span className="text-xs font-bold text-blue-600 tabular-nums">
+            {duration} {locale === 'id' ? 'Menit' : 'Minutes'}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2 w-full pb-1.5">
+          {[10, 15, 30, 45, 50, 60].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => {
+                setDuration(String(preset));
+                setIsCustomDuration(false);
+                setTouched((prev) => ({ ...prev, duration: true }));
+              }}
+              className={`shrink-0 px-3 py-1.5 rounded-lg font-semibold border transition-all tabular-nums text-xs ${
+                !isCustomDuration && Number(duration) === preset
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              {preset} {locale === 'id' ? 'Menit' : 'Min'}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setIsCustomDuration(true)}
+            className={`shrink-0 px-3 py-1.5 rounded-lg font-semibold border transition-all text-xs ${
+              isCustomDuration
+                ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+            }`}
+          >
+            {locale === 'id' ? 'Kustom' : 'Custom'}
+          </button>
+        </div>
+        {isCustomDuration && (
+          <div className="mt-2 flex items-center gap-2 w-full min-w-0 max-w-full animate-fade-in">
+            <input
+              id="task-duration"
+              type="number"
+              min="1"
+              max="720"
+              value={duration}
+              onChange={(e) => {
+                setDuration(e.target.value);
+                setTouched((prev) => ({ ...prev, duration: true }));
+              }}
+              onBlur={() => setTouched((prev) => ({ ...prev, duration: true }))}
+              aria-invalid={isDurationInvalid || undefined}
+              aria-describedby={durationError ? 'task-duration-error' : 'task-duration-helper'}
+              placeholder={locale === 'id' ? 'Masukkan durasi (menit)' : 'Enter duration (minutes)'}
+              className={`w-full min-w-0 max-w-full box-border h-9 px-3 py-1.5 rounded-lg border text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 ${
+                isDurationInvalid
+                  ? 'border-rose-500'
+                  : isDurationWarning
+                  ? 'border-amber-500'
+                  : 'border-slate-300'
+              }`}
+            />
+            <span className="text-xs text-slate-500 font-medium">
+              {locale === 'id' ? 'Menit' : 'Minutes'}
+            </span>
+          </div>
+        )}
+        {(durationError || (!durationError && isCustomDuration)) && (
+          <span
+            id={durationError ? 'task-duration-error' : 'task-duration-helper'}
+            className={`mt-1 block text-xs ${durationError ? 'text-rose-700' : 'text-slate-500'}`}
+            role={durationError ? 'alert' : undefined}
+          >
+            {durationError || copywriting.forms.realisticDurationHelper}
+          </span>
+        )}
       </div>
 
       {/* Field 3: Category Pillar (UUID) */}

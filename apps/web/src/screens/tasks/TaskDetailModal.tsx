@@ -604,13 +604,13 @@ export const TaskDetailModal: React.FC = () => {
               <div className="w-full min-w-0 max-w-full">
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block font-semibold text-slate-700">
-                    {language === 'id' ? 'Durasi Fokus *' : 'Focus Duration *'}
+                    {language === 'id' ? 'Durasi Tugas *' : 'Task Duration *'}
                   </label>
                   <span className="text-xs font-bold text-blue-600 tabular-nums">
                     {editDuration} {language === 'id' ? 'Menit' : 'Minutes'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
+                <div className="flex flex-wrap gap-2 w-full pb-1.5">
                   {TASK_DURATION_PRESETS.map((d) => (
                     <button
                       key={d}
@@ -658,11 +658,11 @@ export const TaskDetailModal: React.FC = () => {
                         const parsed = parseInt(e.target.value, 10);
                         if (!isNaN(parsed) && parsed >= 1 && parsed <= 720) setEditDuration(parsed);
                       }}
-                      placeholder="30"
-                      className="w-full min-w-0 max-w-full box-border h-9 px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      placeholder={language === 'id' ? 'Masukkan durasi (menit)' : 'Enter duration (minutes)'}
+                      className="w-full min-w-0 max-w-full box-border h-9 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                     />
                     <span className="text-xs text-slate-500 font-medium">
-                      {language === 'id' ? 'Menit (1 - 720)' : 'Minutes (1 - 720)'}
+                      {language === 'id' ? 'Menit' : 'Minutes'}
                     </span>
                   </div>
                 )}
