@@ -20,6 +20,7 @@ import {
 } from '../../components/icons';
 import { TimePicker24 } from '../../components/primitive/TimePicker24';
 import { DatePickerField } from '../../components/primitive/DatePickerField';
+import { InfoTooltip } from '../../components/primitive/InfoTooltip';
 import { ActiveTaskElapsedText } from '../../components/organism/ActiveFocusBar';
 import {
   formatCurrentDate,
@@ -560,10 +561,21 @@ export const TaskDetailModal: React.FC = () => {
 
               {/* Category Chips */}
               <div className="w-full min-w-0 max-w-full">
-                <label className="block font-semibold text-slate-700 mb-1.5">
-                  {language === 'id' ? 'Kategori Tugas *' : 'Category *'}
-                </label>
-                <div className="flex flex-wrap gap-2 w-full pb-1">
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <label className="block font-semibold text-slate-700">
+                    {language === 'id' ? 'Kategori Tugas *' : 'Task Category *'}
+                  </label>
+                  <InfoTooltip
+                    align="left"
+                    label={language === 'id' ? 'Tentang kategori tugas' : 'About task category'}
+                    text={
+                      language === 'id'
+                        ? 'Setiap kategori membawa intensitas fokus bawaan. Saat Anda memilih kategori, intensitas tugas langsung terisi otomatis dan tetap dapat Anda ubah di bawah.'
+                        : 'Each category carries a default focus intensity. Picking a category prefills task intensity automatically, which you can still customize below.'
+                    }
+                  />
+                </div>
+                <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
                   {categories.map((cat) => {
                     const isSelected = editCategory === cat.name;
                     return (
@@ -574,34 +586,18 @@ export const TaskDetailModal: React.FC = () => {
                           setEditCategory(cat.name);
                           setEditFocusType(resolveCategoryFocusType(cat));
                         }}
-                        className={`inline-flex min-w-0 max-w-full items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium border transition-all ${
+                        className={`inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium border transition-all ${
                           isSelected
                             ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm ring-1 ring-blue-600/20'
                             : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                         }`}
                       >
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.colorHex }} />
-                        <span className="break-words">{cat.name}</span>
+                        <span>{cat.name}</span>
                       </button>
                     );
                   })}
                 </div>
-                {editCategory && (() => {
-                  const chosenCat = categories.find((c) => c.name === editCategory);
-                  if (!chosenCat) return null;
-                  const isOutside = resolveCategoryScheduleWindow(chosenCat) === 'outside_active_hours';
-                  return (
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      {isOutside
-                        ? language === 'id'
-                          ? 'Zona waktu kategori: Di Luar Jam Aktif (tidak dihitung lembur).'
-                          : 'Category time zone: Outside Active Hours (no overtime).'
-                        : language === 'id'
-                        ? 'Zona waktu kategori: Di Dalam Jam Aktif.'
-                        : 'Category time zone: Inside Active Hours.'}
-                    </p>
-                  );
-                })()}
               </div>
 
               {/* Duration Presets + Custom */}
