@@ -4541,6 +4541,24 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         return /^\d{4}-\d{2}-\d{2}$/.test(norm) ? norm : todayISO;
       })();
 
+      // A completed recurring occurrence is represented by a detached task. Treat a
+      // repeated completion for the same series/date as a no-op, even after refresh.
+      if (target.isRecurring) {
+        const compactDate = resolvedOccurrenceISO.replace(/-/g, '');
+        const baseIdSlug = target.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+        const completedOccurrenceId = `det_${baseIdSlug}_${compactDate}`;
+        const hasCompletedOccurrence = tasks.some(
+          (task) =>
+            task.id === completedOccurrenceId ||
+            (!task.isRecurring &&
+              task.status === 'completed' &&
+              task.title === target.title &&
+              normalizeToISODate(task.dateDisplay || '') === resolvedOccurrenceISO &&
+              task.startHourDisplay === target.startHourDisplay)
+        );
+        if (hasCompletedOccurrence) return;
+      }
+
       const now = Date.now();
       const debounceKey = target.isRecurring ? `${id}:${resolvedOccurrenceISO}` : id;
       const lastToggled = lastTaskToggleTimeRef.current.get(debounceKey) || 0;
@@ -4586,6 +4604,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               occurrenceDateISO: resolvedOccurrenceISO,
               completedAtIso: completedAtIso!,
               actualDurationMinutes: computedActualMinutes,
+              detachedId: `det_${target.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)}_${resolvedOccurrenceISO.replace(/-/g, '')}`,
             })
           : null;
 
@@ -4639,17 +4658,18 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         const next = detachedCompletion
           ? [detachedCompletion.detachedCompletedTask, ...mapped]
           : mapped;
+        const uniqueNext = Array.from(new Map(next.map((task) => [task.id, task])).values());
         if (typeof window !== 'undefined') {
           try {
             const activeUserId = user?.id || authClient.getUser()?.id;
             if (activeUserId) {
-              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(next));
+              window.localStorage.setItem(`focient_web_tasks_${activeUserId}`, JSON.stringify(uniqueNext));
             }
           } catch (err) {
             console.warn('[FocientStore] Failed to cache task completion:', err);
           }
         }
-        return next;
+        return uniqueNext;
       });
 
       if (selectedTaskForDetail?.id === id) {

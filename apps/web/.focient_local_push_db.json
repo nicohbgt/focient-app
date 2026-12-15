@@ -10,6 +10,17 @@
       },
       "userAgent": "Browser PWA",
       "createdAt": "2026-12-15T03:04:08.513Z"
+    },
+    {
+      "id": "sub_1797352681274",
+      "userId": "usr_push_prune_1797352681270",
+      "endpoint": "https://fcm.googleapis.com/fcm/send/healthy_1797352681270",
+      "keys": {
+        "p256dh": "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+        "auth": "tBHItJI5svbpez7KI4CCXg"
+      },
+      "userAgent": "Browser PWA",
+      "createdAt": "2026-12-15T16:38:01.274Z"
     }
   ]
 }

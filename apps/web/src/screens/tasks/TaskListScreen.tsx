@@ -77,7 +77,8 @@ export const TaskListScreen: React.FC = () => {
   const activeSelectedDateTitle = formatCurrentDate(selectedDate, language);
 
   // Filter tasks for the selected day dynamically using exact date matching and independent per-date recurrence projection
-  const dayTasks = tasks
+  const uniqueTasks = Array.from(new Map(tasks.map((task) => [task.id, task])).values());
+  const dayTasks = uniqueTasks
     .filter((t) => {
       if (t.isBacklog) return false;
       return isTaskOnDate(t.dateDisplay, selectedDate, t);

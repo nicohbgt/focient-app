@@ -108,6 +108,7 @@ export const Modal: React.FC<ModalProps> = ({
         ref={modalRef}
         className={[
           isMobileSheet ? 'focient-bottom-sheet' : 'focient-modal-dialog',
+          'w-full max-w-[560px] overflow-x-hidden box-border',
           isExiting
             ? isMobileSheet
               ? 'focient-bottom-sheet--exiting'
@@ -143,7 +144,7 @@ export const Modal: React.FC<ModalProps> = ({
           </button>
         </div>
 
-        <div className="focient-modal-body">{children}</div>
+        <div className="focient-modal-body w-full min-w-0 max-w-full overflow-x-hidden box-border">{children}</div>
 
         {actions && (
           <div

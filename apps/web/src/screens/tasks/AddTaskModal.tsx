@@ -367,7 +367,7 @@ export const AddTaskModal: React.FC = () => {
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in"
     >
-      <div className="bg-white rounded-2xl shadow-focient-3 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+      <div className="bg-white rounded-2xl shadow-focient-3 w-full max-w-[560px] max-h-[90vh] flex flex-col overflow-hidden overflow-x-hidden box-border border border-slate-200">
         {isConfirmDeleteOpen ? (
           <div className="p-6 text-center space-y-4 my-auto">
             <div className="w-14 h-14 mx-auto rounded-full bg-red-50 text-red-600 flex items-center justify-center">
@@ -465,8 +465,8 @@ export const AddTaskModal: React.FC = () => {
               </button>
             </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4 text-xs">
-          <fieldset disabled={isCompletedEditLocked} className="space-y-4">
+        <form onSubmit={handleSubmit} className="w-full min-w-0 max-w-full p-6 overflow-y-auto overflow-x-hidden box-border space-y-4 text-xs">
+          <fieldset disabled={isCompletedEditLocked} className="w-full min-w-0 max-w-full space-y-4">
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium space-y-2">
               <p>{error}</p>
@@ -497,7 +497,7 @@ export const AddTaskModal: React.FC = () => {
           )}
 
           {/* Task Title */}
-          <div>
+          <div className="w-full min-w-0 max-w-full">
             <label className="block font-semibold text-slate-700 mb-1" htmlFor="add-task-title">
               {language === 'id' ? 'Nama Tugas *' : 'Task Name *'}
             </label>
@@ -511,12 +511,12 @@ export const AddTaskModal: React.FC = () => {
               }}
               placeholder={language === 'id' ? 'Tulis nama tugas di sini...' : 'Enter task name...'}
               autoFocus
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
+              className="w-full min-w-0 max-w-full box-border h-11 px-3.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all bg-white"
             />
           </div>
 
           {/* Category Chips (Horizontally Scrollable) */}
-          <div>
+          <div className="w-full min-w-0 max-w-full">
             <div className="flex items-center gap-1.5 mb-1.5">
               <label className="block font-semibold text-slate-700">
                 {language === 'id' ? 'Kategori Tugas *' : 'Task Category *'}
@@ -574,7 +574,7 @@ export const AddTaskModal: React.FC = () => {
           </div>
 
           {/* Duration Chips (10, 15, 30, 45, 50, 60, custom) */}
-          <div>
+          <div className="w-full min-w-0 max-w-full">
             <div className="flex items-center justify-between mb-1.5">
               <label className="block font-semibold text-slate-700">
                 {language === 'id' ? 'Durasi Tugas *' : 'Task Duration *'}
@@ -583,7 +583,7 @@ export const AddTaskModal: React.FC = () => {
                 {duration} {language === 'id' ? 'Menit' : 'Minutes'}
               </span>
             </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
+            <div className="flex flex-wrap gap-2 w-full pb-1.5">
               {TASK_DURATION_PRESETS.map((d) => (
                 <button
                   key={d}
@@ -620,7 +620,7 @@ export const AddTaskModal: React.FC = () => {
               </button>
             </div>
             {isCustomDuration && (
-              <div className="mt-2 flex items-center gap-2 animate-fade-in">
+            <div className="mt-2 flex items-center gap-2 w-full min-w-0 max-w-full animate-fade-in">
                 <input
                   type="number"
                   min="1"
@@ -635,7 +635,7 @@ export const AddTaskModal: React.FC = () => {
                     }
                   }}
                   placeholder={language === 'id' ? 'Masukkan durasi (menit)' : 'Enter duration (minutes)'}
-                  className="w-44 h-9 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  className="w-full min-w-0 max-w-full box-border h-9 px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-900 placeholder:text-slate-400 placeholder:font-normal tabular-nums bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 />
                 <span className="text-xs text-slate-500 font-medium">
                   {language === 'id' ? 'Menit' : 'Minutes'}
@@ -645,7 +645,7 @@ export const AddTaskModal: React.FC = () => {
           </div>
 
           {/* Task Intensity: Low (Green), Medium (Blue), High (Red) */}
-          <div>
+          <div className="w-full min-w-0 max-w-full">
             <div className="flex items-center justify-between mb-1.5">
               <div className="flex items-center gap-1.5">
                 <label className="block font-semibold text-slate-700">
@@ -666,7 +666,7 @@ export const AddTaskModal: React.FC = () => {
                 if (!chosenCat) return null;
                 const defaultLabel = getLocalizedFocusLabel(resolveCategoryFocusType(chosenCat), language);
                 return (
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-500 break-words">
                     {language === 'id'
                       ? `Bawaan ${chosenCat.name}: ${defaultLabel}`
                       : `${chosenCat.name} default: ${defaultLabel}`}
@@ -674,7 +674,7 @@ export const AddTaskModal: React.FC = () => {
                 );
               })()}
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="flex flex-wrap gap-2 w-full">
               {[
                 { type: 'Low' as FocusType, label: language === 'id' ? 'Rendah' : 'Low', active: 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20 shadow-xs' },
                 { type: 'Medium' as FocusType, label: language === 'id' ? 'Sedang' : 'Medium', active: 'border-sky-600 bg-sky-50 text-sky-900 ring-2 ring-sky-500/20 shadow-xs' },
@@ -686,7 +686,7 @@ export const AddTaskModal: React.FC = () => {
                     key={opt.type}
                     type="button"
                     onClick={() => setFocusType(opt.type)}
-                    className={`py-2 px-2 rounded-xl border font-bold text-center transition-all ${
+                    className={`flex-1 min-w-[84px] py-2 px-2 rounded-xl border font-bold text-center transition-all ${
                       isSelected
                         ? opt.active
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -716,8 +716,8 @@ export const AddTaskModal: React.FC = () => {
 
           {/* Time Slot: Date & Start Hour (1 field per row on mobile, 2 cols on sm+) */}
           {!isBacklog ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 animate-fade-in">
-              <div className="min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full pt-1 animate-fade-in">
+              <div className="min-w-0 w-full max-w-full box-border">
                 <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="slot-date">
                   {language === 'id' ? 'Tanggal *' : 'Date *'}
                 </label>
@@ -727,9 +727,10 @@ export const AddTaskModal: React.FC = () => {
                   onChange={(val) => setDateDisplay(val)}
                   language={language}
                   size="lg"
+                  className="w-full min-w-0 max-w-full box-border"
                 />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 w-full max-w-full box-border">
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <label className="block text-xs font-semibold text-slate-700 shrink-0" htmlFor="slot-hour">
                     {language === 'id' ? 'Jam Mulai *' : 'Start Hour *'}
@@ -796,6 +797,7 @@ export const AddTaskModal: React.FC = () => {
                   }}
                   language={language}
                   size="lg"
+                  className="w-full min-w-0 max-w-full box-border"
                 />
               </div>
             </div>
@@ -810,13 +812,13 @@ export const AddTaskModal: React.FC = () => {
           )}
 
           {/* Toggles */}
-          <div className="space-y-3 pt-2">
-            <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
-              <div>
+          <div className="space-y-3 pt-2 w-full min-w-0 max-w-full">
+            <label className="flex items-center justify-between gap-3 w-full max-w-full box-border p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <div className="min-w-0 flex-1 break-words">
                 <span className="font-semibold text-slate-800 block">
                   {language === 'id' ? 'Simpan ke Antrean Tugas' : 'Save for Later'}
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-slate-500 break-words">
                   {language === 'id'
                     ? 'Tugas disimpan tanpa jadwal tetap untuk diatur nanti'
                     : 'Save for later without fixed scheduling'}
@@ -831,13 +833,13 @@ export const AddTaskModal: React.FC = () => {
             </label>
 
             {/* Rest Buffer (0, 5, 10, 15, 30, 45, custom) */}
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5 transition-all">
-              <label className="flex items-center justify-between cursor-pointer">
-                <div>
+              <div className="w-full max-w-full box-border rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5 transition-all">
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <div className="min-w-0 flex-1 break-words">
                   <span className="font-semibold text-slate-800 block text-xs">
                     {language === 'id' ? 'Jeda Istirahat Setelah Tugas' : 'Rest Break After Task'}
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-500 break-words">
                     {language === 'id'
                       ? `Menyisipkan jeda ${needRestAfter ? restDuration : 0} menit setelah tugas untuk memulihkan energi`
                       : `Adds a ${needRestAfter ? restDuration : 0}-min break after this task to help you recharge`}
@@ -932,13 +934,13 @@ export const AddTaskModal: React.FC = () => {
 
             {/* Linked Task Sequence (Optional: protects order during auto-rescheduling) */}
             {!isBacklog && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2 transition-all">
+              <div className="w-full max-w-full box-border rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2 transition-all">
                 <div className="flex items-center justify-between gap-2">
-                  <div>
+                  <div className="min-w-0 flex-1 break-words">
                     <span className="font-semibold text-slate-800 block">
                       {language === 'id' ? 'Bagian dari Rangkaian Tugas (Opsional)' : 'Part of a Linked Task Sequence (Optional)'}
                     </span>
-                    <span className="text-[11px] text-slate-500 block">
+                    <span className="text-[11px] text-slate-500 block break-words">
                       {language === 'id'
                         ? 'Penjadwalan otomatis akan menjaga urutan dan memindahkan tugas berkaitan sebagai satu kesatuan.'
                         : 'Auto-rescheduling preserves step order and shifts linked tasks together as one unit.'}
@@ -977,9 +979,9 @@ export const AddTaskModal: React.FC = () => {
             )}
 
             {/* Recurring Task Checkbox */}
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-3 transition-all">
-              <label className="flex items-center justify-between cursor-pointer">
-                <div>
+            <div className="w-full max-w-full box-border rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-3 transition-all">
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <div className="min-w-0 flex-1 break-words">
                   <span className="font-semibold text-slate-800 block">
                     {language === 'id' ? 'Tugas Berulang' : 'Recurring Task'}
                   </span>

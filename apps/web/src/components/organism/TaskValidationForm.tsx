@@ -159,20 +159,22 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
   return (
     <form
       onSubmit={handleSubmit}
-      className={`focient-task-validation-form ${className}`}
+      className={`focient-task-validation-form w-full min-w-0 max-w-full overflow-x-hidden box-border ${className}`}
       noValidate
       style={{
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
+        width: '100%',
         maxWidth: '560px',
+        boxSizing: 'border-box',
         backgroundColor: 'var(--color-neutral-surface-card, #FFFFFF)',
         padding: '24px',
         borderRadius: '12px',
         border: '1px solid var(--color-neutral-border-subtle, #CBD5E1)',
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="w-full min-w-0 max-w-full box-border" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>
           {copywriting.dialogs.quickTaskHeading}
         </h3>
@@ -182,8 +184,10 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
       </div>
 
       {/* Field 1: Title */}
+      <div className="w-full min-w-0 max-w-full box-border">
       <InputField
         id="task-title"
+        className="w-full min-w-0 max-w-full box-border"
         label={copywriting.forms.taskTitleLabel}
         placeholder={copywriting.forms.taskTitlePlaceholder}
         value={title}
@@ -197,10 +201,13 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
         clearable
         onClear={() => setTitle('')}
       />
+      </div>
 
       {/* Field 2: Duration (5 to 480 mins) */}
+      <div className="w-full min-w-0 max-w-full box-border">
       <InputField
         id="task-duration"
+        className="w-full min-w-0 max-w-full box-border"
         label={copywriting.forms.durationLabel}
         variant="numeric"
         unit={copywriting.capacity.minutesShort}
@@ -215,11 +222,13 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
         error={durationError}
         helperText={!durationError ? copywriting.forms.realisticDurationHelper : undefined}
       />
+      </div>
 
       {/* Field 3: Category Pillar (UUID) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <div className="w-full min-w-0 max-w-full box-border" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <InputField
           id="task-category"
+          className="w-full min-w-0 max-w-full box-border"
           label={copywriting.forms.projectCategoryLabel}
           variant="select"
           value={categoryId}
@@ -247,9 +256,10 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
       </div>
 
       {/* Field 4: Start Time (ISO 8601 Optional) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      <div className="w-full min-w-0 max-w-full box-border" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         <InputField
           id="task-start-time"
+          className="w-full min-w-0 max-w-full box-border"
           label="Jam Mulai (ISO 8601 / Slot Linimasa)"
           placeholder="2026-10-23T09:00:00.000Z"
           value={startTime}
@@ -269,7 +279,7 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
 
       {/* Field 5: Auto-Calculated End Time (Read-Only) */}
       {startTime && (
-        <div
+        <div className="w-full min-w-0 max-w-full box-border break-words"
           style={{
             padding: '12px 14px',
             backgroundColor: 'var(--color-neutral-surface-muted, #F8FAFC)',
@@ -296,9 +306,9 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
       )}
 
       {/* Field 6: Priority Selector with Top-3 Quota Warning */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div className="w-full min-w-0 max-w-full box-border" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <label className="focient-input-label">Tingkat Prioritas</label>
-        <div style={{ display: 'flex', gap: '12px' }}>
+        <div className="w-full min-w-0 max-w-full box-border" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           <Radio
             value="REGULAR"
             checked={priority === 'REGULAR'}

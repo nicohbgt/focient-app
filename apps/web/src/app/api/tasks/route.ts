@@ -410,6 +410,16 @@ export async function POST(request: Request) {
     if (isDbAvailable()) {
       try {
         await ensureDatabaseSchema();
+        // Completion snapshots for recurring occurrences use a deterministic ID
+        // (series + occurrence date). Return the existing row on retries instead
+        // of creating a second completed record.
+        const existingTask = await withDbTimeout(
+          prisma.task.findFirst({ where: { id: safeId, userId: user.id } }),
+          10000
+        );
+        if (existingTask) {
+          return NextResponse.json(existingTask, { status: 200 });
+        }
         // Enforce Top-3 daily quota (max 3 active TOP_3 tasks per date; skip for already-COMPLETED detached history snapshots)
         if (safePriority === 'TOP_3' && !taskPayload.isBacklog && safeStatus !== 'COMPLETED') {
           if (typeof body.swapWithTaskId === 'string' && body.swapWithTaskId.trim()) {
