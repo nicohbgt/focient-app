@@ -972,8 +972,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       .filter((t) => !t.isBacklog && isTaskOnDate(t.dateDisplay, today, t))
       .map((t) => projectTaskForDate(t, today));
     return calculateDailyCapacityMetrics(todayTasks, categories, {
-      workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
-      workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+      workHourStart: startHour || user?.workHourStart || user?.startWorkTime || '09:00',
+      workHourEnd: endHour || user?.workHourEnd || user?.endWorkTime || '17:00',
       quietHourStart: quietHourStart || user?.quietHourStart || '',
       quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
       quietHourEnabled,
@@ -1055,12 +1055,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
 
   // Dynamically compute weeklyWorkloads and rebalance proposals from real user tasks using the unified capacity formula
   useEffect(() => {
-    const capacity = calculateCapacityMinutes(user?.workHourStart || user?.startWorkTime || startHour, user?.workHourEnd || user?.endWorkTime || endHour);
+    const capacity = calculateCapacityMinutes(startHour || user?.workHourStart || user?.startWorkTime, endHour || user?.workHourEnd || user?.endWorkTime);
     const dayKeyList = getWeekDayKeys(weekStartDay, language);
     const dayKeys = dayKeyList.map((dayKey, index) => ({ dayKey, index }));
     const capacityOptions = {
-      workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
-      workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+      workHourStart: startHour || user?.workHourStart || user?.startWorkTime || '09:00',
+      workHourEnd: endHour || user?.workHourEnd || user?.endWorkTime || '17:00',
       quietHourStart: quietHourStart || user?.quietHourStart || '',
       quietHourEnd: quietHourEnd || user?.quietHourEnd || '',
       quietHourEnabled,
@@ -1460,14 +1460,14 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           }
 
           const quietStart =
-            data.preferences?.quietHoursStart ??
-            data.user.quietHourStart ??
-            cachedUser?.quietHourStart ??
+            data.preferences?.quietHoursStart ||
+            data.user.quietHourStart ||
+            cachedUser?.quietHourStart ||
             '22:00';
           const quietEnd =
-            data.preferences?.quietHoursEnd ??
-            data.user.quietHourEnd ??
-            cachedUser?.quietHourEnd ??
+            data.preferences?.quietHoursEnd ||
+            data.user.quietHourEnd ||
+            cachedUser?.quietHourEnd ||
             '07:00';
 
           setQuietHourStart(quietStart);
@@ -1480,6 +1480,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
               ? Boolean(data.user.quietHourEnabled) && hasValidQuietRange
               : hasValidQuietRange
           );
+          const serverStartWorkTime = data.user.startWorkTime || data.user.workHourStart;
+          const serverEndWorkTime = data.user.endWorkTime || data.user.workHourEnd;
+          if (serverStartWorkTime) setStartHour(serverStartWorkTime);
+          if (serverEndWorkTime) setEndHour(serverEndWorkTime);
 
           if (data.preferences) {
             setNotificationPrefs({
@@ -1530,8 +1534,6 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             if (data.user.roleArchetype) setSelectedOccupancy(data.user.roleArchetype);
             if (data.user.workingRhythm) setSelectedRhythm(data.user.workingRhythm);
             if (data.user.schedulingStyle) setSelectedStyle(data.user.schedulingStyle);
-            if (data.user.startWorkTime) setStartHour(data.user.startWorkTime);
-            if (data.user.endWorkTime) setEndHour(data.user.endWorkTime);
             if (data.user.restTimePerTask !== undefined) setRestMinutesPerTask(data.user.restTimePerTask);
             if (Array.isArray(data.categories) && data.categories.length > 0) {
               setCategories(mapRawCategories(data.categories as RawCategoryPayload[]));
@@ -1705,14 +1707,31 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           const data = await res.json();
           if (data.user) {
             setUser((prev) => {
-              const merged: UserSession = prev
-                ? {
-                    ...data.user,
-                    ...prev,
-                    avatarUrl: prev.avatarUrl || data.user.avatarUrl || '',
-                    provider: prev.provider || data.user.provider || 'credentials',
-                  }
-                : data.user;
+              const startWorkTime =
+                newSettings.startWorkTime || data.user.startWorkTime || data.user.workHourStart || prev?.workHourStart;
+              const endWorkTime =
+                newSettings.endWorkTime || data.user.endWorkTime || data.user.workHourEnd || prev?.workHourEnd;
+              const quietStart = resolvedQuietStart || data.user.quietHourStart || prev?.quietHourStart;
+              const quietEnd = resolvedQuietEnd || data.user.quietHourEnd || prev?.quietHourEnd;
+              const quietEnabled = resolvedQuietEnabled !== undefined
+                ? resolvedQuietEnabled
+                : (data.user.quietHourEnabled ?? prev?.quietHourEnabled);
+              const merged: UserSession = {
+                ...(prev ?? {}),
+                ...data.user,
+                ...(startWorkTime ? { startWorkTime, workHourStart: startWorkTime } : {}),
+                ...(endWorkTime ? { endWorkTime, workHourEnd: endWorkTime } : {}),
+                ...(quietStart ? { quietHourStart: quietStart } : {}),
+                ...(quietEnd ? { quietHourEnd: quietEnd } : {}),
+                ...(quietEnabled !== undefined ? { quietHourEnabled: quietEnabled } : {}),
+                avatarUrl: prev?.avatarUrl || data.user.avatarUrl || '',
+                provider: prev?.provider || data.user.provider || 'credentials',
+              };
+              if (startWorkTime) setStartHour(startWorkTime);
+              if (endWorkTime) setEndHour(endWorkTime);
+              if (quietStart) setQuietHourStart(quietStart);
+              if (quietEnd) setQuietHourEnd(quietEnd);
+              if (quietEnabled !== undefined) setQuietHourEnabled(quietEnabled);
               authClient.updateStoredUser(merged);
               return merged;
             });
@@ -1764,7 +1783,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [language, showToast]
+    [language, showToast, user, quietHourStart, quietHourEnd, quietHourEnabled]
   );
 
   // Real-time synchronization & SSE listener (skip SSE for unauthenticated or Demo/Guest sandboxes)
@@ -5347,7 +5366,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         {
           durationMinutes: durationMinutes || 30,
           focusType: focusType || 'Medium',
-          restMinutes: restMinutes ?? (restMinutesPerTask || user?.restTimePerTask || 10),
+          restMinutes: restMinutes ?? (restMinutesPerTask ?? user?.restTimePerTask ?? 10),
           scheduleWindow,
           excludeTaskId,
           earliestDateISO,
@@ -5367,12 +5386,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         {
           rhythm: user?.workingRhythm || selectedRhythm || 'Steady Pacer',
           schedulingStyle: user?.schedulingStyle || selectedStyle || 'Structured',
-          workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
-          workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+          workHourStart: startHour || user?.workHourStart || user?.startWorkTime || '09:00',
+          workHourEnd: endHour || user?.workHourEnd || user?.endWorkTime || '17:00',
           quietHourStart: resolvedQStart,
           quietHourEnd: resolvedQEnd,
           quietHourEnabled: effectiveQuietEnabled,
-          defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
+          defaultRestMinutes: restMinutesPerTask ?? user?.restTimePerTask ?? 10,
           language,
           isToday: isTargetToday,
           currentTimeMinutes,
@@ -5663,7 +5682,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           {
             durationMinutes: target.durationMinutes || 30,
             focusType: target.focusType || 'Medium',
-            restMinutes: target.restMinutes ?? (restMinutesPerTask || user?.restTimePerTask || 10),
+            restMinutes: target.restMinutes ?? (restMinutesPerTask ?? user?.restTimePerTask ?? 10),
             scheduleWindow: catWindow,
             excludeTaskId: target.id,
             earliestDateISO: resolvedBaseISO,
@@ -5681,12 +5700,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           {
             rhythm: user?.workingRhythm || selectedRhythm || 'Steady Pacer',
             schedulingStyle: user?.schedulingStyle || selectedStyle || 'Structured',
-            workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
-            workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+            workHourStart: startHour || user?.workHourStart || user?.startWorkTime || '09:00',
+            workHourEnd: endHour || user?.workHourEnd || user?.endWorkTime || '17:00',
             quietHourStart: resolvedQStart,
             quietHourEnd: resolvedQEnd,
             quietHourEnabled: effectiveQuiet,
-            defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
+            defaultRestMinutes: restMinutesPerTask ?? user?.restTimePerTask ?? 10,
             language,
             isToday: resolvedBaseISO === todayISO,
             currentTimeMinutes: new Date().getHours() * 60 + new Date().getMinutes(),
@@ -5890,7 +5909,7 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         {
           durationMinutes: durationMinutes || 30,
           focusType: focusType || 'Medium',
-          restMinutes: restMinutes ?? (restMinutesPerTask || user?.restTimePerTask || 10),
+          restMinutes: restMinutes ?? (restMinutesPerTask ?? user?.restTimePerTask ?? 10),
           scheduleWindow,
           excludeTaskId,
         },
@@ -5898,12 +5917,12 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
         {
           rhythm: user?.workingRhythm || selectedRhythm || 'Steady Pacer',
           schedulingStyle: user?.schedulingStyle || selectedStyle || 'Structured',
-          workHourStart: user?.workHourStart || user?.startWorkTime || startHour || '09:00',
-          workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour || '17:00',
+            workHourStart: startHour || user?.workHourStart || user?.startWorkTime || '09:00',
+            workHourEnd: endHour || user?.workHourEnd || user?.endWorkTime || '17:00',
           quietHourStart: resolvedQStart,
           quietHourEnd: resolvedQEnd,
           quietHourEnabled: effectiveQuietEnabled,
-          defaultRestMinutes: restMinutesPerTask || user?.restTimePerTask || 10,
+          defaultRestMinutes: restMinutesPerTask ?? user?.restTimePerTask ?? 10,
           language,
           isToday: targetISO === todayISO,
           currentTimeMinutes: targetISO === todayISO ? now.getHours() * 60 + now.getMinutes() : null,
@@ -6621,8 +6640,8 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       const completedCount = todayScheduled.filter((t) => t.status === 'completed').length;
 
       const unifiedMetrics = calculateDailyCapacityMetrics(todayScheduled, categories, {
-        workHourStart: user?.workHourStart || user?.startWorkTime || startHour,
-        workHourEnd: user?.workHourEnd || user?.endWorkTime || endHour,
+        workHourStart: startHour || user?.workHourStart || user?.startWorkTime,
+        workHourEnd: endHour || user?.workHourEnd || user?.endWorkTime,
         quietHourStart: resolvedQStart,
         quietHourEnd: resolvedQEnd,
         quietHourEnabled,
