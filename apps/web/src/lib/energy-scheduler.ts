@@ -1612,6 +1612,135 @@ export interface OptimalSlotRecommendation {
   found: boolean;
 }
 
+export interface BestTimeResolverParams {
+  targetDate: string;
+  durationMinutes: number;
+  bufferMinutes?: number;
+  allowOutsideActiveHours?: boolean;
+  workHourStart?: string | null;
+  workHourEnd?: string | null;
+  quietHoursStart?: string | null;
+  quietHoursEnd?: string | null;
+  quietHourEnabled?: boolean;
+  currentTimeMinutes?: number | null;
+  isToday?: boolean;
+  earliestStartMinutes?: number | null;
+  existingTasks?: ReadonlyArray<{
+    startTime: string;
+    durationMinutes: number;
+    bufferMinutes?: number;
+  }>;
+}
+
+/** Pure first-fit slot resolver with separate Quiet Hours and standard-day paths. */
+export class BestTimeResolver {
+  resolveBestStartTime(params: BestTimeResolverParams): string | null {
+    const quietStart = this.#parseValidTime(params.quietHoursStart);
+    const quietEnd = this.#parseValidTime(params.quietHoursEnd);
+    const quietHoursValid =
+      params.quietHourEnabled === true &&
+      quietStart !== null &&
+      quietEnd !== null &&
+      quietStart !== quietEnd &&
+      !(quietStart === 0 && quietEnd === 0);
+
+    return quietHoursValid
+      ? this.#resolveWithQuietHours(params, quietStart!, quietEnd!)
+      : this.#resolveWithoutQuietHours(params);
+  }
+
+  #resolveWithoutQuietHours(params: BestTimeResolverParams): string | null {
+    const workStart = this.#parseValidTime(params.workHourStart) ?? 9 * 60;
+    const rawWorkEnd = this.#parseValidTime(params.workHourEnd) ?? 17 * 60;
+    const workEnd = rawWorkEnd > workStart ? rawWorkEnd : Math.min(23 * 60 + 45, workStart + 480);
+    const windows: Array<[number, number]> = params.allowOutsideActiveHours
+      ? [[7 * 60, 21 * 60]]
+      : [[workStart, workEnd]];
+    return this.#findFirstFit(params, windows);
+  }
+
+  #resolveWithQuietHours(
+    params: BestTimeResolverParams,
+    quietStart: number,
+    quietEnd: number
+  ): string | null {
+    const awakeWindows: Array<[number, number]> =
+      quietStart > quietEnd
+        ? [[quietEnd, quietStart]]
+        : [[0, quietStart], [quietEnd, 24 * 60]];
+
+    if (params.allowOutsideActiveHours) {
+      return this.#findFirstFit(params, awakeWindows);
+    }
+
+    const workStart = this.#parseValidTime(params.workHourStart) ?? 9 * 60;
+    const rawWorkEnd = this.#parseValidTime(params.workHourEnd) ?? 17 * 60;
+    const workEnd = rawWorkEnd > workStart ? rawWorkEnd : Math.min(23 * 60 + 45, workStart + 480);
+    const activeWindows = awakeWindows
+      .map(([awakeStart, awakeEnd]) => [Math.max(workStart, awakeStart), Math.min(workEnd, awakeEnd)] as [number, number])
+      .filter(([start, end]) => end > start);
+    return this.#findFirstFit(params, activeWindows, params.quietHoursStart, params.quietHoursEnd);
+  }
+
+  #findFirstFit(
+    params: BestTimeResolverParams,
+    windows: ReadonlyArray<[number, number]>,
+    quietStart?: string | null,
+    quietEnd?: string | null
+  ): string | null {
+    const duration = Math.max(1, Math.round(params.durationMinutes));
+    const buffer = Math.max(0, Math.round(params.bufferMinutes ?? 0));
+    const todayISO = (() => {
+      const today = new Date();
+      return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    })();
+    const isToday = params.isToday ?? params.targetDate === todayISO;
+    const nowGuard = isToday && typeof params.currentTimeMinutes === 'number'
+      ? Math.ceil((params.currentTimeMinutes + buffer) / 5) * 5
+      : 0;
+    const earliest = Math.max(0, nowGuard, params.earliestStartMinutes ?? 0);
+    const occupied = (params.existingTasks ?? [])
+      .map((task) => {
+        const start = this.#parseValidTime(task.startTime);
+        if (start === null) return null;
+        return {
+          start,
+          end: start + Math.max(1, task.durationMinutes) + Math.max(0, task.bufferMinutes ?? 0),
+        };
+      })
+      .filter((block): block is { start: number; end: number } => block !== null)
+      .sort((a, b) => a.start - b.start);
+
+    for (const [windowStart, windowEnd] of windows) {
+      const startAt = Math.ceil(Math.max(windowStart, earliest) / 5) * 5;
+      for (let candidate = startAt; candidate + duration + buffer <= windowEnd; candidate += 5) {
+        const candidateEnd = candidate + duration + buffer;
+        const overlapsQuiet = quietStart && quietEnd
+          ? isTimeOverlappingQuietHours(
+              formatMinutesToTime24(candidate),
+              duration + buffer,
+              quietStart,
+              quietEnd,
+              true
+            )
+          : false;
+        const overlapsTask = occupied.some(
+          (block) => candidate < block.end && candidateEnd > block.start
+        );
+        if (!overlapsQuiet && !overlapsTask) return formatMinutesToTime24(candidate);
+      }
+    }
+    return null;
+  }
+
+  #parseValidTime(value?: string | null): number | null {
+    if (!value || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.trim())) return null;
+    return parseTime24ToMinutes(value.trim());
+  }
+}
+
+const bestTimeResolver = new BestTimeResolver();
+
 /**
  * Checks whether a single candidate slot on a day is strictly free of:
  * 1) Quiet Hours overlap (for both task duration and rest buffer end)
@@ -1813,14 +1942,38 @@ export function findOptimalScheduleSlot(
     }
 
     const dayTasks = getTasksForDate(checkDate);
-    const slot = findSlotInZoneOnSingleDay(candidate, dayTasks, options, minStart);
+    const defaultBuffer = options.defaultRestMinutes ?? 10;
+    const slot = bestTimeResolver.resolveBestStartTime({
+      targetDate: checkISO,
+      durationMinutes: Math.max(5, candidate.durationMinutes || 30),
+      bufferMinutes: candidate.restMinutes ?? defaultBuffer,
+      allowOutsideActiveHours: candidate.scheduleWindow === 'outside_active_hours',
+      workHourStart: options.workHourStart,
+      workHourEnd: options.workHourEnd,
+      quietHoursStart: options.quietHourStart,
+      quietHoursEnd: options.quietHourEnd,
+      quietHourEnabled: options.quietHourEnabled,
+      currentTimeMinutes: currentTimeMin,
+      isToday: isCheckToday,
+      earliestStartMinutes:
+        candidate.earliestDateISO && checkISO === candidate.earliestDateISO
+          ? candidate.earliestStartAfterMinutes
+          : undefined,
+      existingTasks: dayTasks
+        .filter((task) => !task.isBacklog && task.status !== 'completed' && (!candidate.excludeTaskId || task.id !== candidate.excludeTaskId))
+        .map((task) => ({
+          startTime: task.startHourDisplay,
+          durationMinutes: Math.max(5, task.durationMinutes || 25),
+          bufferMinutes: task.needRestAfter === false ? 0 : (task.restMinutes ?? defaultBuffer),
+        })),
+    });
     if (slot !== null) {
       const shiftedDaysFromPreferred = Math.max(
         0,
         Math.round((checkDate.getTime() - safePreferredDate.getTime()) / 86400000)
       );
       return {
-        startTime: formatMinutesToTime24(slot),
+        startTime: slot,
         dateISO: checkISO,
         shiftedDays: shiftedDaysFromPreferred,
         found: true,
