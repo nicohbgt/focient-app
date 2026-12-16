@@ -411,7 +411,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
             <Toggle
               checked={newCatIsDeepFocus}
               onChange={setNewCatIsDeepFocus}
-              aria-label={language === 'id' ? 'Kategori Fokus Mendalam' : 'Deep Focus Category'}
+              aria-label={language === 'id' ? 'Kategori Prioritas' : 'Priority Category'}
               className="shrink-0"
             />
           </div>
@@ -598,7 +598,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   {/* Deep Focus Indicator Badge */}
                   {catIsDeepFocus && (
                     <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
-                      {language === 'id' ? 'Fokus Mendalam' : 'Deep Focus'}
+                      {language === 'id' ? 'Prioritas Utama' : 'Main Priority'}
                     </span>
                   )}
 
