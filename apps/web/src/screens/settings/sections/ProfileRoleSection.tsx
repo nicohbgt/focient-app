@@ -201,27 +201,6 @@ export const ProfileRoleSection: React.FC<ProfileRoleSectionProps> = ({
             );
           })}
         </div>
-
-        {/* Optional Non-Destructive Preset Sync Action */}
-        {activePresets.length > 0 && (
-          <div className="p-3.5 rounded-xl bg-teal-50/60 border border-teal-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-[11px] text-slate-700 leading-relaxed">
-              <span className="font-bold text-[#0D9488]">
-                {language === 'id' ? 'Preset Kategori Peran: ' : 'Role Category Presets: '}
-              </span>
-              {language === 'id'
-                ? 'Tambahkan kategori bawaan dari peran ini tanpa menghapus kategori kustom Anda yang sudah ada.'
-                : 'Add missing default categories for this role without removing your existing custom categories.'}
-            </div>
-            <button
-              type="button"
-              onClick={() => onApplyRoleCategoryPresets(roleArchetype)}
-              className="px-3.5 py-2 rounded-xl bg-white hover:bg-teal-50 text-[#0D9488] border border-teal-300 text-xs font-bold transition-all shrink-0 cursor-pointer"
-            >
-              {language === 'id' ? 'Muat Preset Peran' : 'Apply Role Presets'}
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

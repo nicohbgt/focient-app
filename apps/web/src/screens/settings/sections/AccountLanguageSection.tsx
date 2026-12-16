@@ -383,7 +383,7 @@ export const AccountLanguageSection: React.FC<AccountLanguageSectionProps> = ({
         <div className="p-4 rounded-xl bg-rose-50/50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="text-xs font-bold text-[#E11D48]">
-              {language === 'id' ? 'Zona Berbahaya: Hapus Akun Permanen' : 'Danger Zone: Delete Account'}
+              {language === 'id' ? 'Hapus Akun' : 'Delete Account'}
             </div>
             <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
               {language === 'id'

@@ -403,8 +403,8 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
                 {language === 'id'
-                  ? 'Prioritaskan untuk algoritma Top 3 Priorities.'
-                  : 'Boost weight in the Top 3 Priorities algorithm.'}
+                  ? 'Sistem akan mengutamakan kategori tugas ini.'
+                  : 'The system will prioritize tasks in this category.'}
               </p>
             </div>
 

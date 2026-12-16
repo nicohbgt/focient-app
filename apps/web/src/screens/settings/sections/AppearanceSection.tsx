@@ -3,6 +3,8 @@
 import React from 'react';
 import { InfoTooltip } from '../../../components/primitive/InfoTooltip';
 import type { Language } from '../../../state/focient-store';
+import { COMMON_IANA_TIMEZONES, formatTimezoneOptionLabel, formatUtcOffsetLabel, normalizeTimezone } from '@focient/contracts';
+import type { WeekStartDay } from '../../../lib/date-utils.js';
 
 export type ThemeModeOption = 'light' | 'dark' | 'system';
 
@@ -12,6 +14,13 @@ export interface AppearanceSectionProps {
   selectedThemePreset: string;
   onSelectThemeMode: (mode: ThemeModeOption) => void;
   onSelectThemePreset: (preset: string) => void;
+  selectedLanguage: Language;
+  onSelectLanguage: (language: Language) => void;
+  selectedTimezone: string;
+  onSelectTimezone: (timezone: string) => void;
+  onAutoDetectTimezone: () => void;
+  selectedWeekStart: WeekStartDay;
+  onSelectWeekStart: (day: WeekStartDay) => void;
 }
 
 const COLOR_MODE_OPTIONS = [
@@ -59,29 +68,74 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
   selectedThemePreset,
   onSelectThemeMode,
   onSelectThemePreset,
+  selectedLanguage,
+  onSelectLanguage,
+  selectedTimezone,
+  onSelectTimezone,
+  onAutoDetectTimezone,
+  selectedWeekStart,
+  onSelectWeekStart,
 }) => {
+  const timezone = normalizeTimezone(selectedTimezone, 'Asia/Jakarta');
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
       <div className="border-b border-slate-100 pb-3">
         <div className="flex items-center gap-1.5">
           <h2 className="text-base font-bold text-slate-900">
-            {language === 'id' ? 'Preferensi Tampilan' : 'Display Preferences'}
+            {language === 'id' ? 'Preferensi Pengguna' : 'User Preferences'}
           </h2>
           <InfoTooltip
             align="left"
             label={language === 'id' ? 'Tentang preferensi tampilan' : 'About display preferences'}
             text={
               language === 'id'
-                ? 'Atur mode warna dan tema antarmuka agar nyaman di mata sepanjang hari tanpa efek neon atau kontras berlebihan.'
-                : 'Configure your color mode and interface theme for calm readability without harsh glare or neon effects.'
+                ? 'Atur bahasa, zona waktu, mode warna, dan tema antarmuka sesuai preferensi Anda.'
+                : 'Set your language, timezone, color mode, and interface theme to your preference.'
             }
           />
         </div>
         <p className="text-xs text-slate-500 mt-0.5">
           {language === 'id'
-            ? 'Sesuaikan mode terang, mode gelap, dan dasar tema tampilan ruang kerja Anda.'
-            : 'Customize light mode, dark mode, and your workspace visual theme.'}
+            ? 'Sesuaikan bahasa antarmuka, zona waktu kalender, mode warna, dan tema ruang kerja.'
+            : 'Customize interface language, calendar timezone, color mode, and workspace theme.'}
         </p>
+      </div>
+
+      <div className="space-y-4 border-b border-slate-100 pb-5">
+        <div>
+          <label className="mb-2 block text-xs font-semibold text-slate-800">{language === 'id' ? 'Bahasa Antarmuka' : 'Interface Language'}</label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {(['id', 'en'] as const).map((option) => <button key={option} type="button" aria-pressed={selectedLanguage === option} onClick={() => onSelectLanguage(option)} className={`rounded-xl border p-3.5 text-left text-xs font-bold ${selectedLanguage === option ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700'}`}>{option === 'id' ? 'Bahasa Indonesia (ID)' : 'English (EN)'}</button>)}
+          </div>
+        </div>
+        <div>
+          <label htmlFor="settings-calendar-timezone" className="mb-2 block text-xs font-semibold text-slate-800">{language === 'id' ? 'Zona Waktu Kalender' : 'Calendar Timezone'}</label>
+          <p className="mb-2 text-[11px] text-slate-500">{language === 'id' ? 'Menentukan batas pergantian hari lokal dan waktu ekspor kalender.' : 'Controls local day boundaries and calendar export times.'}</p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <select id="settings-calendar-timezone" value={timezone} onChange={(event) => onSelectTimezone(event.target.value)} className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900">
+              {!COMMON_IANA_TIMEZONES.some(({ id }) => id === timezone) && <option value={timezone}>{timezone}</option>}
+              {COMMON_IANA_TIMEZONES.map(({ id }) => <option key={id} value={id}>{formatTimezoneOptionLabel(id, language)}</option>)}
+            </select>
+            <span className="self-center text-xs font-semibold text-teal-700">{formatUtcOffsetLabel(timezone)}</span>
+            <button type="button" onClick={onAutoDetectTimezone} className="h-11 shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-xs font-semibold text-slate-700">{language === 'id' ? 'Deteksi Otomatis' : 'Auto-Detect'}</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3 border-b border-slate-100 pb-5">
+        <div>
+          <label className="block text-xs font-semibold text-slate-800">{language === 'id' ? 'Hari Awal Pekan' : 'Week Start Day'}</label>
+          <p className="mt-0.5 text-[11px] text-slate-500">{language === 'id' ? 'Tentukan hari pertama untuk kalender dan pemantauan kapasitas.' : 'Choose the first day used by your calendar and capacity overview.'}</p>
+        </div>
+        <div role="radiogroup" aria-label={language === 'id' ? 'Hari Awal Pekan' : 'Week Start Day'} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {(['monday', 'sunday'] as const).map((day) => {
+            const selected = selectedWeekStart === day;
+            return <button key={day} type="button" role="radio" aria-checked={selected} onClick={() => onSelectWeekStart(day)} className={`flex items-start justify-between gap-3 rounded-xl border p-4 text-left transition-all ${selected ? 'border-[#2563EB] bg-blue-50/80 ring-2 ring-blue-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+              <div><div className="mb-0.5 text-xs font-bold text-slate-900">{day === 'monday' ? (language === 'id' ? 'Senin (Sen - Min)' : 'Monday (Mon - Sun)') : (language === 'id' ? 'Minggu (Min - Sab)' : 'Sunday (Sun - Sat)')}</div><p className="text-[11px] text-slate-500">{day === 'monday' ? (language === 'id' ? 'Pekan kerja standar' : 'Standard work week') : (language === 'id' ? 'Pekan kalender tradisional' : 'Traditional calendar cycle')}</p></div>
+              <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? 'border-[#2563EB] bg-[#2563EB]' : 'border-slate-300 bg-white'}`} aria-hidden="true">{selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}</span>
+            </button>;
+          })}
+        </div>
       </div>
 
       {/* Color Mode Selection */}

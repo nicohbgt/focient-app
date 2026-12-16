@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { calculateCapacityMinutes, type WeekStartDay } from '../../../lib/date-utils.js';
+import { calculateCapacityMinutes } from '../../../lib/date-utils.js';
 import { TimePicker24 } from '../../../components/primitive/TimePicker24.js';
 import { InfoTooltip } from '../../../components/primitive/InfoTooltip.js';
 import type { AdaptiveRescheduleMode, Language } from '../../../state/focient-store.js';
@@ -55,8 +55,6 @@ export interface RhythmCapacitySectionProps {
   setSchedulingStyle: (style: string) => void;
   adaptiveRescheduleMode: AdaptiveRescheduleMode;
   onSelectAdaptiveRescheduleMode: (mode: AdaptiveRescheduleMode) => void;
-  selectedWeekStart: WeekStartDay;
-  onSelectWeekStart: (day: WeekStartDay) => void;
   rhythmOptions: RhythmOption[];
   schedulingStyleOptions: SchedulingStyleOption[];
 }
@@ -104,8 +102,6 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
   setSchedulingStyle,
   adaptiveRescheduleMode,
   onSelectAdaptiveRescheduleMode,
-  selectedWeekStart,
-  onSelectWeekStart,
   rhythmOptions,
   schedulingStyleOptions,
 }) => {
@@ -480,11 +476,11 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
           <div>
             <div className="flex items-center gap-1.5">
               <label className="block text-xs font-semibold text-slate-800">
-                {language === 'id' ? 'Perilaku Penjadwalan Ulang Adaptif' : 'Adaptive Rescheduling Behavior'}
+                {language === 'id' ? 'Perilaku Penjadwalan Ulang' : 'Adaptive Rescheduling Behavior'}
               </label>
               <InfoTooltip
                 align="left"
-                label={language === 'id' ? 'Tentang penjadwalan ulang adaptif' : 'About adaptive rescheduling'}
+                label={language === 'id' ? 'Tentang penjadwalan ulang' : 'About adaptive rescheduling'}
                 text={
                   language === 'id'
                     ? 'Mengatur cara sistem merespons saat jadwal bergeser atau terjadi tumpang tindih waktu antar tugas.'
@@ -501,7 +497,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
 
           <div
             role="radiogroup"
-            aria-label={language === 'id' ? 'Perilaku Penjadwalan Ulang Adaptif' : 'Adaptive Rescheduling Behavior'}
+            aria-label={language === 'id' ? 'Perilaku Penjadwalan Ulang' : 'Adaptive Rescheduling Behavior'}
             className="grid grid-cols-1 sm:grid-cols-2 gap-3"
           >
             {ADAPTIVE_RESCHEDULE_OPTIONS.map((opt) => {
@@ -541,83 +537,6 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
           </div>
         </div>
 
-        {/* Week Start Day (Radio Cards) */}
-        <div className="space-y-2.5 pt-4 border-t border-slate-100">
-          <div>
-            <label className="block text-xs font-semibold text-slate-800">
-              {language === 'id' ? 'Hari Awal Pekan' : 'Week Start Day'}
-            </label>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {language === 'id'
-                ? 'Tentukan hari pertama dalam siklus 7 hari untuk pemantauan kapasitas dan kalender.'
-                : 'Choose whether your 7-day schedule cycle begins on Monday or Sunday.'}
-            </p>
-          </div>
-
-          <div
-            role="radiogroup"
-            aria-label={language === 'id' ? 'Hari Awal Pekan' : 'Week Start Day'}
-            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={selectedWeekStart === 'monday'}
-              onClick={() => onSelectWeekStart('monday')}
-              className={`p-4 rounded-xl border text-left transition-all flex items-start justify-between gap-3 ${
-                selectedWeekStart === 'monday'
-                  ? 'bg-blue-50/80 border-[#2563EB] ring-2 ring-blue-500/20 shadow-xs'
-                  : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              <div>
-                <div className="text-xs font-bold text-slate-900 mb-0.5">
-                  {language === 'id' ? 'Senin (Sen - Min)' : 'Monday (Mon - Sun)'}
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  {language === 'id' ? 'Pekan kerja standar' : 'Standard work week'}
-                </p>
-              </div>
-              <span
-                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
-                  selectedWeekStart === 'monday' ? 'border-[#2563EB] bg-[#2563EB]' : 'border-slate-300 bg-white'
-                }`}
-                aria-hidden="true"
-              >
-                {selectedWeekStart === 'monday' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="radio"
-              aria-checked={selectedWeekStart === 'sunday'}
-              onClick={() => onSelectWeekStart('sunday')}
-              className={`p-4 rounded-xl border text-left transition-all flex items-start justify-between gap-3 ${
-                selectedWeekStart === 'sunday'
-                  ? 'bg-blue-50/80 border-[#2563EB] ring-2 ring-blue-500/20 shadow-xs'
-                  : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
-              }`}
-            >
-              <div>
-                <div className="text-xs font-bold text-slate-900 mb-0.5">
-                  {language === 'id' ? 'Minggu (Min - Sab)' : 'Sunday (Sun - Sat)'}
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  {language === 'id' ? 'Pekan kalender tradisional' : 'Traditional calendar cycle'}
-                </p>
-              </div>
-              <span
-                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
-                  selectedWeekStart === 'sunday' ? 'border-[#2563EB] bg-[#2563EB]' : 'border-slate-300 bg-white'
-                }`}
-                aria-hidden="true"
-              >
-                {selectedWeekStart === 'sunday' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-              </span>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

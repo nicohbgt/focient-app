@@ -22,7 +22,8 @@ import { RhythmCapacitySection, MAX_ANTI_BURNOUT_MINUTES } from './sections/Rhyt
 import { CategoriesSection } from './sections/CategoriesSection.js';
 import { NotificationsSection } from './sections/NotificationsSection.js';
 import { AppearanceSection } from './sections/AppearanceSection.js';
-import { AccountLanguageSection } from './sections/AccountLanguageSection.js';
+import { AccountSection } from './sections/AccountSection.js';
+import { DataPrivacySection } from './sections/DataPrivacySection.js';
 import { ContextPreservationDialog } from '../../components/organism/ContextPreservationDialog.js';
 
 export const SettingsScreen: React.FC = () => {
@@ -34,7 +35,6 @@ export const SettingsScreen: React.FC = () => {
     categories,
     setCategories,
     logout,
-    deleteAccount,
     showToast,
     updateSettings,
     notificationPrefs,
@@ -57,7 +57,7 @@ export const SettingsScreen: React.FC = () => {
   } = useFocient();
 
   // Active sub-navigation section inside settings
-  type SettingsSectionId = 'profile' | 'rhythm' | 'categories' | 'notifications' | 'appearance' | 'security';
+  type SettingsSectionId = 'profile' | 'rhythm' | 'categories' | 'notifications' | 'appearance' | 'data' | 'account';
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('profile');
   const [pendingSection, setPendingSection] = useState<SettingsSectionId | null>(null);
 
@@ -1184,19 +1184,23 @@ export const SettingsScreen: React.FC = () => {
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            {language === 'id' ? 'Preferensi Tampilan' : 'Display Preferences'}
+            {language === 'id' ? 'Preferensi Pengguna' : 'User Preferences'}
           </button>
 
           <button
             type="button"
-            onClick={() => handleSectionSelect('security')}
+            onClick={() => handleSectionSelect('data')}
             className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left cursor-pointer ${
-              activeSection === 'security'
+              activeSection === 'data'
                 ? 'bg-blue-50 text-[#2563EB] border border-blue-200 shadow-2xs'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'
             }`}
           >
-            {language === 'id' ? 'Akun & Bahasa' : 'Account & Language'}
+            {language === 'id' ? 'Data & Privasi' : 'Data & Privacy'}
+          </button>
+
+          <button type="button" onClick={() => handleSectionSelect('account')} className={`px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 md:w-full text-left cursor-pointer ${activeSection === 'account' ? 'bg-blue-50 text-[#2563EB] border border-blue-200 shadow-2xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent'}`}>
+            {language === 'id' ? 'Akun' : 'Account'}
           </button>
         </nav>
 
@@ -1241,8 +1245,6 @@ export const SettingsScreen: React.FC = () => {
               setSchedulingStyle={setSchedulingStyle}
               adaptiveRescheduleMode={selectedAdaptiveMode}
               onSelectAdaptiveRescheduleMode={handleSelectAdaptiveMode}
-              selectedWeekStart={selectedWeekStart}
-              onSelectWeekStart={handleSelectWeekStart}
               rhythmOptions={rhythmOptions}
               schedulingStyleOptions={schedulingStyleOptions}
             />
@@ -1313,14 +1315,8 @@ export const SettingsScreen: React.FC = () => {
                 setSelectedThemePreset(preset);
                 settingsStateRef.current.selectedThemePreset = preset;
               }}
-            />
-          )}
-
-          {/* ---------------- SECTION 6: ACCOUNT & LANGUAGE ---------------- */}
-          {activeSection === 'security' && (
-            <AccountLanguageSection
-              language={selectedLanguage}
-              setLanguage={(lang) => {
+              selectedLanguage={selectedLanguage}
+              onSelectLanguage={(lang) => {
                 setSelectedLanguage(lang);
                 settingsStateRef.current.selectedLanguage = lang;
                 setLanguage(lang);
@@ -1330,13 +1326,30 @@ export const SettingsScreen: React.FC = () => {
                 setSelectedTimezone(tz);
                 settingsStateRef.current.selectedTimezone = tz;
               }}
+              onAutoDetectTimezone={() => {
+                const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                if (detected) {
+                  setSelectedTimezone(detected);
+                  settingsStateRef.current.selectedTimezone = detected;
+                  showToast(language === 'id' ? `Zona waktu terdeteksi: ${detected}. Klik Simpan Perubahan untuk menyimpan.` : `Detected timezone: ${detected}. Click Save Changes to persist.`, 'info');
+                }
+              }}
+              selectedWeekStart={selectedWeekStart}
+              onSelectWeekStart={handleSelectWeekStart}
+            />
+          )}
+
+          {activeSection === 'data' && (
+            <DataPrivacySection language={language} tasks={tasks} user={user} timezone={selectedTimezone} onNotifyToast={showToast} />
+          )}
+
+          {activeSection === 'account' && (
+            <AccountSection
+              language={language}
               user={user}
-              tasks={tasks}
               isSyncingGoogle={isSyncingGoogle}
               onConnectGoogle={handleSyncGoogle}
               onLogout={logout}
-              onDeleteAccount={deleteAccount}
-              onNotifyToast={showToast}
             />
           )}
         </div>
