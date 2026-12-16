@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { SETTINGS_DESCRIPTION_CLASS, SETTINGS_HEADER_CLASS, SETTINGS_SECTION_CLASS, SETTINGS_TITLE_CLASS } from './settings-design-tokens.js';
 import { Toggle } from '../../../components/primitive/Toggle';
 import { BellIcon, CheckCircleIcon } from '../../../components/icons';
 import type { Language } from '../../../state/focient-store';
@@ -93,12 +94,12 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
-      <div className="border-b border-slate-100 pb-4">
-        <h2 className="text-base font-bold text-slate-900">
+    <div className={SETTINGS_SECTION_CLASS}>
+      <div className={SETTINGS_HEADER_CLASS}>
+        <h2 className={SETTINGS_TITLE_CLASS}>
           {language === 'id' ? 'Preferensi Notifikasi' : 'Notification Preferences'}
         </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className={SETTINGS_DESCRIPTION_CLASS}>
           {language === 'id'
             ? 'Hanya pengingat penting yang relevan dengan jadwal fokus Anda, bebas spam.'
             : 'Only essential reminders tied to your focus schedule, completely spam-free.'}
@@ -134,7 +135,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
                   {language === 'id' ? 'Push Notifikasi Perangkat' : 'Device Push Delivery'}
                 </span>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  className={`text-xs font-bold px-2 py-0.5 rounded-full border ${
                     effectivePermission === 'granted'
                       ? 'bg-teal-100/80 text-teal-800 border-teal-200'
                       : effectivePermission === 'denied'
@@ -155,7 +156,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
                     : 'Not Enabled'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
                 {effectivePermission === 'granted'
                   ? language === 'id'
                     ? 'Perangkat Anda siap menampilkan banner pengingat saat tugas dimulai, termasuk ketika aplikasi ditutup.'
@@ -195,7 +196,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
             >
               <div className="min-w-0">
                 <div className="text-xs font-bold text-slate-900">{title}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{desc}</div>
+                <div className="text-xs text-slate-500 mt-0.5 leading-relaxed">{desc}</div>
               </div>
 
               <div onClick={(e) => e.stopPropagation()} className="shrink-0">

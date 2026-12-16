@@ -1047,18 +1047,30 @@ export const SettingsScreen: React.FC = () => {
   ];
 
   const categoryColorPresets = [
-    { hex: '#2563EB', nameEn: 'Deep Cobalt', nameId: 'Biru Kobalt' },
-    { hex: '#0284C7', nameEn: 'Sky Blue', nameId: 'Biru Langit' },
-    { hex: '#0D9488', nameEn: 'Adaptive Teal', nameId: 'Hijau Toska' },
-    { hex: '#059669', nameEn: 'Emerald', nameId: 'Hijau Zamrud' },
-    { hex: '#7C3AED', nameEn: 'Royal Purple', nameId: 'Ungu' },
-    { hex: '#4F46E5', nameEn: 'Indigo', nameId: 'Nila' },
-    { hex: '#DB2777', nameEn: 'Pink', nameId: 'Merah Muda' },
-    { hex: '#E11D48', nameEn: 'Rose', nameId: 'Mawar' },
-    { hex: '#D97706', nameEn: 'Warm Amber', nameId: 'Kuning Hangat' },
-    { hex: '#B45309', nameEn: 'Warm Terracotta', nameId: 'Cokelat Hangat' },
-    { hex: '#475569', nameEn: 'Slate Grey', nameId: 'Abu-abu Slate' },
-  ];
+    { nameEn: 'Red', nameId: 'Merah', shades: ['#991B1B', '#DC2626', '#FECACA'] },
+    { nameEn: 'Orange', nameId: 'Jingga', shades: ['#9A3412', '#EA580C', '#FED7AA'] },
+    { nameEn: 'Amber', nameId: 'Ambar', shades: ['#92400E', '#D97706', '#FDE68A'] },
+    { nameEn: 'Yellow', nameId: 'Kuning', shades: ['#854D0E', '#CA8A04', '#FEF08A'] },
+    { nameEn: 'Lime', nameId: 'Limau', shades: ['#3F6212', '#65A30D', '#D9F99D'] },
+    { nameEn: 'Green', nameId: 'Hijau', shades: ['#166534', '#16A34A', '#BBF7D0'] },
+    { nameEn: 'Emerald', nameId: 'Zamrud', shades: ['#065F46', '#059669', '#A7F3D0'] },
+    { nameEn: 'Teal', nameId: 'Toska', shades: ['#115E59', '#0D9488', '#99F6E4'] },
+    { nameEn: 'Cyan', nameId: 'Sian', shades: ['#155E75', '#0891B2', '#A5F3FC'] },
+    { nameEn: 'Sky', nameId: 'Langit', shades: ['#075985', '#0284C7', '#BAE6FD'] },
+    { nameEn: 'Blue', nameId: 'Biru', shades: ['#1E40AF', '#2563EB', '#BFDBFE'] },
+    { nameEn: 'Indigo', nameId: 'Nila', shades: ['#3730A3', '#4F46E5', '#C7D2FE'] },
+    { nameEn: 'Violet', nameId: 'Violet', shades: ['#5B21B6', '#7C3AED', '#DDD6FE'] },
+    { nameEn: 'Purple', nameId: 'Ungu', shades: ['#6B21A8', '#9333EA', '#E9D5FF'] },
+    { nameEn: 'Fuchsia', nameId: 'Fuksia', shades: ['#86198F', '#C026D3', '#F5D0FE'] },
+    { nameEn: 'Pink', nameId: 'Merah Muda', shades: ['#9D174D', '#DB2777', '#FBCFE8'] },
+    { nameEn: 'Rose', nameId: 'Mawar', shades: ['#9F1239', '#E11D48', '#FECDD3'] },
+    { nameEn: 'Terracotta', nameId: 'Terakota', shades: ['#78350F', '#B45309', '#FED7AA'] },
+    { nameEn: 'Slate', nameId: 'Abu-abu Slate', shades: ['#1E293B', '#475569', '#CBD5E1'] },
+  ].flatMap(({ nameEn, nameId, shades }) => [
+    { hex: shades[0], nameEn: `Dark ${nameEn}`, nameId: `${nameId} Gelap` },
+    { hex: shades[1], nameEn, nameId: nameId },
+    { hex: shades[2], nameEn: `Light ${nameEn}`, nameId: `${nameId} Terang` },
+  ]);
 
   return (
     <div className="space-y-6 pb-28 md:pb-16 animate-fade-in max-w-6xl mx-auto w-full font-sans">

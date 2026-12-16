@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { SETTINGS_DESCRIPTION_CLASS, SETTINGS_HEADER_CLASS, SETTINGS_SECTION_CLASS, SETTINGS_TITLE_CLASS } from './settings-design-tokens.js';
 import { PencilIcon, TrashIcon, CheckIcon, XIcon } from '../../../components/icons';
 import { InfoTooltip } from '../../../components/primitive/InfoTooltip';
 import { Toggle } from '../../../components/primitive/Toggle';
@@ -116,14 +117,14 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
+    <div className={SETTINGS_SECTION_CLASS}>
       {/* Section Header */}
-      <div className="border-b border-slate-100 pb-4 flex items-center justify-between">
+      <div className={`${SETTINGS_HEADER_CLASS} flex items-center justify-between`}>
         <div>
-          <h2 className="text-base font-bold text-slate-900">
+          <h2 className={SETTINGS_TITLE_CLASS}>
             {language === 'id' ? 'Kategori Fokus Harian' : 'Daily Focus Categories'}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className={SETTINGS_DESCRIPTION_CLASS}>
             {language === 'id'
               ? 'Kelola pilar kategori kerja, bobot fokus mendalam untuk Top 3 Priorities, dan alokasi jam aktif.'
               : 'Organize focus categories, Deep Focus weighting for Top 3 Priorities, and active-hour allocation.'}
@@ -132,7 +133,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
       </div>
 
       {/* 3-Zone Day Model Overview (Bounded compact cards on mobile horizontal scroll, clean 3-col on sm+) */}
-      <div className="flex sm:grid sm:grid-cols-3 gap-2.5 overflow-x-auto pb-1.5 sm:pb-0 scrollbar-none no-scrollbar touch-pan-x snap-x snap-mandatory text-[11px]">
+      <div className="flex sm:grid sm:grid-cols-3 gap-2.5 overflow-x-auto pb-1.5 sm:pb-0 scrollbar-none no-scrollbar touch-pan-x snap-x snap-mandatory text-xs">
         <div className="w-[228px] max-w-[72vw] sm:w-auto sm:max-w-none shrink-0 snap-start p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 space-y-1">
           <div className="flex items-center justify-between gap-2">
             <span className="font-bold text-blue-900">{language === 'id' ? '1. Jam Aktif' : '1. Active Hours'}</span>
@@ -176,7 +177,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
           <h3 className="text-xs font-bold text-slate-800">
             {language === 'id' ? 'Tambah Kategori Baru' : 'Add New Category'}
           </h3>
-          <span className="text-[10px] font-semibold text-[#0D9488] bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">
+          <span className="text-xs font-semibold text-[#0D9488] bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">
             {language === 'id' ? 'Tersimpan Instan' : 'Saves Instantly'}
           </span>
         </div>
@@ -205,10 +206,10 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
 
         {/* Color Selection Palette */}
         <div className="space-y-2 pt-3 border-t border-slate-200">
-          <div className="text-[11px] font-semibold text-slate-700">
+          <div className="text-xs font-semibold text-slate-700">
             {language === 'id' ? 'Warna Kategori' : 'Category Color'}
           </div>
-          <div className="flex items-center gap-2.5 overflow-x-auto py-1 px-0.5 scrollbar-none no-scrollbar touch-pan-x">
+          <div className="flex w-full min-w-0 flex-nowrap items-center gap-2.5 overflow-x-auto py-1 px-0.5 scrollbar-none no-scrollbar touch-pan-x">
             {categoryColorPresets.map((preset) => {
               const isSelected = newCatColor.toLowerCase() === preset.hex.toLowerCase();
               return (
@@ -224,6 +225,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   }`}
                   style={{ backgroundColor: preset.hex }}
                   aria-label={preset.nameEn}
+                  aria-pressed={isSelected}
                 />
               );
             })}
@@ -246,7 +248,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
 
         {/* Category Work-Window Mode (Radio Cards) */}
         <div className="space-y-2 pt-3 border-t border-slate-200">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
             <span>{language === 'id' ? 'Mode Jam Kerja Kategori' : 'Category Work-Hour Mode'}</span>
             <InfoTooltip
               align="left"
@@ -278,7 +280,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                 <div className="text-xs font-bold">
                   {language === 'id' ? 'Di Dalam Jam Aktif' : 'Inside Active'}
                 </div>
-                <div className="text-[10px] opacity-80 mt-0.5 tabular-nums">
+                <div className="text-xs opacity-80 mt-0.5 tabular-nums">
                   {language === 'id'
                     ? `Dihitung ke kapasitas (${workRange})`
                     : `Counts toward capacity (${workRange})`}
@@ -309,7 +311,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                 <div className="text-xs font-bold">
                   {language === 'id' ? 'Di Luar Jam Aktif' : 'Outside Active'}
                 </div>
-                <div className="text-[10px] opacity-80 mt-0.5">
+                <div className="text-xs opacity-80 mt-0.5">
                   {language === 'id'
                     ? 'Di sela jam aktif dan jam tenang, non-lembur'
                     : 'Between active and quiet hours, no overtime'}
@@ -333,7 +335,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-3 border-t border-slate-200">
           {/* Default Focus Intensity */}
           <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
               <span>{language === 'id' ? 'Intensitas Fokus Bawaan' : 'Default Focus Intensity'}</span>
               <InfoTooltip
                 align="left"
@@ -389,19 +391,19 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-bold text-slate-900">
-                  {language === 'id' ? 'Kategori Fokus Mendalam' : 'Deep Focus Category'}
+                  {language === 'id' ? 'Kategori Prioritas' : 'Priority Category'}
                 </span>
                 <InfoTooltip
                   align="left"
-                  label={language === 'id' ? 'Tentang kategori fokus mendalam' : 'About Deep Focus Category'}
+                  label={language === 'id' ? 'Tentang kategori Prioritas' : 'About Priority Category'}
                   text={
                     language === 'id'
-                      ? 'Memberi bobot prioritas kognitif tinggi (isDeepFocus) agar tugas dalam kategori ini diutamakan oleh algoritma Top 3 Priorities dan jam puncak energi.'
-                      : 'Grants high cognitive priority weight (isDeepFocus) so tasks in this category rank higher in the Top 3 Priorities algorithm and peak energy slots.'
+                      ? 'Memberi bobot prioritas kognitif tinggi agar tugas dalam kategori ini diutamakan oleh algoritma Top 3 Priorities dan jam puncak energi.'
+                      : 'Grants high cognitive priority weight so tasks in this category rank higher in the Top 3 Priorities algorithm and peak energy slots.'
                   }
                 />
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+              <p className="text-xs text-slate-500 mt-0.5 leading-snug">
                 {language === 'id'
                   ? 'Sistem akan mengutamakan kategori tugas ini.'
                   : 'The system will prioritize tasks in this category.'}
@@ -424,7 +426,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
           <div className="text-xs font-bold text-slate-800 tabular-nums">
             {language === 'id' ? 'Daftar Kategori Tersimpan' : 'Existing Categories'} ({categories.length})
           </div>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-xs text-slate-500">
             {language === 'id'
               ? 'Klik label mode untuk mengganti Jam Aktif / Luar Jam Aktif, atau klik Edit untuk menyesuaikan detail.'
               : 'Click a mode badge to switch Inside / Outside Active, or click Edit to customize.'}
@@ -447,7 +449,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex-1">
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
                         {language === 'id' ? 'Nama Kategori' : 'Category Name'}
                       </label>
                       <input
@@ -459,11 +461,12 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                     </div>
 
                     <div>
-                      <div className="text-[11px] font-semibold text-slate-700 mb-1">
+                      <div className="text-xs font-semibold text-slate-700 mb-1">
                         {language === 'id' ? 'Warna' : 'Color'}
                       </div>
-                      <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 scrollbar-none no-scrollbar">
-                        {categoryColorPresets.slice(0, 8).map((preset) => (
+                      <div className="w-full min-w-0 sm:w-56 sm:shrink-0">
+                        <div className="flex w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto py-1 px-0.5 scrollbar-none no-scrollbar touch-pan-x">
+                        {categoryColorPresets.map((preset) => (
                           <button
                             key={preset.hex}
                             type="button"
@@ -475,8 +478,10 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                             }`}
                             style={{ backgroundColor: preset.hex }}
                             aria-label={preset.nameEn}
+                            aria-pressed={editColor.toLowerCase() === preset.hex.toLowerCase()}
                           />
                         ))}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -484,14 +489,14 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {/* Mode Switch */}
                     <div>
-                      <div className="text-[11px] font-semibold text-slate-700 mb-1">
+                      <div className="text-xs font-semibold text-slate-700 mb-1">
                         {language === 'id' ? 'Mode Jam Kerja' : 'Work-Hour Mode'}
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
                           type="button"
                           onClick={() => setEditWindow('active_hours')}
-                          className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold transition-all ${
+                          className={`py-1.5 px-2 rounded-lg border text-xs font-bold transition-all ${
                             editWindow === 'active_hours'
                               ? 'bg-[#2563EB] text-white border-[#2563EB]'
                               : 'bg-white text-slate-600 border-slate-200'
@@ -502,7 +507,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => setEditWindow('outside_active_hours')}
-                          className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold transition-all ${
+                          className={`py-1.5 px-2 rounded-lg border text-xs font-bold transition-all ${
                             editWindow === 'outside_active_hours'
                               ? 'bg-[#0D9488] text-white border-[#0D9488]'
                               : 'bg-white text-slate-600 border-slate-200'
@@ -515,7 +520,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
 
                     {/* Focus Intensity */}
                     <div>
-                      <div className="text-[11px] font-semibold text-slate-700 mb-1">
+                      <div className="text-xs font-semibold text-slate-700 mb-1">
                         {language === 'id' ? 'Intensitas' : 'Intensity'}
                       </div>
                       <div className="grid grid-cols-3 gap-1.5">
@@ -524,7 +529,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                             key={lvl}
                             type="button"
                             onClick={() => setEditFocusType(lvl)}
-                            className={`py-1.5 px-1.5 rounded-lg border text-[11px] font-bold transition-all ${
+                            className={`py-1.5 px-1.5 rounded-lg border text-xs font-bold transition-all ${
                               editFocusType === lvl
                                 ? 'bg-[#2563EB] text-white border-[#2563EB]'
                                 : 'bg-white text-slate-600 border-slate-200'
@@ -585,7 +590,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
             return (
               <div
                 key={cat.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition-colors shadow-2xs"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition-colors shadow-2xs"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-wrap">
                   <span
@@ -597,14 +602,14 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
 
                   {/* Deep Focus Indicator Badge */}
                   {catIsDeepFocus && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-blue-50 text-[#2563EB] border border-blue-200">
                       {language === 'id' ? 'Fokus Mendalam' : 'Deep Focus'}
                     </span>
                   )}
 
                   {/* Intensity Badge */}
                   <span
-                    className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                    className={`text-xs px-2 py-0.5 rounded-full font-semibold border ${
                       catIntensity === 'High'
                         ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                         : catIntensity === 'Low'
@@ -629,7 +634,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => onToggleCategoryWindow(cat)}
-                    className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2.5 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full border transition-colors cursor-pointer ${
                       isOutsideMode
                         ? 'bg-teal-50 text-[#0D9488] border-teal-200 hover:bg-teal-100'
                         : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
@@ -650,7 +655,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   </button>
 
                   {cat.isDefault && (
-                    <span className="text-[10px] font-semibold text-slate-400 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded">
+                    <span className="text-xs font-semibold text-slate-400 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded">
                       {language === 'id' ? 'Bawaan' : 'Default'}
                     </span>
                   )}
@@ -661,7 +666,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => startEditingCategory(cat)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                     title={language === 'id' ? 'Edit Kategori' : 'Edit Category'}
                   >
                     <PencilIcon size="xs" />

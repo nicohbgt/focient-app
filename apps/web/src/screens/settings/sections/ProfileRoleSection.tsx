@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { SETTINGS_DESCRIPTION_CLASS, SETTINGS_HEADER_CLASS, SETTINGS_SECTION_CLASS, SETTINGS_TITLE_CLASS } from './settings-design-tokens.js';
 import {
   kOccupancyCategoryTemplates,
   kOccupancyCategoryTemplatesId,
@@ -74,12 +75,12 @@ export const ProfileRoleSection: React.FC<ProfileRoleSectionProps> = ({
   const activePresets = templatesMap[roleArchetype] || templatesMap.General || [];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
-      <div className="border-b border-slate-100 pb-4">
-        <h2 className="text-base font-bold text-slate-900">
+    <div className={SETTINGS_SECTION_CLASS}>
+      <div className={SETTINGS_HEADER_CLASS}>
+        <h2 className={SETTINGS_TITLE_CLASS}>
           {language === 'id' ? 'Profil & Peran Kerja' : 'Profile & Work Role'}
         </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className={SETTINGS_DESCRIPTION_CLASS}>
           {language === 'id'
             ? 'Atur identitas kerja dan arketipe peran untuk menyelaraskan preset kategori fokus Anda.'
             : 'Configure your work identity and role archetype to align your focus category presets.'}
@@ -107,7 +108,7 @@ export const ProfileRoleSection: React.FC<ProfileRoleSectionProps> = ({
             <label className="block text-xs font-semibold text-slate-700" htmlFor="prof-email">
               {language === 'id' ? 'Alamat Email' : 'Email Address'}
             </label>
-            <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
+            <span className="text-xs font-semibold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
               {language === 'id' ? 'Hanya Baca' : 'Read-Only'}
             </span>
           </div>
@@ -122,7 +123,7 @@ export const ProfileRoleSection: React.FC<ProfileRoleSectionProps> = ({
               className="w-full h-11 pl-3.5 pr-20 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-500 cursor-not-allowed"
             />
             {provider === 'google' && (
-              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#2563EB] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#2563EB] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
                 Google
               </span>
             )}
@@ -136,7 +137,7 @@ export const ProfileRoleSection: React.FC<ProfileRoleSectionProps> = ({
           <label className="block text-xs font-semibold text-slate-800">
             {resolvedRoleLabel}
           </label>
-          <p className="text-[11px] text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {language === 'id'
               ? 'Pilih peran utama Anda untuk menyesuaikan rekomendasi preset kategori kerja.'
               : 'Select your primary work archetype to tailor recommended focus category presets.'}
@@ -178,7 +179,7 @@ export const ProfileRoleSection: React.FC<ProfileRoleSectionProps> = ({
                       {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                  <p className="text-xs text-slate-500 leading-relaxed">
                     {language === 'id' ? role.descId : role.descEn}
                   </p>
                 </div>
@@ -187,7 +188,7 @@ export const ProfileRoleSection: React.FC<ProfileRoleSectionProps> = ({
                   {roleCats.map((cat) => (
                     <span
                       key={cat.id}
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700"
+                      className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700"
                     >
                       <span
                         className="w-2 h-2 rounded-full shrink-0"

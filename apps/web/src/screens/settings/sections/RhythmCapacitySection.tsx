@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { SETTINGS_DESCRIPTION_CLASS, SETTINGS_HEADER_CLASS, SETTINGS_SECTION_CLASS, SETTINGS_TITLE_CLASS } from './settings-design-tokens.js';
 import { calculateCapacityMinutes } from '../../../lib/date-utils.js';
 import { TimePicker24 } from '../../../components/primitive/TimePicker24.js';
 import { InfoTooltip } from '../../../components/primitive/InfoTooltip.js';
@@ -112,19 +113,19 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
   const rawHoursLabel = (rawWindowMinutes / 60).toFixed(1).replace('.0', '');
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 space-y-6 animate-fade-in">
-      <div className="border-b border-slate-100 pb-4">
-        <h2 className="text-base font-bold text-slate-900">
+    <div className={SETTINGS_SECTION_CLASS}>
+      <div className={SETTINGS_HEADER_CLASS}>
+        <h2 className={SETTINGS_TITLE_CLASS}>
           {language === 'id' ? 'Ritme Kerja dan Kapasitas' : 'Working Rhythm and Capacity'}
         </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className={SETTINGS_DESCRIPTION_CLASS}>
           {language === 'id'
             ? 'Batas kapasitas maksimal harian menerapkan prinsip anti-burnout FoCient.'
             : 'Maximum daily capacity enforces FoCient anti-burnout principles.'}
         </p>
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Calculated Capacity + Anti-Burnout Guardrail (max 8h / 480 mins) */}
         <div className="space-y-2.5">
           <div className="flex flex-wrap justify-between items-center gap-2">
@@ -155,7 +156,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-2">
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-2">
             <span>
               {language === 'id'
                 ? 'Rentang jam kerja aktif yang Anda tetapkan:'
@@ -170,7 +171,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
           {isExceedingAntiBurnoutCap && (
             <div
               role="status"
-              className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-300 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5 animate-fade-in"
+              className="p-4 rounded-xl bg-amber-50/90 border border-amber-300 text-xs text-amber-900 leading-relaxed flex items-start gap-2.5 animate-fade-in"
             >
               <span
                 className="w-2 h-2 rounded-full bg-[#D97706] mt-1.5 shrink-0"
@@ -222,7 +223,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                 }
               />
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               {language === 'id'
                 ? 'Rentang waktu istirahat yang dilindungi agar bebas dari penjadwalan tugas.'
                 : 'Protected rest window kept free of scheduled tasks.'}
@@ -231,13 +232,13 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div className="min-w-0">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
                 {language === 'id' ? 'Mulai Jam Tenang' : 'Quiet Start Time'}
               </label>
               <TimePicker24 value={quietHoursStart} onChange={setQuietHoursStart} language={language} size="lg" />
             </div>
             <div className="min-w-0">
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
                 {language === 'id' ? 'Selesai Jam Tenang' : 'Quiet End Time'}
               </label>
               <TimePicker24 value={quietHoursEnd} onChange={setQuietHoursEnd} language={language} size="lg" />
@@ -263,7 +264,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                   }
                 />
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 {language === 'id'
                   ? 'Jeda singkat antar tugas untuk memulihkan fokus.'
                   : 'Short buffer between tasks to recharge focus.'}
@@ -351,7 +352,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                 }
               />
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               {language === 'id'
                 ? 'Jam energi terbaik Anda untuk pekerjaan yang membutuhkan fokus mendalam.'
                 : 'Your natural peak energy hours for focused work.'}
@@ -392,10 +393,10 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                         {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                       </span>
                     </div>
-                    <span className="inline-block text-[10px] font-bold text-[#2563EB] bg-blue-100/70 px-2 py-0.5 rounded-full mb-2 tabular-nums">
+                    <span className="inline-block text-xs font-bold text-[#2563EB] bg-blue-100/70 px-2 py-0.5 rounded-full mb-2 tabular-nums">
                       {r.badge}
                     </span>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                    <p className="text-xs text-slate-500 leading-relaxed">
                       {language === 'id' ? r.descId : r.descEn}
                     </p>
                   </div>
@@ -422,7 +423,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                 }
               />
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               {language === 'id'
                 ? 'Pendekatan urutan blok fokus yang paling sesuai dengan cara kerja Anda.'
                 : 'How you prefer to sequence and pace your focus blocks.'}
@@ -453,7 +454,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                     <div className="text-xs font-bold text-slate-900 mb-1">
                       {language === 'id' ? s.titleId : s.titleEn}
                     </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                    <p className="text-xs text-slate-500 leading-relaxed">
                       {language === 'id' ? s.descId : s.descEn}
                     </p>
                   </div>
@@ -488,7 +489,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                 }
               />
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               {language === 'id'
                 ? 'Pilih apakah pergeseran jadwal selalu meminta konfirmasi atau menggeser tugas reguler otomatis.'
                 : 'Choose whether schedule shifts always ask for approval or automatically move non-Top 3 tasks.'}
@@ -519,7 +520,7 @@ export const RhythmCapacitySection: React.FC<RhythmCapacitySectionProps> = ({
                     <div className="text-xs font-bold text-slate-900 mb-1">
                       {language === 'id' ? opt.titleId : opt.titleEn}
                     </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
+                    <p className="text-xs text-slate-500 leading-relaxed">
                       {language === 'id' ? opt.descId : opt.descEn}
                     </p>
                   </div>
