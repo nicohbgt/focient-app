@@ -1547,6 +1547,17 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
       try {
         const resolvedQuietStart = newSettings.quietHourStart || newSettings.preferences?.quietHoursStart;
         const resolvedQuietEnd = newSettings.quietHourEnd || newSettings.preferences?.quietHoursEnd;
+        const quietStartForUpdate = resolvedQuietStart || quietHourStart || user?.quietHourStart || '';
+        const quietEndForUpdate = resolvedQuietEnd || quietHourEnd || user?.quietHourEnd || '';
+        const derivedQuietEnabled = resolvedQuietStart || resolvedQuietEnd
+          ? Boolean(
+              quietStartForUpdate &&
+                quietEndForUpdate &&
+                quietStartForUpdate !== quietEndForUpdate &&
+                !(quietStartForUpdate === '00:00' && quietEndForUpdate === '00:00')
+            )
+          : undefined;
+        const resolvedQuietEnabled = newSettings.quietHourEnabled ?? derivedQuietEnabled;
 
         // Optimistic UI updates (atomic single user patch so concurrent updates never revert)
         const optimisticUserPatch: Partial<UserSession> = {};
@@ -1622,14 +1633,9 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           setQuietHourEnd(resolvedQuietEnd);
           optimisticUserPatch.quietHourEnd = resolvedQuietEnd;
         }
-        if (resolvedQuietStart || resolvedQuietEnd) {
-          const nextQStart = resolvedQuietStart || quietHourStart || user?.quietHourStart || '';
-          const nextQEnd = resolvedQuietEnd || quietHourEnd || user?.quietHourEnd || '';
-          const shouldEnableQuiet = Boolean(
-            nextQStart && nextQEnd && nextQStart !== nextQEnd && !(nextQStart === '00:00' && nextQEnd === '00:00')
-          );
-          setQuietHourEnabled(shouldEnableQuiet);
-          optimisticUserPatch.quietHourEnabled = shouldEnableQuiet;
+        if (resolvedQuietEnabled !== undefined) {
+          setQuietHourEnabled(resolvedQuietEnabled);
+          optimisticUserPatch.quietHourEnabled = resolvedQuietEnabled;
         }
         const incomingPrefs = newSettings.preferences;
         if (incomingPrefs) {
@@ -1687,7 +1693,10 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify(newSettings),
+          body: JSON.stringify({
+            ...newSettings,
+            ...(resolvedQuietEnabled !== undefined ? { quietHourEnabled: resolvedQuietEnabled } : {}),
+          }),
         });
 
         if (res.ok) {

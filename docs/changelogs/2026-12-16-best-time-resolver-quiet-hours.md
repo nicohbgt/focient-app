@@ -15,10 +15,13 @@ Penjadwalan slot pada `apps/web/src/lib/energy-scheduler.ts` mulai dipisahkan me
 
 Skenario yang diharapkan: `workHours = 09:00–15:00`, `quietHours = 22:00–05:30` aktif, tanggal besok, tugas kategori luar jam aktif, dan tidak ada benturan menghasilkan `05:30`.
 
-Setelah implementasi dijalankan, hasil yang dilaporkan adalah `07:00`. Karena hasil aktual belum cocok dengan skenario tersebut, perbaikan ini **belum terverifikasi tuntas** dan perlu ditelusuri sebelum dicatat sebagai penyelesaian bug. Catatan ini merekam ekspektasi dan gejala runtime, bukan klaim bahwa hasil `05:30` sudah tercapai.
+Setelah implementasi dijalankan, hasil yang dilaporkan adalah `07:00`. Penelusuran menemukan bahwa penyimpanan Settings mengirim jam Quiet Hours tetapi tidak mengirim `quietHourEnabled`. Store sebelumnya hanya mengaktifkan flag secara optimistis; endpoint dapat mempertahankan nilai lama `false`. Setelah Settings dimuat ulang, flag `false` mengarahkan resolver ke jalur tanpa Quiet Hours, yang memakai awal standar `07:00` untuk tugas luar jam aktif.
+
+Pembaruan lanjutan di `focient-store.tsx` kini menyertakan flag hasil derivasi dari rentang jam yang valid saat menyimpan Settings, sambil tetap menghormati nilai eksplisit. Perubahan ini telah diperiksa secara statis, tetapi skenario runtime `05:30` **belum dijalankan ulang** dan belum diverifikasi tuntas.
 
 ## Berkas Implementasi
 
 - `apps/web/src/lib/energy-scheduler.ts`
+- `apps/web/src/state/focient-store.tsx`
 
-Tidak ada perubahan pada JSX/CSS, skema database, maupun endpoint API dalam pekerjaan resolver ini. Tes otomatis belum dijalankan.
+Tidak ada perubahan pada JSX/CSS, skema database, maupun endpoint API. Tes otomatis belum dijalankan.
