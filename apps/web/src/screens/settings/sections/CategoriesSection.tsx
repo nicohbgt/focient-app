@@ -41,7 +41,6 @@ export interface CategoriesSectionProps {
   isAddingCat: boolean;
   categoryColorPresets: CategoryColorPreset[];
   onAddCategorySubmit: (e: React.FormEvent) => void;
-  onToggleCategoryWindow: (cat: WorkspaceCategory) => void;
   onUpdateCategory: (updated: WorkspaceCategory, previousName: string) => void;
   onDeleteCategory: (id: string) => void;
 }
@@ -66,7 +65,6 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
   isAddingCat,
   categoryColorPresets,
   onAddCategorySubmit,
-  onToggleCategoryWindow,
   onUpdateCategory,
   onDeleteCategory,
 }) => {
@@ -428,17 +426,14 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
           </div>
           <span className="text-xs text-slate-500">
             {language === 'id'
-              ? 'Klik label mode untuk mengganti Jam Aktif / Luar Jam Aktif, atau klik Edit untuk menyesuaikan detail.'
-              : 'Click a mode badge to switch Inside / Outside Active, or click Edit to customize.'}
+            ? 'Klik Ubah untuk mengatur intensitas, warna, dan waktu kategori.'
+              : 'Select Edit to change a category’s intensity, color, and schedule.'}
           </span>
         </div>
 
         <div className="grid grid-cols-1 gap-2.5">
           {categories.map((cat) => {
-            const catIntensity = resolveCategoryFocusType(cat);
             const catIsDeepFocus = resolveCategoryIsDeepFocus(cat);
-            const catWindow = resolveCategoryScheduleWindow(cat);
-            const isOutsideMode = catWindow === 'outside_active_hours';
             const isEditing = editingId === cat.id;
 
             if (isEditing) {
@@ -606,53 +601,6 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                       {language === 'id' ? 'Fokus Mendalam' : 'Deep Focus'}
                     </span>
                   )}
-
-                  {/* Intensity Badge */}
-                  <span
-                    className={`text-xs px-2 py-0.5 rounded-full font-semibold border ${
-                      catIntensity === 'High'
-                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                        : catIntensity === 'Low'
-                        ? 'bg-teal-50 text-[#0D9488] border-teal-200'
-                        : 'bg-sky-50 text-sky-700 border-sky-200'
-                    }`}
-                  >
-                    {catIntensity === 'High'
-                      ? language === 'id'
-                        ? 'Intensitas Tinggi'
-                        : 'High Intensity'
-                      : catIntensity === 'Low'
-                      ? language === 'id'
-                        ? 'Intensitas Rendah'
-                        : 'Low Intensity'
-                      : language === 'id'
-                      ? 'Intensitas Sedang'
-                      : 'Medium Intensity'}
-                  </span>
-
-                  {/* Inside Active / Outside Active Mode Pill */}
-                  <button
-                    type="button"
-                    onClick={() => onToggleCategoryWindow(cat)}
-                    className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full border transition-colors cursor-pointer ${
-                      isOutsideMode
-                        ? 'bg-teal-50 text-[#0D9488] border-teal-200 hover:bg-teal-100'
-                        : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                    }`}
-                    title={
-                      language === 'id'
-                        ? 'Klik untuk beralih antara Di Dalam Jam Aktif dan Di Luar Jam Aktif'
-                        : 'Click to switch between Inside Active and Outside Active'
-                    }
-                  >
-                    {isOutsideMode
-                      ? language === 'id'
-                        ? 'Di Luar Jam Aktif'
-                        : 'Outside Active'
-                      : language === 'id'
-                      ? 'Di Dalam Jam Aktif'
-                      : 'Inside Active'}
-                  </button>
 
                   {cat.isDefault && (
                     <span className="text-xs font-semibold text-slate-400 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded">

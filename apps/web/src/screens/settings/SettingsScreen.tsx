@@ -859,56 +859,6 @@ export const SettingsScreen: React.FC = () => {
     }
   };
 
-  // Instant Action: Toggle Category Inside Active vs Outside Active mode
-  const handleToggleCategoryWindow = async (cat: WorkspaceCategory) => {
-    const currentWindow = resolveCategoryScheduleWindow(cat);
-    const nextWindow: CategoryScheduleWindow =
-      currentWindow === 'active_hours' ? 'outside_active_hours' : 'active_hours';
-
-    const nextList = draftCategories.map((item) =>
-      item.id === cat.id ? { ...item, scheduleWindow: nextWindow } : item
-    );
-    commitInstantCategoriesSync(nextList);
-
-    const isGuest = user?.provider === 'guest' || Boolean(user?.id?.startsWith('usr_guest_'));
-    if (!isGuest) {
-      const token = authClient.getToken();
-      fetch('/api/categories', {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          id: cat.id,
-          name: cat.name,
-          colorHex: cat.colorHex,
-          focusType: resolveCategoryFocusType(cat),
-          isDeepFocus: resolveCategoryIsDeepFocus(cat),
-          isDefault: Boolean(cat.isDefault),
-          scheduleWindow: nextWindow,
-        }),
-      }).catch((err) => console.warn('[SettingsScreen] Category mode toggle sync warning:', err));
-    }
-
-    const modeLabel =
-      nextWindow === 'outside_active_hours'
-        ? language === 'id'
-          ? 'Di Luar Jam Aktif'
-          : 'Outside Active'
-        : language === 'id'
-        ? 'Di Dalam Jam Aktif'
-        : 'Inside Active';
-
-    showToast(
-      language === 'id'
-        ? `Mode "${cat.name}" diubah ke ${modeLabel}.`
-        : `"${cat.name}" switched to ${modeLabel}.`,
-      'info'
-    );
-  };
-
   // Instant Action: Edit existing category (name, color, Deep Focus, intensity, mode)
   const handleUpdateCategory = async (updated: WorkspaceCategory, previousName: string) => {
     const duplicate = draftCategories.some(
@@ -1284,7 +1234,6 @@ export const SettingsScreen: React.FC = () => {
               isAddingCat={isAddingCat}
               categoryColorPresets={categoryColorPresets}
               onAddCategorySubmit={handleAddCategorySubmit}
-              onToggleCategoryWindow={handleToggleCategoryWindow}
               onUpdateCategory={handleUpdateCategory}
               onDeleteCategory={handleDeleteCategory}
             />

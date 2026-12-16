@@ -31,9 +31,9 @@ export function AccountSection({ language, user, isSyncingGoogle, onConnectGoogl
         <span className="min-w-0"><span className="block text-xs font-bold text-slate-900">{language === 'id' ? 'Keluar Akun' : 'Sign Out'}</span><span className="mt-0.5 block text-xs leading-relaxed text-slate-500">{language === 'id' ? 'Akhiri sesi di perangkat ini tanpa menghapus data akun.' : 'End your session on this device without deleting account data.'}</span></span>
         <span aria-hidden="true" className="shrink-0 text-slate-400">→</span>
       </button>
-      <Link href="/settings/delete-account" className="flex w-full items-center justify-between gap-4 rounded-xl border border-rose-200 bg-rose-50/60 p-4 text-left transition-colors hover:border-rose-300 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">
+      <Link href="/settings/delete-account" className="group flex w-full items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-rose-300 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">
         <span className="min-w-0"><span className="block text-xs font-bold text-rose-700">{language === 'id' ? 'Hapus Akun' : 'Delete Account'}</span><span className="mt-0.5 block text-xs leading-relaxed text-slate-600">{language === 'id' ? 'Buka halaman khusus untuk meninjau dan mengonfirmasi penghapusan permanen.' : 'Open the dedicated page to review and confirm permanent deletion.'}</span></span>
-        <span aria-hidden="true" className="shrink-0 text-rose-500">→</span>
+        <span aria-hidden="true" className="shrink-0 text-slate-400 transition-colors group-hover:text-rose-500">→</span>
       </Link>
     </div>
   </div>;
