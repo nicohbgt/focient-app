@@ -216,7 +216,7 @@ export const TaskValidationForm: React.FC<TaskValidationFormProps> = ({
             {duration} {locale === 'id' ? 'Menit' : 'Minutes'}
           </span>
         </div>
-        <div className="flex flex-wrap gap-2 w-full pb-1.5">
+        <div className="flex flex-nowrap items-center gap-2 w-full min-w-0 overflow-x-auto overflow-y-hidden pb-1.5 scrollbar-none no-scrollbar touch-pan-x whitespace-nowrap">
           {[10, 15, 30, 45, 50, 60].map((preset) => (
             <button
               key={preset}
