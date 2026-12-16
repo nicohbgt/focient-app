@@ -93,6 +93,8 @@ export async function GET(request: Request) {
     const sessionUserMeta = user as SettingsUserSource;
     const start = executionContext.workHourStart;
     const end = executionContext.workHourEnd;
+    const quietStart = dbUser.notificationPreference?.quietHoursStart ?? executionContext.quietHoursStart;
+    const quietEnd = dbUser.notificationPreference?.quietHoursEnd ?? executionContext.quietHoursEnd;
     const resolvedWeekStart =
       dbUser.weekStartDay ||
       localUser?.weekStartDay ||
@@ -130,20 +132,24 @@ export async function GET(request: Request) {
         workHourEnd: end,
         dailyCapacityMinutes: executionContext.dailyCapacityMinutes,
         restTimePerTask: executionContext.restTimePerTask,
-        quietHourStart: executionContext.quietHoursStart,
-        quietHourEnd: executionContext.quietHoursEnd,
+        quietHourStart: quietStart,
+        quietHourEnd: quietEnd,
         quietHourEnabled: executionContext.quietHourEnabled,
         weekStartDay: resolvedWeekStart,
         isOnboardingCompleted: Boolean(dbUser.isOnboardingCompleted),
       },
-      preferences: dbUser.notificationPreference || {
+      preferences: dbUser.notificationPreference ? {
+        ...dbUser.notificationPreference,
+        quietHoursStart: quietStart,
+        quietHoursEnd: quietEnd,
+      } : {
         focusReminders: executionContext.notifications.focusReminders,
         capacityAlerts: executionContext.notifications.capacityAlerts,
         rippleSuggestions: executionContext.notifications.rippleSuggestions,
         dailySummary: executionContext.notifications.dailySummary,
         pushNotifications: localUser?.pushNotifications ?? true,
-        quietHoursStart: executionContext.quietHoursStart,
-        quietHoursEnd: executionContext.quietHoursEnd,
+        quietHoursStart: quietStart,
+        quietHoursEnd: quietEnd,
         quietHourEnabled: executionContext.quietHourEnabled,
       },
       categories: dbUser.categories || getCategoriesFromLocalDb(user.id) || [],

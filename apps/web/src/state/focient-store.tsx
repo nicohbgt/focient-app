@@ -1460,15 +1460,26 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
           }
 
           const quietStart =
-            data.preferences?.quietHoursStart ||
-            data.user.quietHourStart ||
-            cachedUser?.quietHourStart ||
+            data.preferences?.quietHoursStart ??
+            data.user.quietHourStart ??
+            cachedUser?.quietHourStart ??
             '22:00';
           const quietEnd =
-            data.preferences?.quietHoursEnd ||
-            data.user.quietHourEnd ||
-            cachedUser?.quietHourEnd ||
+            data.preferences?.quietHoursEnd ??
+            data.user.quietHourEnd ??
+            cachedUser?.quietHourEnd ??
             '07:00';
+
+          setQuietHourStart(quietStart);
+          setQuietHourEnd(quietEnd);
+          const hasValidQuietRange = Boolean(
+            quietStart && quietEnd && quietStart !== quietEnd && !(quietStart === '00:00' && quietEnd === '00:00')
+          );
+          setQuietHourEnabled(
+            data.user.quietHourEnabled !== undefined
+              ? Boolean(data.user.quietHourEnabled) && hasValidQuietRange
+              : hasValidQuietRange
+          );
 
           if (data.preferences) {
             setNotificationPrefs({
@@ -1522,15 +1533,6 @@ export function FocientProvider({ children }: { children: React.ReactNode }) {
             if (data.user.startWorkTime) setStartHour(data.user.startWorkTime);
             if (data.user.endWorkTime) setEndHour(data.user.endWorkTime);
             if (data.user.restTimePerTask !== undefined) setRestMinutesPerTask(data.user.restTimePerTask);
-            if (quietStart) setQuietHourStart(quietStart);
-            if (quietEnd) setQuietHourEnd(quietEnd);
-            const hasValidQuietRange =
-              Boolean(quietStart && quietEnd && quietStart !== quietEnd && !(quietStart === '00:00' && quietEnd === '00:00'));
-            setQuietHourEnabled(
-              data.user.quietHourEnabled !== undefined
-                ? Boolean(data.user.quietHourEnabled) && hasValidQuietRange
-                : hasValidQuietRange
-            );
             if (Array.isArray(data.categories) && data.categories.length > 0) {
               setCategories(mapRawCategories(data.categories as RawCategoryPayload[]));
             }
