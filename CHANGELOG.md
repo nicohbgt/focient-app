@@ -4,6 +4,12 @@ Seluruh perubahan penting pada monorepo **FoCient (Focus & Efficient)** dicatat 
 
 ---
 
+## [2026-12-16 (Resolver “Pilih Jam Terbaik” dan Quiet Hours)]
+> Arsip lengkap: [`docs/changelogs/2026-12-16-best-time-resolver-quiet-hours.md`](docs/changelogs/2026-12-16-best-time-resolver-quiet-hours.md)
+
+- Menambahkan `BestTimeResolver` di `energy-scheduler.ts` untuk memisahkan pencarian slot saat Quiet Hours aktif dan nonaktif, termasuk pembatasan jendela bangun, buffer, benturan, dan waktu berjalan.
+- **Catatan tindak lanjut:** skenario besok dengan Quiet Hours `22:00–05:30` dan kategori luar jam aktif diharapkan menghasilkan `05:30`, tetapi hasil runtime yang dilaporkan adalah `07:00`. Perbaikan belum diverifikasi tuntas.
+
 ## [2026-12-14 (Audit Terarah: Notifikasi, Jam Tenang, Toleransi Penyelesaian, Navigasi, dan Tugas Berulang)]
 > Arsip lengkap: [`docs/changelogs/2026-12-14-targeted-audit-and-settings-refactor.md`](docs/changelogs/2026-12-14-targeted-audit-and-settings-refactor.md)
 
