@@ -1068,7 +1068,7 @@ export const SettingsScreen: React.FC = () => {
     { nameEn: 'Slate', nameId: 'Abu-abu Slate', shades: ['#1E293B', '#475569', '#CBD5E1'] },
   ].flatMap(({ nameEn, nameId, shades }) => [
     { hex: shades[0], nameEn: `Dark ${nameEn}`, nameId: `${nameId} Gelap` },
-    { hex: shades[1], nameEn, nameId: nameId },
+    { hex: shades[1], nameEn: `${nameEn} (Default)`, nameId: `${nameId} (Standar)` },
     { hex: shades[2], nameEn: `Light ${nameEn}`, nameId: `${nameId} Terang` },
   ]);
 
