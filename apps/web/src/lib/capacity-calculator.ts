@@ -31,6 +31,7 @@ export interface DailyCapacityMetrics {
 }
 
 export interface DailyCapacityOptions {
+  dailyCapacityMinutes?: number;
   workHourStart?: string | null;
   workHourEnd?: string | null;
   quietHourStart?: string | null;

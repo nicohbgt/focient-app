@@ -18,6 +18,7 @@ import {
   validateOriginForMutation,
 } from '../../../../lib/security';
 import { prisma } from '@focient/database';
+import { userExecutionContextResolver } from '@/lib/user-context-resolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +36,27 @@ function mapCategoryToPrismaType(
     default:
       return 'RIPPLE_SUGGESTION';
   }
+}
+
+function isWithinQuietHours(start: string, end: string, timezone: string): boolean {
+  const toMinutes = (value: string) => {
+    const [hours, minutes] = value.split(':').map(Number);
+    return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : null;
+  };
+  const startMinutes = toMinutes(start);
+  const endMinutes = toMinutes(end);
+  if (startMinutes === null || endMinutes === null || startMinutes === endMinutes) return false;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const nowMinutes = Number(parts.find((part) => part.type === 'hour')?.value) * 60 +
+    Number(parts.find((part) => part.type === 'minute')?.value);
+  return startMinutes < endMinutes
+    ? nowMinutes >= startMinutes && nowMinutes < endMinutes
+    : nowMinutes >= startMinutes || nowMinutes < endMinutes;
 }
 
 export async function POST(request: Request) {
@@ -68,6 +90,7 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+    const executionContext = await userExecutionContextResolver.resolve(user.id);
 
     const body = await request.json().catch(() => ({}));
     const title = clampString(body?.title, 120);
@@ -81,11 +104,33 @@ export async function POST(request: Request) {
         ? (body.category as 'task' | 'workload' | 'summary' | 'rest')
         : 'task';
 
+    const categoryEnabled =
+      safeCategory === 'task' ? executionContext.notifications.focusReminders :
+      safeCategory === 'workload' ? executionContext.notifications.capacityAlerts :
+      safeCategory === 'summary' ? executionContext.notifications.dailySummary :
+      executionContext.notifications.rippleSuggestions;
+    if (!categoryEnabled) {
+      return NextResponse.json({ success: true, skipped: true, reason: 'notification_preference_disabled' });
+    }
+
     if (!title || !pushBody) {
       return NextResponse.json(
         { success: false, error: 'Parameter title dan body diperlukan.' },
         { status: 400 }
       );
+    }
+    if (!executionContext.notifications.pushNotifications) {
+      return NextResponse.json({ success: true, skipped: true, reason: 'push_notifications_disabled' });
+    }
+    if (
+      executionContext.quietHourEnabled &&
+      isWithinQuietHours(
+        executionContext.quietHoursStart,
+        executionContext.quietHoursEnd,
+        executionContext.timezone
+      )
+    ) {
+      return NextResponse.json({ success: true, skipped: true, reason: 'quiet_hours' });
     }
 
     const vapidDiagnostic = getVapidDiagnosticStatus();

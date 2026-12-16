@@ -24,6 +24,7 @@ import { formatTask } from '../task/task.service.js';
 import { NotFoundError } from '../../common/errors.js';
 import { getLocalDayBoundaries, formatLocalDateString } from '../../common/timezone.util.js';
 import { buildMotivationDrafts } from './plan-templates.js';
+import { UserExecutionContextResolver } from '../../utils/user-context-resolver.js';
 
 interface RawScheduleBlock {
   id: string;
@@ -63,14 +64,21 @@ type ScheduleDbClient = Pick<
 >;
 
 export class ScheduleService {
-  constructor(private readonly db: ScheduleDbClient = prisma) {}
+  private readonly userContextResolver: UserExecutionContextResolver;
+
+  constructor(private readonly db: ScheduleDbClient = prisma) {
+    this.userContextResolver = new UserExecutionContextResolver(this.db);
+  }
 
   async recalculateCapacity(userId: string, dateStr: string) {
-    const user = await this.db.user.findUnique({ where: { id: userId } });
+    const [user, executionContext] = await Promise.all([
+      this.db.user.findUnique({ where: { id: userId } }),
+      this.userContextResolver.resolve(userId),
+    ]);
     const boundaries = getLocalDayBoundaries(dateStr, user?.timezone ?? 'Asia/Jakarta');
     const dayStart = boundaries.startOfDay;
     const dayEnd = boundaries.endOfDay;
-    const maxDailyMinutes = Math.round((user?.workHoursLimit ?? 8) * 60);
+    const maxDailyMinutes = executionContext.dailyCapacityMinutes;
 
     const dayTasks = await this.db.task.findMany({
       where: {
@@ -120,14 +128,17 @@ export class ScheduleService {
     userId: string,
     requestedDate?: string
   ): Promise<TodayPlanDto & { timelineBlocks?: TaskResponseDto[] }> {
-    const user = await this.db.user.findUnique({ where: { id: userId } });
-    const userTz = user?.timezone ?? 'Asia/Jakarta';
+    const [user, executionContext] = await Promise.all([
+      this.db.user.findUnique({ where: { id: userId } }),
+      this.userContextResolver.resolve(userId),
+    ]);
+    const userTz = executionContext.timezone;
     const dateStr = requestedDate || formatLocalDateString(new Date(), userTz);
 
     const boundaries = getLocalDayBoundaries(dateStr, userTz);
     const dayStart = boundaries.startOfDay;
     const dayEnd = boundaries.endOfDay;
-    const maxDailyMinutes = Math.round((user?.workHoursLimit ?? 8) * 60);
+    const maxDailyMinutes = executionContext.dailyCapacityMinutes;
 
     const [tasks, blocks] = await Promise.all([
       this.db.task.findMany({
@@ -312,8 +323,11 @@ export class ScheduleService {
   }
 
   async getWeeklyPreview(userId: string) {
-    const user = await this.db.user.findUnique({ where: { id: userId } });
-    const userTz = user?.timezone ?? 'Asia/Jakarta';
+    const [user, executionContext] = await Promise.all([
+      this.db.user.findUnique({ where: { id: userId } }),
+      this.userContextResolver.resolve(userId),
+    ]);
+    const userTz = executionContext.timezone;
     const weekStartDay = (user?.weekStartDay ?? 'monday').toLowerCase() === 'sunday' ? 0 : 1;
     const todayStr = formatLocalDateString(new Date(), userTz);
     const todayDate = new Date(`${todayStr}T12:00:00.000Z`);
@@ -370,10 +384,14 @@ export class ScheduleService {
     }));
 
     const capacityOptions = {
-      workHourStart: user?.startWorkTime ?? user?.workHourStart ?? '09:00',
-      workHourEnd: user?.endWorkTime ?? user?.workHourEnd ?? '17:00',
+      dailyCapacityMinutes: executionContext.dailyCapacityMinutes,
+      workHourStart: executionContext.workHourStart,
+      workHourEnd: executionContext.workHourEnd,
+      quietHourStart: executionContext.quietHoursStart,
+      quietHourEnd: executionContext.quietHoursEnd,
+      quietHourEnabled: executionContext.quietHourEnabled,
     };
-    const defaultRestMinutes = user?.restTimePerTask ?? 10;
+    const defaultRestMinutes = executionContext.restTimePerTask;
 
     const distribution: Array<{
       dateISO: string;
@@ -510,11 +528,12 @@ export class ScheduleService {
     }
 
     const user = await this.db.user.findUnique({ where: { id: userId } });
-    const userTz = user?.timezone ?? 'Asia/Jakarta';
+    const executionContext = await this.userContextResolver.resolve(userId);
+    const userTz = executionContext.timezone;
     const todayStr = formatLocalDateString(new Date(), userTz);
     const parsedHourMatch =
       typeof scheduledTime === 'string' ? scheduledTime.match(/(\d{2}:\d{2})/) : null;
-    const startHourDisplay = parsedHourMatch?.[1] ?? user?.startWorkTime ?? user?.workHourStart ?? '09:00';
+    const startHourDisplay = parsedHourMatch?.[1] ?? executionContext.workHourStart;
     const startDate = new Date(`${todayStr}T${startHourDisplay}:00.000Z`);
     const endDate = new Date(startDate.getTime() + task.durationMinutes * 60000);
 
@@ -557,9 +576,9 @@ export class ScheduleService {
     date: string,
     preferredBufferMinutes?: number
   ) {
-    const user = await this.db.user.findUnique({ where: { id: userId } });
-    const workHourStart = user?.workHourStart ?? '09:00';
-    const workHourEnd = user?.workHourEnd ?? '17:00';
+    const executionContext = await this.userContextResolver.resolve(userId);
+    const workHourStart = executionContext.workHourStart;
+    const workHourEnd = executionContext.workHourEnd;
 
     const dayStart = new Date(`${date}T00:00:00.000Z`);
     const dayEnd = new Date(`${date}T23:59:59.999Z`);
@@ -591,7 +610,10 @@ export class ScheduleService {
       {
         workHourStart,
         workHourEnd,
-        bufferMinutes: preferredBufferMinutes ?? 10,
+        quietHoursStart: executionContext.quietHoursStart,
+        quietHoursEnd: executionContext.quietHoursEnd,
+        quietHourEnabled: executionContext.quietHourEnabled,
+        bufferMinutes: preferredBufferMinutes ?? executionContext.restTimePerTask,
       }
     );
 
@@ -655,9 +677,9 @@ export class ScheduleService {
       throw new NotFoundError('Tugas tidak ditemukan.');
     }
 
-    const user = await this.db.user.findUnique({ where: { id: userId } });
-    const workHourStart = user?.workHourStart ?? '09:00';
-    const workHourEnd = user?.workHourEnd ?? '17:00';
+    const executionContext = await this.userContextResolver.resolve(userId);
+    const workHourStart = executionContext.workHourStart;
+    const workHourEnd = executionContext.workHourEnd;
     const dayStart = new Date(`${dateStr}T00:00:00.000Z`);
     const dayEnd = new Date(`${dateStr}T23:59:59.999Z`);
 
@@ -672,7 +694,13 @@ export class ScheduleService {
       dateStr,
       workHourStart,
       workHourEnd,
-      10
+      executionContext.restTimePerTask,
+      undefined,
+      {
+        start: executionContext.quietHoursStart,
+        end: executionContext.quietHoursEnd,
+        enabled: executionContext.quietHourEnabled,
+      }
     );
 
     if (!slot) {
@@ -735,7 +763,7 @@ export class ScheduleService {
     const dayStart = new Date(`${dateStr}T00:00:00.000Z`);
     const dayEnd = new Date(`${dateStr}T23:59:59.999Z`);
 
-    const [tasks, blocks, user] = await Promise.all([
+    const [tasks, blocks, executionContext] = await Promise.all([
       this.db.task.findMany({
         where: { userId, scheduledStart: { gte: dayStart, lte: dayEnd } },
       }),
@@ -743,10 +771,10 @@ export class ScheduleService {
         where: { userId, startTime: { gte: dayStart, lte: dayEnd } },
         orderBy: { startTime: 'asc' },
       }),
-      this.db.user.findUnique({ where: { id: userId } }),
+      this.userContextResolver.resolve(userId),
     ]);
 
-    const capacityMinutes = user?.dailyCapacityMinutes ?? 480;
+    const capacityMinutes = executionContext.dailyCapacityMinutes;
     const allocatedMinutes = tasks.reduce((sum, t) => sum + t.durationMinutes, 0);
     const workloadPercentage = Math.round((allocatedMinutes / Math.max(1, capacityMinutes)) * 100);
 
@@ -775,8 +803,8 @@ export class ScheduleService {
     userId: string,
     data: RippleRescheduleDto
   ) {
-    const user = await this.db.user.findUnique({ where: { id: userId } });
-    const dayEndHour = user?.workHourEnd ?? '17:00';
+    const executionContext = await this.userContextResolver.resolve(userId);
+    const dayEndHour = executionContext.workHourEnd;
     const today = new Date().toISOString().split('T')[0];
 
     const [blocks, tasks] = await Promise.all([
@@ -858,8 +886,8 @@ export class ScheduleService {
   }
 
   async getDailyCapacity(userId: string, dateStr: string) {
-    const user = await this.db.user.findUnique({ where: { id: userId } });
-    const capacityMinutes = user?.dailyCapacityMinutes ?? 480;
+    const executionContext = await this.userContextResolver.resolve(userId);
+    const capacityMinutes = executionContext.dailyCapacityMinutes;
     const dayStart = new Date(`${dateStr}T00:00:00.000Z`);
     const dayEnd = new Date(`${dateStr}T23:59:59.999Z`);
 
@@ -1100,11 +1128,14 @@ export class ScheduleService {
     const dayStart = new Date(`${dateStr}T00:00:00.000Z`);
     const dayEnd = new Date(`${dateStr}T23:59:59.999Z`);
 
-    const user = await this.db.user.findUnique({ where: { id: userId } });
+    const [user, executionContext] = await Promise.all([
+      this.db.user.findUnique({ where: { id: userId } }),
+      this.userContextResolver.resolve(userId),
+    ]);
     const userMotivation = input.motivationType || user?.motivationType || 'ACHIEVEMENT_DRIVEN';
-    const workHourStart = user?.startWorkTime || user?.workHourStart || '09:00';
-    const workHourEnd = user?.endWorkTime || user?.workHourEnd || '17:00';
-    const capacityMinutes = user?.dailyCapacityMinutes ?? 480;
+    const workHourStart = executionContext.workHourStart;
+    const workHourEnd = executionContext.workHourEnd;
+    const capacityMinutes = executionContext.dailyCapacityMinutes;
 
     let categories = await this.db.category.findMany({ where: { userId } });
     if (categories.length === 0) {
@@ -1149,7 +1180,13 @@ export class ScheduleService {
         dateStr,
         workHourStart,
         workHourEnd,
-        10
+        executionContext.restTimePerTask,
+        undefined,
+        {
+          start: executionContext.quietHoursStart,
+          end: executionContext.quietHoursEnd,
+          enabled: executionContext.quietHourEnabled,
+        }
       );
 
       const startTime = slot ? slot.start : null;

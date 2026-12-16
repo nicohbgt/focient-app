@@ -27,6 +27,7 @@ export interface EngineCapacityCategoryInput {
 }
 
 export interface EngineDailyCapacityOptions {
+  dailyCapacityMinutes?: number;
   workHourStart?: string | null;
   workHourEnd?: string | null;
   quietHourStart?: string | null;
@@ -204,7 +205,7 @@ export function calculateEngineDailyCapacityMetrics(
 ): EngineDailyCapacityMetrics {
   const capacityMinutes = Math.max(
     60,
-    calculateWorkCapacityMinutes(options.workHourStart, options.workHourEnd)
+    options.dailyCapacityMinutes ?? calculateWorkCapacityMinutes(options.workHourStart, options.workHourEnd)
   );
   const workStartMin = parseTimeToMinutes(options.workHourStart || '09:00') ?? 540;
   const rawWorkEnd = parseTimeToMinutes(options.workHourEnd || '17:00') ?? 1020;

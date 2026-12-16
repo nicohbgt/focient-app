@@ -11,6 +11,7 @@ import {
   isDbAvailable,
 } from '@/lib/auth-server';
 import { COMPLETED_TASK_IMMUTABLE_MESSAGE } from '@/lib/task-form-utils';
+import { userExecutionContextResolver } from '@/lib/user-context-resolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+    const executionContext = await userExecutionContextResolver.resolve(user.id);
 
     const body = await request.json().catch(() => ({}));
     const {
@@ -104,7 +106,7 @@ export async function POST(request: Request) {
       if (taskToShift) {
         batchUpdates.push({
           id: taskToShift.id,
-          startHourDisplay: '15:15',
+          startHourDisplay: executionContext.workHourEnd,
           dateDisplay: formatCurrentDate(new Date()),
         });
       }

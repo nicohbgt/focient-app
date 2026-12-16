@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@focient/database';
 import { clampString, validateOriginForMutation } from '../../../lib/security';
+import { userExecutionContextResolver } from '../../../lib/user-context-resolver';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -140,6 +141,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const executionContext = await userExecutionContextResolver.resolve(user.id);
+
     const body = await request.json().catch(() => ({}));
     const title = clampString(body?.title, 120);
     const bodyMessage = clampString(body?.message, 500);
@@ -150,6 +153,14 @@ export async function POST(request: Request) {
     }
 
     const type = mapCategoryToPrismaType(category);
+    const typeEnabled =
+      type === 'FOCUS_REMINDER' ? executionContext.notifications.focusReminders :
+      type === 'CAPACITY_WARNING' ? executionContext.notifications.capacityAlerts :
+      type === 'DAILY_SUMMARY' ? executionContext.notifications.dailySummary :
+      executionContext.notifications.rippleSuggestions;
+    if (!typeEnabled) {
+      return NextResponse.json({ success: true, skipped: true, reason: 'notification_preference_disabled' });
+    }
 
     // Deduplication guard: if identical title & message was created within 4 seconds, return existing notification
     const existingRecent = getNotificationsFromLocalDb(user.id).find(

@@ -11,6 +11,7 @@ import {
   handleDbError,
 } from '@/lib/auth-server';
 import { clampString, validateOriginForMutation } from '@/lib/security';
+import { userExecutionContextResolver } from '@/lib/user-context-resolver';
 import { isValidTime24, normalizeToISODate, serializeRecurrenceDateMarkers } from '@/lib/date-utils';
 import {
   COMPLETED_TASK_IMMUTABLE_MESSAGE,
@@ -81,6 +82,7 @@ export async function PUT(
     if (!valid || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const executionContext = await userExecutionContextResolver.resolve(user.id);
 
     const { id } = await context.params;
     const body = await request.json().catch(() => ({}));
@@ -166,6 +168,8 @@ export async function PUT(
       if (Number.isFinite(rest)) {
         patch.restMinutes = Math.min(60, Math.max(0, Math.round(rest)));
       }
+    } else if (body.needRestAfter === true) {
+      patch.restMinutes = executionContext.restTimePerTask;
     }
     if (body.priority !== undefined) {
       const rawPriority = String(body.priority).toUpperCase();

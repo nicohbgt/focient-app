@@ -7,6 +7,7 @@ import {
   serializeRecurrenceDateMarkers,
 } from '@/lib/date-utils';
 import { clampString, validateOriginForMutation } from '@/lib/security';
+import { userExecutionContextResolver } from '@/lib/user-context-resolver';
 import {
   extractTokenFromRequest,
   verifySession,
@@ -73,7 +74,6 @@ export async function GET(request: Request) {
         { status: 401 }
       );
     }
-
     // 1. Try PostgreSQL first
     if (isDbAvailable()) {
       try {
@@ -137,6 +137,7 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+    const executionContext = await userExecutionContextResolver.resolve(user.id);
 
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
@@ -163,10 +164,10 @@ export async function POST(request: Request) {
     }
     const safeDuration = Math.round(parsedDuration);
 
-    const parsedRest = body.restMinutes !== undefined ? Number(body.restMinutes) : 10;
+    const parsedRest = body.restMinutes !== undefined ? Number(body.restMinutes) : executionContext.restTimePerTask;
     const safeRest = Number.isFinite(parsedRest)
       ? Math.min(60, Math.max(0, Math.round(parsedRest)))
-      : 10;
+      : executionContext.restTimePerTask;
 
     const normalizedStart = normalizeStartHour24(body.startHourDisplay);
     if (!normalizedStart.valid) {

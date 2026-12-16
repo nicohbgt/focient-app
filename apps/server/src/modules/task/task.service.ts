@@ -15,6 +15,7 @@ import { NotFoundError, ValidationError } from '../../common/errors.js';
 import { top3PrioritiesEngine } from '../../engine/top3-priorities.engine.js';
 import { workloadEngine } from '../../engine/workload.engine.js';
 import { silentPlacementEngine } from '../../engine/silent-placement.engine.js';
+import { UserExecutionContextResolver } from '../../utils/user-context-resolver.js';
 
 export interface TaskListFilters {
   status?: TaskStatus;
@@ -193,7 +194,11 @@ type TaskDbClient = Pick<
 };
 
 export class TaskService {
-  constructor(private readonly db: TaskDbClient = prisma) {}
+  private readonly userContextResolver: UserExecutionContextResolver;
+
+  constructor(private readonly db: TaskDbClient = prisma) {
+    this.userContextResolver = new UserExecutionContextResolver(this.db);
+  }
 
   async listTasks(userId: string, filters: TaskListFilters): Promise<TaskResponseDto[]> {
     let dateFilter = {};
@@ -297,10 +302,10 @@ export class TaskService {
       dependsOnTaskId: data.dependsOnTaskId,
     });
 
-    const user = await this.db.user.findUnique({ where: { id: userId } });
-    const capacityMinutes = user?.dailyCapacityMinutes ?? 480;
-    const workHourStart = user?.startWorkTime ?? user?.workHourStart ?? '09:00';
-    const workHourEnd = user?.endWorkTime ?? user?.workHourEnd ?? '17:00';
+    const executionContext = await this.userContextResolver.resolve(userId);
+    const capacityMinutes = executionContext.dailyCapacityMinutes;
+    const workHourStart = executionContext.workHourStart;
+    const workHourEnd = executionContext.workHourEnd;
 
     const targetDateStr =
       data.targetDate ||
@@ -370,7 +375,13 @@ export class TaskService {
           targetDateStr,
           workHourStart,
           workHourEnd,
-          10
+          executionContext.restTimePerTask,
+          undefined,
+          {
+            start: executionContext.quietHoursStart,
+            end: executionContext.quietHoursEnd,
+            enabled: executionContext.quietHourEnabled,
+          }
         );
 
         if (slot) {
@@ -405,7 +416,7 @@ export class TaskService {
         focusType:
           data.focusType ??
           (energyLevel === 'HIGH' ? 'Deep Focus' : energyLevel === 'LOW' ? 'Light' : 'Medium'),
-        restMinutes: data.restMinutes ?? 10,
+        restMinutes: data.restMinutes ?? executionContext.restTimePerTask,
         needRestAfter: data.needRestAfter ?? true,
         isBacklog: data.isBacklog ?? false,
         categoryName: data.categoryName ?? data.category ?? 'Strategic',
@@ -524,8 +535,8 @@ export class TaskService {
     });
 
     const remainingAllocated = remainingTasks.reduce((sum, t) => sum + t.durationMinutes, 0);
-    const user = await this.db.user.findUnique({ where: { id: userId } });
-    const capacityMinutes = user?.dailyCapacityMinutes ?? 480;
+    const executionContext = await this.userContextResolver.resolve(userId);
+    const capacityMinutes = executionContext.dailyCapacityMinutes;
 
     const updatedWorkload = workloadEngine.calculateWorkload(
       todayStr,

@@ -10,6 +10,7 @@ import {
 import { calculateDailyCapacityMetrics } from '@/lib/capacity-calculator';
 import { extractTokenFromRequest, verifySession, withDbTimeout } from '@/lib/auth-server';
 import type { MobileTask, WorkspaceCategory } from '@/state/focient-types';
+import { userExecutionContextResolver } from '@/lib/user-context-resolver';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
         { status: 401 }
       );
     }
+    const executionContext = await userExecutionContextResolver.resolve(user.id);
 
     const url = new URL(request.url);
     const requestedDate = url.searchParams.get('date');
@@ -74,7 +76,7 @@ export async function GET(request: Request) {
     const rangeEnd = new Date(`${weekIsoStrings[weekIsoStrings.length - 1]}T23:59:59.999Z`);
 
     await ensureDatabaseSchema();
-    const [dbTasks, dbCategories, notifPref] = await withDbTimeout(
+    const [dbTasks, dbCategories] = await withDbTimeout(
       Promise.all([
         prisma.task.findMany({
           where: {
@@ -119,9 +121,6 @@ export async function GET(request: Request) {
             isDefault: true,
           },
         }),
-        prisma.notificationPreference.findUnique({
-          where: { userId: user.id },
-        }),
       ]),
       10000
     );
@@ -158,11 +157,12 @@ export async function GET(request: Request) {
     }));
 
     const capacityOptions = {
-      workHourStart: user.workHourStart || user.startWorkTime || '09:00',
-      workHourEnd: user.workHourEnd || user.endWorkTime || '17:00',
-      quietHourStart: notifPref?.quietHoursStart || '',
-      quietHourEnd: notifPref?.quietHoursEnd || '',
-      quietHourEnabled: notifPref?.quietHourEnabled ?? true,
+      dailyCapacityMinutes: executionContext.dailyCapacityMinutes,
+      workHourStart: executionContext.workHourStart,
+      workHourEnd: executionContext.workHourEnd,
+      quietHourStart: executionContext.quietHoursStart,
+      quietHourEnd: executionContext.quietHoursEnd,
+      quietHourEnabled: executionContext.quietHourEnabled,
     };
 
     const todayTasks = uiTasks.filter((t) => isTaskOnDate(t.dateDisplay, today, t));

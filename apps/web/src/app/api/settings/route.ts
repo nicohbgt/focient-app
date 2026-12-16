@@ -12,6 +12,7 @@ import {
 } from '../../../lib/auth-server';
 import { clampString, validateOriginForMutation } from '../../../lib/security';
 import { isValidTime24 } from '../../../lib/date-utils';
+import { userExecutionContextResolver } from '../../../lib/user-context-resolver';
 
 interface SettingsUserSource {
   id: string;
@@ -88,28 +89,15 @@ export async function GET(request: Request) {
       dbUser = user as SettingsUserSource;
     }
 
+    const executionContext = await userExecutionContextResolver.resolve(user.id);
     const sessionUserMeta = user as SettingsUserSource;
-    const start = dbUser.startWorkTime || dbUser.workHourStart || '09:00';
-    const end = dbUser.endWorkTime || dbUser.workHourEnd || '17:00';
-    const quietStart =
-      dbUser.notificationPreference?.quietHoursStart ||
-      localUser?.quietHourStart ||
-      dbUser.quietHourStart ||
-      '22:00';
-    const quietEnd =
-      dbUser.notificationPreference?.quietHoursEnd ||
-      localUser?.quietHourEnd ||
-      dbUser.quietHourEnd ||
-      '07:00';
+    const start = executionContext.workHourStart;
+    const end = executionContext.workHourEnd;
     const resolvedWeekStart =
       dbUser.weekStartDay ||
       localUser?.weekStartDay ||
       sessionUserMeta.weekStartDay ||
       'monday';
-    const resolvedQuietEnabled =
-      typeof dbUser.notificationPreference?.quietHourEnabled === 'boolean'
-        ? dbUser.notificationPreference.quietHourEnabled
-        : (localUser?.quietHourEnabled ?? true);
     const resolvedTimezone = normalizeTimezone(
       dbUser.timezone || localUser?.timezone || sessionUserMeta.timezone,
       'Asia/Jakarta'
@@ -132,31 +120,31 @@ export async function GET(request: Request) {
         provider: dbUser.provider || localUser?.provider || sessionUserMeta.provider || 'credentials',
         roleArchetype: dbUser.roleArchetype || 'General',
         occupancy: dbUser.occupancy || dbUser.roleArchetype || 'General',
-        workingRhythm: dbUser.workingRhythm || 'Steady Pacer',
-        schedulingStyle: dbUser.schedulingStyle || 'Structured',
+        workingRhythm: executionContext.workingRhythm,
+        schedulingStyle: executionContext.schedulingStyle,
         adaptiveRescheduleMode: resolvedAdaptiveMode,
         timezone: resolvedTimezone,
         startWorkTime: start,
         endWorkTime: end,
         workHourStart: start,
         workHourEnd: end,
-        dailyCapacityMinutes: Math.min(480, dbUser.dailyCapacityMinutes || 480),
-        restTimePerTask: dbUser.restTimePerTask ?? 10,
-        quietHourStart: quietStart,
-        quietHourEnd: quietEnd,
-        quietHourEnabled: resolvedQuietEnabled,
+        dailyCapacityMinutes: executionContext.dailyCapacityMinutes,
+        restTimePerTask: executionContext.restTimePerTask,
+        quietHourStart: executionContext.quietHoursStart,
+        quietHourEnd: executionContext.quietHoursEnd,
+        quietHourEnabled: executionContext.quietHourEnabled,
         weekStartDay: resolvedWeekStart,
         isOnboardingCompleted: Boolean(dbUser.isOnboardingCompleted),
       },
       preferences: dbUser.notificationPreference || {
-        focusReminders: localUser?.focusReminders ?? true,
-        capacityAlerts: true,
-        rippleSuggestions: true,
-        dailySummary: true,
+        focusReminders: executionContext.notifications.focusReminders,
+        capacityAlerts: executionContext.notifications.capacityAlerts,
+        rippleSuggestions: executionContext.notifications.rippleSuggestions,
+        dailySummary: executionContext.notifications.dailySummary,
         pushNotifications: localUser?.pushNotifications ?? true,
-        quietHoursStart: quietStart,
-        quietHoursEnd: quietEnd,
-        quietHourEnabled: resolvedQuietEnabled,
+        quietHoursStart: executionContext.quietHoursStart,
+        quietHoursEnd: executionContext.quietHoursEnd,
+        quietHourEnabled: executionContext.quietHourEnabled,
       },
       categories: dbUser.categories || getCategoriesFromLocalDb(user.id) || [],
     });
@@ -193,6 +181,7 @@ export async function PUT(request: Request) {
         { status: 401 }
       );
     }
+    const existingExecutionContext = await userExecutionContextResolver.resolve(user.id);
 
     const body = await request.json().catch(() => ({}));
     const allowedRhythms = new Set(['Early Bird', 'Steady Pacer', 'Night Owl']);
@@ -320,17 +309,17 @@ export async function PUT(request: Request) {
         passwordHash: '',
         roleArchetype: roleArchetype || user.roleArchetype || 'General',
         occupancy: occupancy || user.occupancy || 'General',
-        workingRhythm: workingRhythm || user.workingRhythm || 'Steady Pacer',
-        schedulingStyle: schedulingStyle || user.schedulingStyle || 'Structured',
-        workHourStart: startWorkTime || user.workHourStart || '09:00',
-        workHourEnd: endWorkTime || user.workHourEnd || '17:00',
-        startWorkTime: startWorkTime || user.workHourStart || '09:00',
-        endWorkTime: endWorkTime || user.workHourEnd || '17:00',
-        dailyCapacityMinutes: dailyCapacityMinutes ? Number(dailyCapacityMinutes) : (user.dailyCapacityMinutes || 480),
-        restTimePerTask: restTimePerTask !== undefined ? Number(restTimePerTask) : (user.restTimePerTask ?? 10),
-        quietHourStart: safeQuietStart || sessionUserMeta.quietHourStart || '22:00',
-        quietHourEnd: safeQuietEnd || sessionUserMeta.quietHourEnd || '07:00',
-        quietHourEnabled: quietHourEnabled ?? sessionUserMeta.quietHourEnabled ?? true,
+        workingRhythm: workingRhythm ?? user.workingRhythm ?? existingExecutionContext.workingRhythm,
+        schedulingStyle: schedulingStyle ?? user.schedulingStyle ?? existingExecutionContext.schedulingStyle,
+        workHourStart: startWorkTime ?? user.workHourStart ?? existingExecutionContext.workHourStart,
+        workHourEnd: endWorkTime ?? user.workHourEnd ?? existingExecutionContext.workHourEnd,
+        startWorkTime: startWorkTime ?? user.workHourStart ?? existingExecutionContext.workHourStart,
+        endWorkTime: endWorkTime ?? user.workHourEnd ?? existingExecutionContext.workHourEnd,
+        dailyCapacityMinutes: dailyCapacityMinutes !== undefined ? Number(dailyCapacityMinutes) : existingExecutionContext.dailyCapacityMinutes,
+        restTimePerTask: restTimePerTask !== undefined ? Number(restTimePerTask) : existingExecutionContext.restTimePerTask,
+        quietHourStart: safeQuietStart ?? sessionUserMeta.quietHourStart ?? existingExecutionContext.quietHoursStart,
+        quietHourEnd: safeQuietEnd ?? sessionUserMeta.quietHourEnd ?? existingExecutionContext.quietHoursEnd,
+        quietHourEnabled: quietHourEnabled ?? sessionUserMeta.quietHourEnabled ?? existingExecutionContext.quietHourEnabled,
         weekStartDay: weekStartDay || sessionUserMeta.weekStartDay || 'monday',
         timezone: timezone || normalizeTimezone(sessionUserMeta.timezone, 'Asia/Jakarta'),
         adaptiveRescheduleMode:
@@ -419,9 +408,9 @@ export async function PUT(request: Request) {
               capacityAlerts: preferences?.capacityAlerts ?? true,
               rippleSuggestions: preferences?.rippleSuggestions ?? true,
               dailySummary: preferences?.dailySummary ?? true,
-              quietHoursStart: safeQuietStart || '22:00',
-              quietHoursEnd: safeQuietEnd || '07:00',
-              quietHourEnabled: quietHourEnabled ?? true,
+              quietHoursStart: safeQuietStart ?? existingExecutionContext.quietHoursStart,
+              quietHoursEnd: safeQuietEnd ?? existingExecutionContext.quietHoursEnd,
+              quietHourEnabled: quietHourEnabled ?? existingExecutionContext.quietHourEnabled,
             },
           }),
         () => null,
@@ -430,22 +419,8 @@ export async function PUT(request: Request) {
     }
 
     const finalUser: SettingsUserSource = (updatedUser || localUser || user) as SettingsUserSource;
+    const executionContext = await userExecutionContextResolver.resolve(finalUser.id);
     const sessionUserMeta = user as SettingsUserSource;
-    const resolvedQuietStart =
-      updatedPreferences?.quietHoursStart ||
-      safeQuietStart ||
-      localUser?.quietHourStart ||
-      '22:00';
-    const resolvedQuietEnd =
-      updatedPreferences?.quietHoursEnd ||
-      safeQuietEnd ||
-      localUser?.quietHourEnd ||
-      '07:00';
-    const resolvedQuietEnabled =
-      typeof updatedPreferences?.quietHourEnabled === 'boolean'
-        ? updatedPreferences.quietHourEnabled
-        : (quietHourEnabled ?? localUser?.quietHourEnabled ?? true);
-
     return NextResponse.json({
       success: true,
       message: 'Pengaturan berhasil diperbarui.',
@@ -459,8 +434,8 @@ export async function PUT(request: Request) {
         provider: finalUser.provider || localUser?.provider || sessionUserMeta.provider || 'credentials',
         roleArchetype: finalUser.roleArchetype,
         occupancy: finalUser.occupancy || finalUser.roleArchetype,
-        workingRhythm: finalUser.workingRhythm,
-        schedulingStyle: finalUser.schedulingStyle,
+        workingRhythm: executionContext.workingRhythm,
+        schedulingStyle: executionContext.schedulingStyle,
         adaptiveRescheduleMode:
           finalUser.adaptiveRescheduleMode === 'auto_shift_non_top3' ||
           adaptiveRescheduleMode === 'auto_shift_non_top3' ||
@@ -471,15 +446,15 @@ export async function PUT(request: Request) {
           finalUser.timezone || timezone || localUser?.timezone || sessionUserMeta.timezone,
           'Asia/Jakarta'
         ),
-        startWorkTime: finalUser.startWorkTime || finalUser.workHourStart,
-        endWorkTime: finalUser.endWorkTime || finalUser.workHourEnd,
-        workHourStart: finalUser.startWorkTime || finalUser.workHourStart,
-        workHourEnd: finalUser.endWorkTime || finalUser.workHourEnd,
-        dailyCapacityMinutes: finalUser.dailyCapacityMinutes,
-        restTimePerTask: finalUser.restTimePerTask ?? 10,
-        quietHourStart: resolvedQuietStart,
-        quietHourEnd: resolvedQuietEnd,
-        quietHourEnabled: resolvedQuietEnabled,
+        startWorkTime: executionContext.workHourStart,
+        endWorkTime: executionContext.workHourEnd,
+        workHourStart: executionContext.workHourStart,
+        workHourEnd: executionContext.workHourEnd,
+        dailyCapacityMinutes: executionContext.dailyCapacityMinutes,
+        restTimePerTask: executionContext.restTimePerTask,
+        quietHourStart: executionContext.quietHoursStart,
+        quietHourEnd: executionContext.quietHoursEnd,
+        quietHourEnabled: executionContext.quietHourEnabled,
         weekStartDay: finalUser.weekStartDay || weekStartDay || localUser?.weekStartDay || 'monday',
         isOnboardingCompleted: Boolean(finalUser.isOnboardingCompleted),
       },

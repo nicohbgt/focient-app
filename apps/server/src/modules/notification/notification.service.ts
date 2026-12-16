@@ -8,6 +8,7 @@ import {
 } from '@focient/contracts';
 import { logger } from '../../common/logger.js';
 import { jobQueue } from '../../common/queue.js';
+import { userExecutionContextResolver } from '../../utils/user-context-resolver.js';
 
 export interface FcmPushPayload {
   recipientToken?: string;
@@ -285,7 +286,13 @@ export class NotificationService {
     payload: PushNotificationPayloadDto,
     type: NotificationType = NotificationType.FOCUS_REMINDER
   ): Promise<PushNotificationResultDto> {
-    const preferences = await this.getPreferences(userId);
+    const context = await userExecutionContextResolver.resolve(userId);
+    const preferences = {
+      ...context.notifications,
+      quietHourEnabled: context.quietHourEnabled,
+      quietHoursStart: context.quietHoursStart,
+      quietHoursEnd: context.quietHoursEnd,
+    };
 
     // 1. Check Global Push Preference
     if (!preferences.pushNotifications) {

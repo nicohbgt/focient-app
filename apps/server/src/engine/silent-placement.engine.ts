@@ -1,10 +1,13 @@
 import { ScheduleBlockDto, TaskResponseDto } from '@focient/contracts';
 
 export interface PlacementOptions {
-  workHourStart?: string;
-  workHourEnd?: string;
-  bufferMinutes?: number;
+  workHourStart: string;
+  workHourEnd: string;
+  bufferMinutes: number;
   minStartTimeMs?: number;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
+  quietHourEnabled?: boolean;
 }
 
 export interface PlacedTaskResult {
@@ -28,8 +31,8 @@ export interface PlacementSlotResult {
  * FoCient Algoritma 2: Silent Placement Engine (Penempatan Waktu Pasif)
  *
  * Implements First-Fit Search to eliminate friction when creating tasks via Quick Add:
- * 1. Jam Kerja Aktif: Rentang startWorkTime hingga endWorkTime (default 09:00 - 17:00).
- * 2. Jeda Kognitif: bufferMinutes = 10 di antara dua tugas terjadwal.
+ * 1. Jam Kerja Aktif: Rentang startWorkTime hingga endWorkTime dari konteks pengguna.
+ * 2. Jeda Kognitif: bufferMinutes dari konteks pengguna di antara tugas terjadwal.
  * 3. Prosedur Celah:
  *    - Celah Awal: startWorkTime s/d tugas pertama
  *    - Celah Antar-Tugas: (endTime_i + bufferMinutes) s/d startTime_{i+1}
@@ -37,8 +40,6 @@ export interface PlacementSlotResult {
  * 4. Fallback: Tugas disimpan di Unscheduled Tasks (startTime = null) & memicu peringatan kapasitas.
  */
 export class SilentPlacementEngine {
-  readonly defaultBufferMinutes = 10;
-
   /**
    * First-Fit Search for a single task within active working hours.
    */
@@ -46,20 +47,34 @@ export class SilentPlacementEngine {
     task: { durationMinutes: number },
     existingBlocks: ScheduleBlockDto[],
     date: string, // YYYY-MM-DD
-    workHourStart = '09:00',
-    workHourEnd = '17:00',
-    bufferMinutes = 10,
-    minStartTimeMs?: number
+    workHourStart: string,
+    workHourEnd: string,
+    bufferMinutes: number,
+    minStartTimeMs?: number,
+    quietHours?: { start: string; end: string; enabled: boolean }
   ): { start: Date; end: Date } | null {
-    const [startH, startM] = workHourStart.split(':');
-    const [endH, endM] = workHourEnd.split(':');
+    const minuteOfDay = (value: string) => {
+      const [hours, minutes] = value.split(':').map(Number);
+      return Number.isInteger(hours) && Number.isInteger(minutes) && hours >= 0 && hours < 24 && minutes >= 0 && minutes < 60
+        ? hours * 60 + minutes
+        : null;
+    };
+    const startMinute = minuteOfDay(workHourStart);
+    const endMinute = minuteOfDay(workHourEnd);
+    if (startMinute === null || endMinute === null || endMinute <= startMinute) return null;
 
-    const dayStart = new Date(
-      `${date}T${startH.padStart(2, '0')}:${startM.padStart(2, '0')}:00.000Z`
-    );
-    const dayEnd = new Date(
-      `${date}T${endH.padStart(2, '0')}:${endM.padStart(2, '0')}:00.000Z`
-    );
+    let windows: Array<{ start: number; end: number }> = [{ start: startMinute, end: endMinute }];
+    const quietStart = quietHours?.enabled ? minuteOfDay(quietHours.start) : null;
+    const quietEnd = quietHours?.enabled ? minuteOfDay(quietHours.end) : null;
+    if (quietStart !== null && quietEnd !== null && quietStart !== quietEnd) {
+      const awakeWindows = quietStart > quietEnd
+        ? [{ start: quietEnd, end: quietStart }]
+        : [{ start: 0, end: quietStart }, { start: quietEnd, end: 1440 }];
+      windows = windows.flatMap((window) => awakeWindows
+        .map((awake) => ({ start: Math.max(window.start, awake.start), end: Math.min(window.end, awake.end) }))
+        .filter((intersection) => intersection.end > intersection.start));
+    }
+    if (windows.length === 0) return null;
 
     const taskDurationMs = task.durationMinutes * 60 * 1000;
     const bufferMs = bufferMinutes * 60 * 1000;
@@ -69,51 +84,42 @@ export class SilentPlacementEngine {
       .filter((b) => {
         const bStart = new Date(b.startTime).getTime();
         const bEnd = new Date(b.endTime).getTime();
-        return bEnd > dayStart.getTime() && bStart < dayEnd.getTime();
+        const targetStart = new Date(`${date}T00:00:00.000Z`).getTime();
+        return bEnd > targetStart && bStart < targetStart + 24 * 60 * 60 * 1000;
       })
       .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
 
-    let cursor = dayStart.getTime();
-
     // Guilt-Free: Avoid placing new tasks in the past for today's plan
     const todayStr = new Date().toISOString().split('T')[0];
+    let minimumCursor = 0;
     if (date === todayStr) {
       const nowMs = Date.now();
       const remainder = new Date().getUTCMinutes() % 5;
       const roundedNowMs = nowMs + (remainder > 0 ? (5 - remainder) * 60 * 1000 : 0);
-      cursor = Math.max(cursor, roundedNowMs);
+      minimumCursor = roundedNowMs;
     }
 
     if (minStartTimeMs !== undefined) {
-      cursor = Math.max(cursor, minStartTimeMs);
+      minimumCursor = Math.max(minimumCursor, minStartTimeMs);
     }
 
-    // 1. Celah Awal & Celah Antar-Tugas
-    for (const block of sorted) {
-      const blockStart = new Date(block.startTime).getTime();
-      const blockEnd = new Date(block.endTime).getTime();
-
-      // If the block ended before or at our cursor, ensure cursor respects buffer after this block
-      if (blockEnd <= cursor) {
-        cursor = Math.max(cursor, blockEnd + bufferMs);
-        continue;
-      }
-
-      // Check if candidate slot fits before this block
-      if (cursor + taskDurationMs <= blockStart) {
-        const slotEnd = cursor + taskDurationMs;
-        if (slotEnd <= dayEnd.getTime()) {
-          return { start: new Date(cursor), end: new Date(slotEnd) };
+    const midnight = new Date(`${date}T00:00:00.000Z`).getTime();
+    for (const window of windows) {
+      const dayStart = midnight + window.start * 60 * 1000;
+      const dayEnd = midnight + window.end * 60 * 1000;
+      let cursor = Math.max(dayStart, minimumCursor);
+      for (const block of sorted) {
+        const blockStart = new Date(block.startTime).getTime();
+        const blockEnd = new Date(block.endTime).getTime();
+        if (blockEnd <= cursor || blockStart >= dayEnd) continue;
+        if (cursor + taskDurationMs + bufferMs <= blockStart && cursor + taskDurationMs + bufferMs <= dayEnd) {
+          return { start: new Date(cursor), end: new Date(cursor + taskDurationMs) };
         }
+        cursor = Math.max(cursor, blockEnd + bufferMs);
       }
-
-      // Advance cursor past the block with 10-minute cognitive buffer
-      cursor = Math.max(cursor, blockEnd + bufferMs);
-    }
-
-    // 2. Celah Akhir: Setelah tugas terakhir hingga batas jam selesai kerja (endWorkTime)
-    if (cursor + taskDurationMs <= dayEnd.getTime()) {
-      return { start: new Date(cursor), end: new Date(cursor + taskDurationMs) };
+      if (cursor + taskDurationMs + bufferMs <= dayEnd) {
+        return { start: new Date(cursor), end: new Date(cursor + taskDurationMs) };
+      }
     }
 
     // Skenario Fallback: Tidak ada celah yang cukup -> Tetap di Unscheduled Tasks
@@ -128,12 +134,12 @@ export class SilentPlacementEngine {
     tasks: TaskResponseDto[],
     existingBlocks: ScheduleBlockDto[],
     date: string,
-    options: PlacementOptions = {}
+    options: PlacementOptions
   ): BatchPlacementResult {
     const {
-      workHourStart = '09:00',
-      workHourEnd = '17:00',
-      bufferMinutes = this.defaultBufferMinutes,
+      workHourStart,
+      workHourEnd,
+      bufferMinutes,
       minStartTimeMs,
     } = options;
 
@@ -164,7 +170,10 @@ export class SilentPlacementEngine {
         workHourStart,
         workHourEnd,
         bufferMinutes,
-        minStartTimeMs
+        minStartTimeMs,
+        options.quietHoursStart && options.quietHoursEnd
+          ? { start: options.quietHoursStart, end: options.quietHoursEnd, enabled: options.quietHourEnabled === true }
+          : undefined
       );
 
       if (slot) {

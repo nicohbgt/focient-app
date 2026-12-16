@@ -111,7 +111,7 @@ export class AdaptiveRescheduleEngine {
   calculateRippleShift(
     rescheduleRequest: RippleRescheduleDto,
     existingBlocks: ScheduleBlockDto[],
-    dayEndHour = '17:00',
+    dayEndHour: string,
     tasksContext: TaskResponseDto[] = []
   ): RippleRescheduleResponseDto {
     const { delayedTaskId, delayMinutes } = rescheduleRequest;
